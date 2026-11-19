@@ -2,6 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
+test("desktop serif headings and stat labels retain the shipped Chinese fallback", async () => {
+  const css = await readFile(new URL("../style.css", import.meta.url), "utf8");
+  for (const match of css.matchAll(/\bfont(?:-family)?:\s*([^;]+);/g)) {
+    if (match[1].trim() === "inherit") continue;
+    assert.ok(
+      match[1].includes("Yunlan Sans"),
+      `Missing Chinese fallback: ${match[0]}`,
+    );
+  }
+});
 test("the shipped Chinese font covers every character in current UI and content sources", async () => {
   const root = new URL("../", import.meta.url),
     manifest = JSON.parse(

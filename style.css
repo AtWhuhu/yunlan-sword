@@ -79,7 +79,7 @@ body {
   place-items: center;
   border: 1px solid #6c8a6b;
   border-radius: 4px;
-  font-family: serif;
+  font-family: "Songti SC", "Yunlan Sans", serif;
   font-size: 26px;
   background: #d5dfce;
 }
@@ -128,7 +128,7 @@ body {
   letter-spacing: 5px;
 }
 .left-panel h1 {
-  font-family: "Songti SC", serif;
+  font-family: "Songti SC", "Yunlan Sans", serif;
   font-size: clamp(27px, 2.8vw, 39px);
   font-weight: 500;
   line-height: 1.55;
@@ -209,7 +209,7 @@ h2 {
   color: var(--muted);
 }
 .power strong {
-  font-family: Georgia, serif;
+  font-family: Georgia, "Yunlan Sans", serif;
   font-weight: 400;
   font-size: 29px;
   color: #66805d;
@@ -288,7 +288,7 @@ h2 {
   gap: 20px 16px;
 }
 .live-stats strong {
-  font-family: Georgia, "Songti SC", serif;
+  font-family: Georgia, "Songti SC", "Yunlan Sans", serif;
   font-size: 22px;
   font-weight: 400;
   display: block;
@@ -311,7 +311,10 @@ h2 {
   height: 40px;
   display: grid;
   place-items: center;
-  font: 19px serif;
+  font:
+    19px "Songti SC",
+    "Yunlan Sans",
+    serif;
   border: 1px solid #a4b39b;
   border-radius: 5px;
   color: #6e8460;
