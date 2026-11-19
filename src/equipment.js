@@ -67,6 +67,20 @@ export function statText(key, value) {
     ? `${(value * 100).toFixed(1)}%`
     : `${Math.round(value)}`;
 }
+export const WEAPON_TRAITS = {
+  pierce: {
+    name: "穿云",
+    desc: "普攻射程延长并额外贯穿三名敌人；枪修刺出远程枪芒。",
+  },
+  echo: {
+    name: "回斩",
+    desc: "每第三次普攻在目标处留下回旋剑印，短暂延迟后再斩一片。",
+  },
+  chase: {
+    name: "追击",
+    desc: "击杀后放出两枚追魂灵刃，自动追踪附近敌人；每秒最多触发一次。",
+  },
+};
 export function makeItem(profile, random, stage = 0, options = {}) {
   const n = random(),
     weights = options.boss
@@ -80,8 +94,20 @@ export function makeItem(profile, random, stage = 0, options = {}) {
     (random() < 0.27 ? "weapon" : SLOTS[Math.floor(random() * SLOTS.length)]);
   const level =
     options.level || Math.max(1, stage + 1 + Math.floor(random() * 3) - 1);
-  const affixes = [];
-  for (let i = 0; i < Math.min(3, Math.floor((tier + 1) / 2)); i++) {
+  const styles = [
+    { name: "锋锐", stat: "atk", value: 2 + level * 0.3 },
+    { name: "厚土", stat: "def", value: 2 + level * 0.25 },
+    { name: "养元", stat: "hp", value: 18 + level * 3 },
+    { name: "流光", stat: "haste", value: 0.018 },
+    { name: "月影", stat: "crit", value: 0.015 },
+  ];
+  const style = styles[Math.floor(random() * styles.length)];
+  const trait =
+    slot === "weapon" && tier >= 1
+      ? Object.keys(WEAPON_TRAITS)[Math.floor(random() * 3)]
+      : null;
+  const affixes = [{ stat: style.stat, value: style.value }];
+  for (let i = 0; i < Math.min(2, Math.floor((tier + 1) / 2)); i++) {
     const stat = MODS[Math.floor(random() * MODS.length)];
     const base = {
       atk: 2 + level * 0.5,
@@ -101,7 +127,8 @@ export function makeItem(profile, random, stage = 0, options = {}) {
     forge: 0,
     gems: [],
     affixes,
-    name: BASE_NAMES[slot][Math.min(5, Math.floor(stage / 8))],
+    trait,
+    name: `${WEAPON_TRAITS[trait]?.name || style.name}·${BASE_NAMES[slot][Math.min(5, Math.floor(stage / 8))]}`,
   };
 }
 export function socketLimit(item) {
@@ -198,6 +225,10 @@ export function mergeEquipment(profile, uids) {
     ...main,
     uid: `i${++profile.seq}`,
     tier: main.tier + 1,
+    trait:
+      main.slot === "weapon"
+        ? main.trait || Object.keys(WEAPON_TRAITS)[profile.seq % 3]
+        : null,
     level: Math.max(...items.map((i) => i.level)),
     gems: [...main.gems],
     affixes: main.affixes.map((a) => ({ ...a })),
@@ -223,6 +254,38 @@ export function forgeEquipment(profile, uid) {
   item.forge++;
   profile.stats.forges++;
   return { item };
+}
+// Preview and commit use the same planner. Crafted/socketed/equipped items are never inputs.
+export function quickMergeEquipment(profile, apply = false) {
+  const copy = JSON.parse(JSON.stringify(profile)),
+    initial = copy.coins;
+  let count = 0;
+  while (count < 60) {
+    const group = mergeCandidates(copy)
+      .map((g) => ({
+        ...g,
+        items: g.items.filter(
+          (i) => i.tier <= 2 && i.forge === 0 && !i.gems.length,
+        ),
+      }))
+      .find(
+        (g) => g.items.length >= 3 && copy.coins >= 35 * (g.items[0].tier + 1),
+      );
+    if (!group) break;
+    const result = mergeEquipment(
+      copy,
+      group.items.slice(0, 3).map((i) => i.uid),
+    );
+    if (result.error) break;
+    count++;
+  }
+  if (apply && count) {
+    profile.inventory = copy.inventory;
+    profile.coins = copy.coins;
+    profile.seq = copy.seq;
+    profile.stats.merges = copy.stats.merges;
+  }
+  return { count, cost: initial - copy.coins };
 }
 export function socketEquipment(profile, uid, key) {
   const item = profile.inventory.find((i) => i.uid === uid),
@@ -270,4 +333,23 @@ export function salvageEquipment(profile, uid) {
   profile.ore += ore;
   profile.coins += 7 + item.level * 2;
   return { ore };
+}
+export function bulkSalvageEquipment(profile, maxTier = 1, apply = false) {
+  maxTier = Math.min(4, Math.max(0, Math.floor(maxTier)));
+  const items = profile.inventory.filter(
+    (i) =>
+      i.tier <= maxTier &&
+      !equipped(profile, i.uid) &&
+      i.forge === 0 &&
+      !i.gems.length,
+  );
+  const ore = items.reduce((n, i) => n + 2 + i.tier * 3, 0),
+    coins = items.reduce((n, i) => n + 7 + i.level * 2, 0);
+  if (apply && items.length) {
+    const ids = new Set(items.map((i) => i.uid));
+    profile.inventory = profile.inventory.filter((i) => !ids.has(i.uid));
+    profile.ore += ore;
+    profile.coins += coins;
+  }
+  return { count: items.length, ore, coins };
 }

@@ -14,6 +14,9 @@ import {
   SLOTS,
   SLOT_NAMES,
   QUALITY,
+  quickMergeEquipment,
+  bulkSalvageEquipment,
+  WEAPON_TRAITS,
   GEM_TYPES,
   STAT_NAMES,
   statText,
@@ -389,28 +392,49 @@ export class View extends Scene {
         i === 5 ? C.gold : C.muted,
       );
     });
-    this.button("equipBest", "一键穿戴最优", 22, 333, 184, 34, () =>
-      g.equipBest(),
+    this.button("equipBest", "穿戴最优", 22, 333, 92, 34, () => g.equipBest());
+    this.button(
+      "vault",
+      `宝库(${p.vault.length})`,
+      316,
+      333,
+      94,
+      34,
+      () => this.open("vault"),
+      "secondary",
     );
     this.button(
       "salvageAll",
-      "分解闲置凡／良品",
-      220,
+      "分解闲置",
+      218,
       333,
-      190,
+      92,
       34,
-      () =>
+      () => {
+        this.salvageSource = "bag";
+        this.open("salvage");
+      },
+      "secondary",
+    );
+    this.button(
+      "quickMerge",
+      "安全合成",
+      120,
+      333,
+      92,
+      34,
+      () => {
+        const plan = quickMergeEquipment(p);
+        if (!plan.count) {
+          g.notify("没有可安全合成的三件套，或灵石不足");
+          return;
+        }
         this.confirm(
-          "分解闲置装备",
-          "只分解未穿戴、未锻造的凡品和良品。镶嵌灵晶全部返还。",
-          () => {
-            const items = [...p.inventory].filter(
-              (i) => !equipped(p, i.uid) && i.tier <= 1 && i.forge === 0,
-            );
-            for (const i of items) g.transact("salvage", i.uid);
-            g.notify(`已分解 ${items.length} 件闲置装备`);
-          },
-        ),
+          "批量安全合成",
+          `合成 ${plan.count} 次，消耗 ${plan.cost} 灵石。仅使用未穿戴、未锻造、未镶嵌的凡／良／灵品；高品质与已培养装备保留。`,
+          () => g.quickMerge(),
+        );
+      },
       "secondary",
     );
     [
@@ -476,7 +500,7 @@ export class View extends Scene {
         );
         this.text(
           !current || itemPower(item) > itemPower(current)
-            ? "可提升 ↑"
+            ? "武力 ↑"
             : "详情 ›",
           389,
           y + 24,
@@ -504,6 +528,233 @@ export class View extends Scene {
         "center",
       );
     this.pager(items.length, 5);
+  }
+  vault() {
+    const g = this.game,
+      p = g.profile,
+      items = [...p.vault].sort((a, b) => itemPower(b) - itemPower(a));
+    this.panelBase(
+      "宗门宝库",
+      `满包灵器自动寄存 · ${items.length} / 600 件 · 随存档保留`,
+    );
+    this.button(
+      "vaultTake",
+      "取出至行囊",
+      24,
+      198,
+      120,
+      35,
+      () => g.takeVault(),
+      "primary",
+      !items.length,
+    );
+    this.button(
+      "vaultSalvage",
+      "批量分解",
+      154,
+      198,
+      120,
+      35,
+      () => {
+        this.salvageSource = "vault";
+        this.open("salvage");
+      },
+      "secondary",
+    );
+    this.button(
+      "lootFilter",
+      "拾取过滤",
+      284,
+      198,
+      124,
+      35,
+      () => {
+        this.lootReturn = "vault";
+        this.open("lootFilter");
+      },
+      "secondary",
+    );
+    this.text(
+      "行囊有空位才能取出；也可直接批量分解宝库闲置",
+      216,
+      258,
+      11,
+      C.muted,
+      "center",
+    );
+    this.page = clamp(
+      this.page,
+      0,
+      Math.max(0, Math.ceil(items.length / 7) - 1),
+    );
+    items.slice(this.page * 7, this.page * 7 + 7).forEach((item, i) => {
+      const y = 279 + i * 54,
+        color = QUALITY[item.tier].color;
+      this.rect(24, y, 384, 48, 8, "#1c4033", color + "55");
+      this.gearIcon(item.slot, 49, y + 24, 30, color);
+      this.text(item.name + " +" + item.forge, 75, y + 17, 12, color);
+      this.text(
+        QUALITY[item.tier].name +
+          " · " +
+          SLOT_NAMES[item.slot] +
+          " · 武力 " +
+          itemPower(item),
+        75,
+        y + 36,
+        10,
+        C.muted,
+      );
+      this.button(
+        "vaultItem" + item.uid,
+        "取出",
+        328,
+        y + 10,
+        65,
+        29,
+        () => {
+          if (g.takeVault(item.uid)) {
+            this.open("bag");
+            this.itemId = item.uid;
+          }
+        },
+        "secondary",
+      );
+    });
+    if (!items.length)
+      this.text(
+        "宝库为空，行囊装满后拾取会自动寄存",
+        216,
+        381,
+        13,
+        C.muted,
+        "center",
+      );
+    this.pager(items.length, 7);
+  }
+  lootFilter() {
+    const g = this.game,
+      p = g.profile;
+    this.panelBase(
+      "掉落整理",
+      "只影响之后拾取的地面装备，不会改动现有行囊或宝库",
+    );
+    QUALITY.slice(0, 5).forEach((q, i) =>
+      this.button(
+        "lootFloor" + i,
+        i ? "保留" + q.name + "及以上" : "全部保留",
+        24 + (i % 2) * 196,
+        205 + Math.floor(i / 2) * 55,
+        188,
+        40,
+        () => {
+          p.settings.salvageFloor = i;
+          g.saveNow();
+        },
+        p.settings.salvageFloor === i ? "selected" : "secondary",
+      ),
+    );
+    this.wrap(
+      "低于保留品质的闲置装备，拾取时直接分解成灵石和玄铁。已锻造或已镶嵌的装备不会自动分解。行囊满时，其余装备自动寄存宝库。",
+      36,
+      412,
+      360,
+      13,
+      C.muted,
+      25,
+    );
+    this.text(
+      "当前：" +
+        (p.settings.salvageFloor
+          ? "低于" + QUALITY[p.settings.salvageFloor].name + "自动分解"
+          : "不自动分解任何装备"),
+      216,
+      555,
+      14,
+      C.gold,
+      "center",
+    );
+    this.button(
+      "lootBack",
+      "返回宝库",
+      112,
+      626,
+      208,
+      38,
+      () => this.open("vault"),
+      "secondary",
+    );
+  }
+  salvage() {
+    const g = this.game,
+      p = g.profile,
+      tier = this.salvageTier ?? 1,
+      plan = bulkSalvageEquipment(
+        this.salvageSource === "vault" ? { ...p, inventory: p.vault } : p,
+        tier,
+      );
+    this.panelBase(
+      this.salvageSource === "vault" ? "宝库批量分解" : "批量分解",
+      "按品质筛选；穿戴中、已锻造、已镶嵌的装备一律保留",
+    );
+    QUALITY.slice(0, 5).forEach((q, i) =>
+      this.button(
+        `salvageTier${i}`,
+        `${q.name}及以下`,
+        24 + (i % 3) * 131,
+        199 + Math.floor(i / 3) * 45,
+        123,
+        35,
+        () => {
+          this.salvageTier = i;
+        },
+        tier === i ? "selected" : "secondary",
+      ),
+    );
+    this.text(`可分解 ${plan.count} 件`, 216, 337, 24, C.gold, "center", "600");
+    this.text(
+      `回收玄铁 ${plan.ore} · 灵石 ${plan.coins}`,
+      216,
+      380,
+      14,
+      C.ink,
+      "center",
+    );
+    this.wrap(
+      "批量分解不可撤销。天品装备不会被批量分解，想保留的低品质装备可先穿戴或锻造。",
+      40,
+      428,
+      350,
+      12,
+      C.muted,
+      23,
+    );
+    this.button(
+      "salvageNow",
+      `分解 ${plan.count} 件`,
+      48,
+      550,
+      336,
+      43,
+      () => {
+        this.confirm(
+          "确认批量分解",
+          `分解 ${plan.count} 件${QUALITY[tier].name}及以下闲置装备，回收 ${plan.ore} 玄铁与 ${plan.coins} 灵石；此操作不可撤销。`,
+          () => g.bulkSalvage(tier, this.salvageSource),
+        );
+      },
+      "primary",
+      !plan.count,
+    );
+    this.button(
+      "salvageBack",
+      this.salvageSource === "vault" ? "返回宝库" : "返回行囊",
+      113,
+      622,
+      206,
+      36,
+      () => this.open(this.salvageSource === "vault" ? "vault" : "bag"),
+      "secondary",
+    );
   }
   detail() {
     const g = this.game,
@@ -547,39 +798,51 @@ export class View extends Scene {
       C.muted,
       "right",
     );
-    let y = 237;
-    for (const [key, value] of Object.entries(stats))
-      if (value > 0) {
-        this.text(STAT_NAMES[key], 43, y, 13, C.muted);
-        this.text(statText(key, value), 188, y, 14, C.ink, "right", "600");
-        const delta = value - (compare?.[key] || 0);
+    Object.entries(stats)
+      .filter(([, value]) => value > 0)
+      .forEach(([key, value], i) => {
+        const x = 42 + (i % 2) * 190,
+          y = 238 + Math.floor(i / 2) * 29,
+          delta = value - (compare?.[key] || 0);
+        this.text(
+          `${STAT_NAMES[key]} ${statText(key, value)}`,
+          x,
+          y,
+          12,
+          C.ink,
+        );
         if (worn?.uid !== item.uid)
           this.text(
             `${delta >= 0 ? "+" : "−"}${statText(key, Math.abs(delta))}`,
-            388,
+            x + 164,
             y,
-            12,
+            10,
             delta >= 0 ? C.jade : C.red,
             "right",
           );
-        y += 27;
-      }
-    y = Math.max(y + 10, 355);
-    this.text("附加词条（已计入属性）", 41, y, 11, C.gold);
-    y += 24;
+      });
+    this.text("附加词条（已计入属性）", 41, 333, 11, C.gold);
     if (!item.affixes.length)
-      this.text("凡器无词条，合成升阶可提高基础属性", 42, y, 11, C.muted);
-    for (const a of item.affixes) {
+      this.text("凡器可合成升阶，良品武器开始带法宝特效", 42, 356, 11, C.muted);
+    item.affixes.forEach((a, i) =>
       this.text(
         `${STAT_NAMES[a.stat]} +${statText(a.stat, a.value)}`,
         43,
-        y,
+        356 + i * 21,
         12,
         color,
-      );
-      y += 23;
-    }
-    const gy = 467;
+      ),
+    );
+    const trait = WEAPON_TRAITS[item.trait];
+    this.text(
+      trait ? `法宝 · ${trait.name}` : "可锻造与镶嵌，打造自己的属性取舍",
+      41,
+      424,
+      12,
+      trait ? C.gold : C.muted,
+    );
+    if (trait) this.wrap(trait.desc, 42, 447, 346, 11, C.muted, 16);
+    const gy = 490;
     for (let i = 0; i < socketLimit(item); i++) {
       const key = item.gems[i],
         gem = key && GEM_TYPES[key.split(":")[0]],
@@ -1174,7 +1437,7 @@ export class View extends Scene {
       "center",
     );
     this.text(
-      `修为 ${cost.cultivation} / ${Math.floor(p.cultivation)}`,
+      `修为 ${Math.floor(p.cultivation)} / ${cost.cultivation}`,
       44,
       395,
       12,
@@ -1199,7 +1462,7 @@ export class View extends Scene {
       p.realm >= 7,
     );
     this.text(
-      "灵脉核心由领主与首领掉落，首领首通额外赠送",
+      "首关首通保底核心；领主随机掉落，首领额外赠送",
       216,
       464,
       10,
@@ -1325,13 +1588,18 @@ export class View extends Scene {
             return;
           }
           const enter = () => {
-            g.enter(stage.id);
-            this.close();
+            if (g.enter(stage.id)) this.close();
           };
           if (!g.inCamp && !g.mission.finished && g.mission.time > 8)
             this.confirm(
               "更换历练",
               "已拾取物品保留，当前目标进度将重置。",
+              enter,
+            );
+          else if (g.stats.power < stage.power * 0.6)
+            this.confirm(
+              "整备后再挑战",
+              `建议武力 ${stage.power}，当前 ${g.stats.power}。可先到工坊锻造、在修行提升法诀；确认则仍然挑战。`,
               enter,
             );
           else enter();
@@ -1455,11 +1723,13 @@ export class View extends Scene {
     const notes = [
       [
         "壹 · 走位与出招",
-        "左下摇杆移动，点击地面也可前往；桌面用WASD或方向键。武器自动索敌，右侧三道主动法诀由你释放。",
+        this.touch
+          ? "左下摇杆移动，右侧点按法诀与闪避。点击前往目标可引路，拨动摇杆即可取消。普攻仅作补刀，法诀才能快速破阵。"
+          : "WASD或方向键移动，点击地面也可前往；武器自动补刀，主动法诀负责清群与破阵。",
       ],
       [
         "贰 · 气血与体力",
-        "气血归零会暂退，已拾取物品不掉落。体力自动恢复，用于技能与闪避；回春丹同时恢复气血和体力。",
+        "气血归零会暂退，已拾取物品不掉落。体力用于法诀；闪避有两次独立充能，每4.5秒补回一次，不会被法诀耗尽。回春丹恢复气血与体力。",
       ],
       [
         "叁 · 爆装与拾取",
@@ -1484,7 +1754,9 @@ export class View extends Scene {
       y = this.wrap(body, 27, y + 25, 377, 11, C.muted, 18) + 19;
     }
     this.text(
-      "Q / E / F 法诀 · 空格闪避 · R 回春丹",
+      this.touch
+        ? "右侧点按法诀 · 闪避穿过预警 · 回春丹急救"
+        : "Q / E / F 法诀 · 空格闪避 · R 回春丹",
       216,
       693,
       11,
@@ -1492,7 +1764,9 @@ export class View extends Scene {
       "center",
     );
     this.text(
-      "I 行囊 · M 秘境 · C 修行 · B 工坊 · P 暂停",
+      this.touch
+        ? "底部打开行囊、秘境、修行与工坊"
+        : "I 行囊 · M 秘境 · C 修行 · B 工坊 · P 暂停",
       216,
       716,
       10,
@@ -1504,7 +1778,7 @@ export class View extends Scene {
     const g = this.game,
       p = g.profile,
       won = g.mode === "victory",
-      first = !p.completed.includes(g.stageId);
+      first = g.mission.firstClear ?? !p.completed.includes(g.stageId);
     this.buttons = [];
     this.rect(0, 0, W, H, 0, "#061f1ade");
     this.rect(23, 154, 386, 499, 15, "#153d2e", "#d8c799aa");
@@ -1559,6 +1833,17 @@ export class View extends Scene {
         C.muted,
         "center",
       );
+      if (first && (g.stage.type === "boss" || g.stageId === 0))
+        this.text(
+          g.stageId === 0
+            ? "首通核心 ×1 · 破境不必等到首领"
+            : "另获灵脉核心 ×2 · 赤霞晶 ×1",
+          216,
+          452,
+          11,
+          C.gold,
+          "center",
+        );
       this.button(
         "nextStage",
         g.stageId === 47 ? "领取奖励 · 重游归墟" : "领取奖励 · 前往下一境",
@@ -1578,6 +1863,7 @@ export class View extends Scene {
         161,
         37,
         () => {
+          g.claimVictory();
           g.mode = "playing";
           this.close();
         },
@@ -1733,7 +2019,16 @@ export class View extends Scene {
       if (this.panel === "help") this.helpScreen();
       else if (
         g.profile &&
-        ["bag", "map", "forge", "cultivation", "settings"].includes(this.panel)
+        [
+          "bag",
+          "vault",
+          "lootFilter",
+          "salvage",
+          "map",
+          "forge",
+          "cultivation",
+          "settings",
+        ].includes(this.panel)
       )
         this[this.panel]();
       if (g.profile) this.nav();
@@ -1778,6 +2073,7 @@ export class View extends Scene {
     if (this.worldPointer === id) this.worldPointer = null;
   }
   key(code, down) {
+    this.touch = false;
     if (!down) {
       this.keys.delete(code);
       this.keyboardMove();

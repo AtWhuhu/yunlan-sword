@@ -1,7 +1,7 @@
 // Deterministic balance smoke-test using only movement, combat and paid progression actions.
 // This is accelerated engine simulation, not evidence of human retention or UI usability.
 import { Game } from "../src/engine.js";
-import { seeded, range, clamp, canStand } from "../src/world.js";
+import { seeded, range, clamp, canStand, pathTo } from "../src/world.js";
 import {
   SLOTS,
   equipped,
@@ -24,7 +24,6 @@ g.start();
 let route = [],
   routeKey = "",
   routeWorld = null,
-  tiles = null,
   totalTime = 0,
   attempts = 0,
   lastX = 0,
@@ -73,121 +72,21 @@ function upgrade() {
   }
   g.refreshStats(true);
 }
-function prepareGrid() {
-  if (routeWorld === g.world) return;
-  routeWorld = g.world;
-  route = [];
-  routeKey = "";
-  tiles = new Uint8Array(51 * 51);
-  for (let y = 0; y < 51; y++)
-    for (let x = 0; x < 51; x++) {
-      const px = x * 50 - 1250,
-        py = y * 50 - 1250;
-      tiles[y * 51 + x] = g.world.props.some(
-        (p) => Math.hypot(px - p.x, py - p.y) < p.radius + 28,
-      )
-        ? 1
-        : 0;
-    }
-}
 function go(target, radius = 48, force = false) {
-  prepareGrid();
   if (range(g.player, target) < radius) {
     g.setMove(0, 0);
     return;
   }
-  const gx = clamp(Math.round((target.x + 1250) / 50), 0, 50),
-    gy = clamp(Math.round((target.y + 1250) / 50), 0, 50),
-    key = `${gx}:${gy}`;
-  if (routeKey !== key || !route.length || force) {
+  const key = Math.round(target.x / 70) + ":" + Math.round(target.y / 70);
+  if (routeWorld !== g.world || routeKey !== key || !route.length || force) {
+    routeWorld = g.world;
     routeKey = key;
-    const sx = clamp(Math.round((g.player.x + 1250) / 50), 0, 50),
-      sy = clamp(Math.round((g.player.y + 1250) / 50), 0, 50),
-      start = sy * 51 + sx;
-    const queue = [start],
-      previous = new Int32Array(2601).fill(-1);
-    previous[start] = start;
-    let found = -1;
-    for (let n = 0; n < queue.length; n++) {
-      const index = queue[n],
-        x = index % 51,
-        y = Math.floor(index / 51);
-      if (Math.abs(gx - x) + Math.abs(gy - y) <= 1 && !tiles[index]) {
-        found = index;
-        break;
-      }
-      for (const [dx, dy] of [
-        [1, 0],
-        [0, 1],
-        [-1, 0],
-        [0, -1],
-        [1, 1],
-        [-1, 1],
-        [1, -1],
-        [-1, -1],
-      ]) {
-        const xx = x + dx,
-          yy = y + dy,
-          next = yy * 51 + xx;
-        if (
-          xx < 0 ||
-          xx > 50 ||
-          yy < 0 ||
-          yy > 50 ||
-          tiles[next] ||
-          previous[next] >= 0
-        )
-          continue;
-        if (dx && dy && (tiles[y * 51 + xx] || tiles[yy * 51 + x])) continue;
-        previous[next] = index;
-        queue.push(next);
-      }
-    }
-    route = [];
-    if (found >= 0) {
-      for (let index = found; index !== start; index = previous[index])
-        route.push({
-          x: (index % 51) * 50 - 1250,
-          y: Math.floor(index / 51) * 50 - 1250,
-        });
-      route.reverse();
-    }
+    route = pathTo(g.world, g.player, target);
   }
-  while (route.length && range(g.player, route[0]) < 30) route.shift();
+  while (route.length && range(g.player, route[0]) < 25) route.shift();
   const next = route[0] || target,
-    d = range(g.player, next),
     a = Math.atan2(next.y - g.player.y, next.x - g.player.x);
-  // Recover if a combat dash left the player between conservative grid cells.
-  let chosen = a;
-  for (const delta of [
-    0,
-    0.4,
-    -0.4,
-    0.8,
-    -0.8,
-    1.2,
-    -1.2,
-    1.7,
-    -1.7,
-    2.3,
-    -2.3,
-    Math.PI,
-  ]) {
-    const angle = a + delta;
-    if (
-      [14, 32, 48].every((step) =>
-        canStand(
-          g.world,
-          g.player.x + Math.cos(angle) * step,
-          g.player.y + Math.sin(angle) * step,
-        ),
-      )
-    ) {
-      chosen = angle;
-      break;
-    }
-  }
-  g.setMove(Math.cos(chosen), Math.sin(chosen));
+  g.setMove(Math.cos(a), Math.sin(a));
 }
 for (let frame = 0; frame < 20 * 60 * 180; frame++) {
   if (g.mode === "dead") {
@@ -245,8 +144,12 @@ for (let frame = 0; frame < 20 * 60 * 180; frame++) {
     const objective = g.objective();
     if (objective.target) {
       let target = objective.target;
-      if (g.stage.type === "elite" && target.activated)
-        target = g.enemies.find((e) => e.goalId === target.id) || target;
+      if (target.activated)
+        target =
+          g.enemies
+            .filter((e) => e.hp > 0 && e.goalId === target.id)
+            .sort((a, b) => range(a, g.player) - range(b, g.player))[0] ||
+          target;
       go(
         target,
         g.stage.type === "escort" ? 90 : g.stage.type === "elite" ? 95 : 44,
@@ -286,7 +189,7 @@ for (let frame = 0; frame < 20 * 60 * 180; frame++) {
   }
   if (g.mission.time > 600)
     throw Error(
-      `Stage ${g.stageId} stalled: ${JSON.stringify({ p: g.player, objective: g.objective(), stuck })}`,
+      `Stage ${g.stageId} stalled: ${JSON.stringify({ p: g.player, objective: g.objective(), enemies: g.enemies.map((e) => ({ x: e.x, y: e.y, goalId: e.goalId, hp: e.hp, skin: e.skin })), stuck })}`,
     );
 }
 const report = {
@@ -295,6 +198,7 @@ const report = {
   completed: results.length,
   minutes: +(totalTime / 60).toFixed(1),
   deaths: g.profile.stats.deaths,
+  retries: results.reduce((n, r) => n + r.deaths, 0),
   finalPower: g.stats.power,
   finalRealm: g.profile.realm,
   kills: g.profile.stats.kills,

@@ -82,7 +82,8 @@ test("WeChat bundle boots with asset subpackages, multitouch and local saving wi
   assert.ok(images.every((i) => i.src.includes("/assets/")));
   handlers.start({ changedTouches: [point(2, 216, 655)] });
   frame();
-  assert.ok(texts.includes("武力 335"));
+  assert.ok(texts.some((s) => /^武力 \d+$/.test(s)));
+  assert.ok(!texts.some((s) => /Q ·|E ·|空格 ·/.test(s)));
   assert.ok(saves.some((s) => s.key === "yunlan-rpg-v3"));
   handlers.start({ changedTouches: [point(1, 74, 647)] });
   handlers.move({ changedTouches: [point(1, 115, 647)] });

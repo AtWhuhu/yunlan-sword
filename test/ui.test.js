@@ -63,6 +63,9 @@ test("each inventory, crafting, skill and map panel renders usable on-canvas con
     );
   for (const panel of [
     "bag",
+    "vault",
+    "lootFilter",
+    "salvage",
     "map",
     "forge",
     "cultivation",
@@ -74,7 +77,10 @@ test("each inventory, crafting, skill and map panel renders usable on-canvas con
     g.update(0.05);
     assert.equal(g.mission.time, state);
     v.draw();
-    assert.ok(v.buttons.some((b) => b.id === "closePanel"));
+    assert.ok(
+      v.buttons.some((b) => b.id === "closePanel"),
+      `${panel} renders its close control`,
+    );
     assert.ok(
       !v.buttons.some((b) => b.id === "skill0"),
       "hidden battle buttons are not active under a panel",
@@ -139,6 +145,19 @@ test("confirmation shields the underlying screen and cancel restores its pause s
   assert.equal(g.uiPaused, true);
   v.close();
   assert.equal(g.uiPaused, false);
+});
+test("the left-edge objective marker does not overlap a map hotspot or interrupt movement", () => {
+  const { g, v } = setup();
+  g.start();
+  g.profile.unlocked = 2;
+  g.enter(2);
+  v.touch = true;
+  v.draw();
+  v.pointerDown(17, 39, 325);
+  assert.equal(v.panel, null);
+  assert.equal(g.uiPaused, false);
+  assert.ok(g.moveTarget, "battlefield tap remains a movement command");
+  v.pointerUp(17);
 });
 test("music follows scene and mute settings, uses real loops, and stops in background", () => {
   const sounds = [],

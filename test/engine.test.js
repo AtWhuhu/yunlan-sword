@@ -159,10 +159,12 @@ test("probability loot remains on the ground until approached, then is consumed 
   assert.ok(itemDrops > 12 && itemDrops < 65);
   assert.ok(tiers.size >= 2);
 });
-test("a full bag does not destroy a ground item", () => {
+test("a full bag and full vault do not destroy a ground item", () => {
   const g = game();
   while (g.profile.inventory.length < 120)
     g.profile.inventory.push(makeItem(g.profile, seeded(g.profile.seq + 9)));
+  while (g.profile.vault.length < 600)
+    g.profile.vault.push(makeItem(g.profile, g.random));
   g.drop(g.player.x, g.player.y, "item", {
     item: makeItem(g.profile, seeded(2)),
   });
@@ -346,6 +348,7 @@ test("all 48 stages have reachable objective mechanisms and enforce sequential u
     sterile(g);
     if (stage.type === "hunt") {
       g.mission.kills = stage.target;
+      g.mission.commanders = 1 + Math.floor(stage.region / 2);
       g.updateMission(0.05);
     }
     if (stage.type === "survive") {
@@ -353,8 +356,8 @@ test("all 48 stages have reachable objective mechanisms and enforce sequential u
       g.updateMission(0.05);
     }
     if (stage.type === "boss") {
-      g.player.x = 0;
-      g.player.y = -510;
+      g.player.x = g.world.objects[0].x;
+      g.player.y = g.world.objects[0].y;
       g.updateMission(0.05);
       const boss = g.enemies.find((e) => e.boss);
       assert.ok(boss);
@@ -379,7 +382,7 @@ test("all 48 stages have reachable objective mechanisms and enforce sequential u
       }
     if (stage.type === "escort") {
       const o = g.world.objects[0];
-      for (let t = 0; t < 2400 && !g.mission.finished; t++) {
+      for (let t = 0; t < 4000 && !g.mission.finished; t++) {
         g.player.x = o.x;
         g.player.y = o.y;
         g.updateMission(0.05);
@@ -459,7 +462,12 @@ test("import from a paused file picker returns to a usable home and resumes the 
   assert.equal(g.stageId, 2);
   assert.equal(g.player.x, 470);
   assert.equal(g.world.objects[0].done, true);
-  const before = JSON.stringify(g.toSave());
+  const snapshot = () => {
+    const saved = JSON.parse(JSON.stringify(g.toSave()));
+    delete saved.savedAt;
+    return saved;
+  };
+  const before = snapshot();
   assert.equal(g.loadProfile({ broken: true }), false);
-  assert.equal(JSON.stringify(g.toSave()), before);
+  assert.deepEqual(snapshot(), before);
 });

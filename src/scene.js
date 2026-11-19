@@ -2,7 +2,7 @@ import { Painter, C } from "./ui.js";
 import { W, H, REALMS, CLASSES } from "./content.js";
 import { QUALITY, GEM_TYPES } from "./equipment.js";
 import { project, unproject, GROUND } from "./space.js";
-import { range, clamp, WORLD_LIMIT } from "./world.js";
+import { range, clamp } from "./world.js";
 const TAU = Math.PI * 2;
 export class Scene extends Painter {
   pos(x, y, z = 0) {
@@ -49,62 +49,110 @@ export class Scene extends Painter {
       GROUND.y - g.camera.y * GROUND.sy,
     );
     c.scale(GROUND.sx, GROUND.sy);
-    // Roads and terraces are in world coordinates; they remain fixed while the camera follows.
-    c.beginPath();
-    for (let y = -1500; y <= 1500; y += 25) {
-      const x = Math.sin(y / 400) * 150;
-      y === -1500 ? c.moveTo(x, y) : c.lineTo(x, y);
-    }
-    c.strokeStyle = [
-      "#9ca18466",
-      "#a6af7e66",
-      "#aebec777",
-      "#c0926b55",
-      "#d3c49a66",
-      "#7f9aa477",
-    ][region];
-    c.lineWidth = 156;
-    c.lineCap = "round";
-    c.stroke();
-    c.strokeStyle = "#e2d8b122";
-    c.lineWidth = 2;
-    c.stroke();
-    for (const o of g.world.objects)
-      if (!["bossGate", "escort"].includes(o.type)) {
+    const layout = g.world.layout;
+    const road = (points, width, color) => {
+      c.beginPath();
+      points.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+      c.lineWidth = width;
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      c.strokeStyle = color;
+      c.stroke();
+    };
+    if (layout.islands) {
+      c.fillStyle = "#354b65bd";
+      c.fillRect(-2500, -2500, 5000, 5000);
+      for (const p of layout.islands) {
         c.beginPath();
-        c.moveTo(Math.sin(o.y / 400) * 150, o.y);
-        c.lineTo(o.x, o.y);
-        c.lineWidth = 58;
-        c.strokeStyle = "#cfbe9b38";
+        c.arc(p.x, p.y + 24, p.r, 0, TAU);
+        c.fillStyle = "#405b7199";
+        c.fill();
+        c.beginPath();
+        c.arc(p.x, p.y, p.r, 0, TAU);
+        c.fillStyle = "#829383";
+        c.fill();
+        c.strokeStyle = "#d3d3a4";
+        c.lineWidth = 8;
         c.stroke();
       }
-    // An ancient circular platform anchors the center of each 2.5D map.
-    c.fillStyle = region === 3 ? "#b58d7255" : "#acc3ac44";
-    c.beginPath();
-    c.arc(0, 0, 180, 0, TAU);
-    c.fill();
-    c.lineWidth = 6;
-    c.strokeStyle = "#e7dfba55";
-    c.stroke();
-    c.beginPath();
-    c.arc(0, 0, 150, 0, TAU);
-    c.lineWidth = 2;
-    c.stroke();
-    for (let i = 0; i < 8; i++) {
-      const a = (i * TAU) / 8;
-      c.beginPath();
-      c.moveTo(Math.cos(a) * 130, Math.sin(a) * 130);
-      c.lineTo(Math.cos(a) * 176, Math.sin(a) * 176);
-      c.stroke();
+      road(layout.road, 155, "#b1ab89");
+      road(layout.road, 130, "#cbcaab");
+    } else {
+      if (g.stage.region === 1 && !g.inCamp) {
+        const stream = [];
+        for (let y = -1600; y <= 1600; y += 40)
+          stream.push({ x: Math.sin(y / 500) * 160, y });
+        road(stream, 260, "#65a0a7");
+        road(stream, 150, "#87bdc055");
+        for (const y of [-900, -100, 700]) {
+          c.fillStyle = "#baab80";
+          c.fillRect(-285, y - 80, 570, 160);
+          c.strokeStyle = "#e4cba2";
+          c.lineWidth = 8;
+          c.strokeRect(-285, y - 80, 570, 160);
+        }
+      }
+      if (g.stage.region === 5 && !g.inCamp) {
+        c.beginPath();
+        c.arc(0, 0, 1180, 0, TAU);
+        c.fillStyle = g.mission.time % 24 < 12 ? "#5b95acaa" : "#9cb9b866";
+        c.fill();
+        for (let r = 300; r < 1100; r += 250) {
+          c.beginPath();
+          c.arc(0, 0, r + Math.sin(g.visualTime) * 12, 0, TAU);
+          c.strokeStyle = "#d0eee344";
+          c.lineWidth = 3;
+          c.stroke();
+        }
+      }
+      road(
+        layout.road,
+        160,
+        [
+          "#aaa68caa",
+          "#99a977aa",
+          "#b4c8d4bb",
+          "#b49671aa",
+          "#bcb48faa",
+          "#b0bab1aa",
+        ][g.stage.region],
+      );
+      road(layout.road, 3, "#ece1b755");
     }
-    // The map's outer fog is a visible boundary rather than an invisible wall.
-    c.strokeStyle = "#213e4599";
-    c.lineWidth = 90;
+    for (const o of g.world.objects)
+      if (o.type !== "escort") {
+        const near = layout.road.reduce((a, b) =>
+          range(a, o) < range(b, o) ? a : b,
+        );
+        road([near, o], 55, "#ded5b355");
+        c.beginPath();
+        c.arc(o.x, o.y, 110, 0, TAU);
+        c.fillStyle = "#b3c3a13a";
+        c.fill();
+        c.strokeStyle = "#ded8b77a";
+        c.lineWidth = 5;
+        c.stroke();
+      }
+    for (const pool of layout.pools || []) {
+      c.beginPath();
+      c.arc(pool.x, pool.y, 175, 0, TAU);
+      c.fillStyle = "#492f32";
+      c.fill();
+      c.strokeStyle = "#ed9b64";
+      c.lineWidth = 10;
+      c.stroke();
+      c.beginPath();
+      c.arc(pool.x, pool.y, 130 + Math.sin(g.visualTime * 2) * 10, 0, TAU);
+      c.fillStyle = "#e4854eaa";
+      c.fill();
+    }
+    c.strokeStyle = "#243e4dbb";
+    c.lineWidth = 75;
     c.strokeRect(
-      -WORLD_LIMIT - 40,
-      -WORLD_LIMIT - 40,
-      WORLD_LIMIT * 2 + 80,
-      WORLD_LIMIT * 2 + 80,
+      -layout.width / 2 - 36,
+      -layout.height / 2 - 36,
+      layout.width + 72,
+      layout.height + 72,
     );
     c.restore();
     for (let i = 0; i < 12; i++) {
@@ -150,7 +198,7 @@ export class Scene extends Painter {
       forge: "云岚工坊",
       portal: "六境传送阵",
       altar: o.done ? "灵灯已明" : "待净化灵灯",
-      cache: o.done ? "古匣已开" : "封存古匣",
+      cache: `历练古匣${Number(o.id.slice(1)) + 1} · ${o.done ? "已开" : "待解封"}`,
       rift: o.done ? "裂隙已封" : "浊气裂隙",
       elite: o.done ? "领主已伏" : "妖灵领地",
       escort: "引路灵舟",
@@ -213,16 +261,11 @@ export class Scene extends Painter {
         );
       if (o.type === "altar" && !o.done && o.progress > 0)
         this.bar(p.x - 36, p.y - 120, 72, 5, o.progress / 24);
-      if (o.type === "cache" && o.activated && !o.done) {
-        this.text(
-          `守卫 ${o.waves || 1}/4 波`,
-          p.x,
-          p.y - 86,
-          10,
-          C.gold,
-          "center",
-        );
-        this.bar(p.x - 33, p.y - 74, 66, 4, (o.waves || 1) / 4);
+      if (o.type === "cache") {
+        const status = g.cacheStatus(o);
+        this.groundRing(o.x, o.y, 51, o.done ? "#a2b9a366" : "#ffe6a2bb");
+        this.text(status.text, p.x, p.y - 86, 9, C.gold, "center");
+        this.bar(p.x - 33, p.y - 74, 66, 4, status.ratio);
       }
       if (o.type === "rift" && !o.done && o.progress > 0)
         this.bar(p.x - 36, p.y - 120, 72, 5, o.progress / 16);
@@ -300,6 +343,15 @@ export class Scene extends Painter {
     this.shadow(p.x, p.y, size * 0.24, 0.25 * alpha);
     if (e.boss)
       this.groundRing(e.x, e.y, e.radius + 14, "#ffcc9966", "#c7745012");
+    if (e.aimShot) {
+      const to = this.pos(
+        e.x + Math.cos(e.aimShot.angle) * 400,
+        e.y + Math.sin(e.aimShot.angle) * 400,
+        18,
+      );
+      this.line({ x: p.x, y: p.y - 18 }, to, "#f7b4ac99", 2);
+      this.groundRing(e.x, e.y, 27, "#eaa4d5", "#ce99d52a");
+    }
     const args = e.boss
       ? ["bosses", g.stage.region, 3, 320, 320]
       : [
@@ -339,7 +391,11 @@ export class Scene extends Painter {
       );
       this.ctx.restore();
     }
-    if (!dead && !e.boss && (e.hp < e.maxHP || e.elite)) {
+    if (
+      !dead &&
+      !e.boss &&
+      (e.hp < e.maxHP || e.elite || e.goalId || e.guardFor)
+    ) {
       this.bar(
         p.x - (e.elite ? 27 : 16),
         p.y - size + 5,
@@ -348,7 +404,15 @@ export class Scene extends Painter {
         e.hp / e.maxHP,
         e.elite ? "#f2c17f" : "#b1d29d",
       );
-      if (e.elite) this.text("领主", p.x, p.y - size - 7, 9, C.gold, "center");
+      if (e.elite || e.goalId || e.guardFor)
+        this.text(
+          e.guardFor ? "护阵使 · 先斩" : e.goalId ? "目标守卫" : "领主",
+          p.x,
+          p.y - size - 7,
+          9,
+          C.gold,
+          "center",
+        );
     }
   }
   drawSword(x, y, angle, scale = 1, color = "#dcffe3") {
@@ -388,7 +452,7 @@ export class Scene extends Painter {
                 ? "#c9d4c2"
                 : "#f0c895";
       this.ellipse(p.x, p.y, 15, 7, `${color}33`, `${color}77`);
-      if (d.kind === "item" && d.item.tier >= 1) {
+      if (d.kind === "item" && d.item.tier >= 3) {
         const beam = c.createLinearGradient(p.x, p.y - 72, p.x, p.y);
         beam.addColorStop(0, color + "00");
         beam.addColorStop(1, color + "80");
@@ -738,36 +802,69 @@ export class Scene extends Painter {
   }
   minimap() {
     const g = this.game,
-      x = 341,
+      c = this.ctx,
+      l = g.world.layout,
+      x = 309,
       y = 181,
-      size = 76,
-      scale = size / 2560;
-    this.rect(x, y, size, size, 8, "#0d2826cc", "#c2cfa166");
-    for (const o of g.world.objects)
-      if (!o.done)
-        this.circle(
-          x + size / 2 + o.x * scale,
-          y + size / 2 + o.y * scale,
-          2.7,
-          C.gold,
-        );
-    for (const e of g.enemies)
-      if (e.elite || e.boss)
-        this.circle(
-          x + size / 2 + e.x * scale,
-          y + size / 2 + e.y * scale,
-          e.boss ? 3 : 2,
-          C.red,
-        );
-    this.circle(
-      x + size / 2 + g.player.x * scale,
-      y + size / 2 + g.player.y * scale,
-      3,
-      C.jade,
-      "#ffffff",
+      w = 108,
+      h = 108;
+    const scale = Math.min((w - 10) / l.width, (h - 10) / l.height);
+    const px = (v) => x + w / 2 + v * scale,
+      py = (v) => y + h / 2 + v * scale;
+    this.rect(x, y, w, h, 8, "#a2b59c", "#d6d9b4");
+    c.save();
+    c.beginPath();
+    c.rect(x + 3, y + 3, w - 6, h - 6);
+    c.clip();
+    if (l.islands) {
+      this.rect(x, y, w, h, 0, "#536f88");
+      for (const p of l.islands)
+        this.circle(px(p.x), py(p.y), p.r * scale, "#a0b397");
+    }
+    c.beginPath();
+    l.road.forEach((p, i) =>
+      i ? c.lineTo(px(p.x), py(p.y)) : c.moveTo(px(p.x), py(p.y)),
     );
-    this.text("北", x + size / 2, y + 8, 8, C.muted, "center");
-    this.hotspot("minimap", x, y, size, size, () => this.open("map"));
+    c.strokeStyle = "#eee3bc";
+    c.lineWidth = 5;
+    c.stroke();
+    for (const p of g.world.props) this.circle(px(p.x), py(p.y), 1, "#526c55");
+    const target = g.objective().target;
+    g.world.objects.forEach((o, i) => {
+      if (o.done) return;
+      this.circle(
+        px(o.x),
+        py(o.y),
+        o === target ? 5 : 3.5,
+        o === target ? "#fff3ad" : "#e7cc83",
+        "#705c31",
+      );
+      this.text(
+        String(i + 1),
+        px(o.x),
+        py(o.y) + 1,
+        7,
+        "#473c27",
+        "center",
+        "700",
+      );
+    });
+    for (const e of g.enemies)
+      if ((e.goalId && e.goalId === target?.id) || e.guardFor)
+        this.circle(px(e.x), py(e.y), 4, "#fff0ac", "#8b572f");
+      else if (e.elite || e.boss) this.circle(px(e.x), py(e.y), 3, "#ab4c3c");
+    c.strokeStyle = "#f5f4d6aa";
+    c.lineWidth = 1;
+    c.strokeRect(
+      px(g.camera.x - 260),
+      py(g.camera.y - 330),
+      520 * scale,
+      660 * scale,
+    );
+    this.circle(px(g.player.x), py(g.player.y), 3.5, "#1c775d", "#ffffff", 1.5);
+    c.restore();
+    this.text("点开秘境图", x + w / 2, y + h + 11, 9, C.muted, "center");
+    this.hotspot("minimap", x, y, w, h, () => this.open("map"));
   }
   hud() {
     const g = this.game,
@@ -799,14 +896,14 @@ export class Scene extends Painter {
       "center",
       "600",
     );
-    this.bar(59, 78, 189, 9, g.player.stamina / s.stamina, "#87cdd6");
+    this.bar(59, 78, 145, 9, g.player.stamina / s.stamina, "#87cdd6");
     this.text(
       `体力 ${Math.floor(g.player.stamina)}`,
-      153,
+      251,
       83,
-      8,
-      "#163733",
-      "center",
+      9,
+      "#c6eaf0",
+      "right",
       "600",
     );
     this.text(`灵石 ${p.coins}`, 265, 25, 11, C.gold);
@@ -839,16 +936,61 @@ export class Scene extends Painter {
         else this.open("map");
       });
     this.minimap();
-    if (g.combo >= 6) {
-      this.text(`${g.combo}`, 24, 218, 30, "#ffe4b3", "left", "700");
-      this.text("连斩", 27, 242, 11, C.gold);
+    if (g.mission.finished)
+      this.button(
+        "reopenVictory",
+        "查看历练捷报 ›",
+        20,
+        205,
+        176,
+        31,
+        () => {
+          g.mode = "victory";
+        },
+        "secondary",
+      );
+    if (!g.inCamp && !g.mission.finished) {
+      this.text(g.world.layout.rule, 24, 192, 11, C.gold, "left", "600");
+      if (o.target)
+        this.button(
+          "navigate",
+          g.moveTarget ? "正在引路 · 摇杆可取消" : "前往当前目标 ›",
+          20,
+          205,
+          176,
+          31,
+          () => {
+            const waypoint = o.waypoint || o.target;
+            g.moveTo(waypoint.x, waypoint.y);
+          },
+          "secondary",
+        );
+      else this.text("法诀清群 · 闪避躲红圈", 24, 216, 11, C.jade);
     }
-    if (o.target && range(o.target, g.player) > 200) {
-      const target = this.pos(o.target.x, o.target.y),
+    if (g.drops.length)
+      this.button(
+        "gather",
+        `聚拢附近掉落 · ${g.drops.length}`,
+        20,
+        247,
+        176,
+        29,
+        () => g.gather(),
+        "secondary",
+      );
+    if (g.combo >= 6) {
+      this.text(`${g.combo}`, 24, 307, 30, "#ffe4b3", "left", "700");
+      this.text("连斩", 27, 330, 11, C.gold);
+    }
+    const waypoint = o.waypoint || o.target;
+    if (waypoint && range(waypoint, g.player) > 120) {
+      const direction =
+        g.moveTarget && g.moveRoute?.length ? g.moveRoute[0] : waypoint;
+      const target = this.pos(direction.x, direction.y),
         hero = this.pos(g.player.x, g.player.y),
         a = Math.atan2(target.y - hero.y, target.x - hero.x),
         x = clamp(target.x, 39, 393),
-        y = clamp(target.y, 285, 535);
+        y = clamp(target.y, 325, 535);
       c.save();
       c.translate(x, y);
       c.rotate(a);
@@ -862,7 +1004,7 @@ export class Scene extends Painter {
       c.fill();
       c.restore();
       this.text(
-        `${Math.round(range(o.target, g.player))}步`,
+        `${waypoint !== o.target ? "守卫" : "目标"}约${Math.ceil(range(waypoint, g.player) / 40)}步`,
         x,
         y + 20,
         9,
@@ -951,15 +1093,15 @@ export class Scene extends Painter {
     this.text("移动", 74, 712, 10, C.muted, "center");
     this.skillButton(
       "dodge",
-      "闪避",
+      `闪避 ${g.dodgeCharges}/2`,
       "dodge",
       183,
       677,
       26,
       () => g.dodge(),
-      g.dodgeCooldown,
-      false,
-      "空格 · 18体力",
+      g.dodgeCharges ? g.dodgeCooldown : 4.5 - g.dodgeRecharge,
+      g.dodgeCharges <= 0,
+      this.touch ? "独立充能" : "空格 · 充能",
     );
     this.skillButton(
       "potion",
@@ -971,7 +1113,7 @@ export class Scene extends Painter {
       () => g.usePotion(),
       g.potionCooldown,
       !g.profile.potions,
-      "R",
+      this.touch ? "恢复气血" : "R",
     );
     for (let i = 0; i < 3; i++) {
       const skill = g.cls.skills[i],
@@ -983,13 +1125,15 @@ export class Scene extends Painter {
         level = g.profile.skillLevels[g.profile.classId][i];
       this.skillButton(
         `skill${i}`,
-        level ? skill.name : "待领悟",
+        level ? skill.name : `${skill.name}·未悟`,
         skill.icon,
         ...pos,
         () => g.cast(i),
         g.cooldowns[i],
-        !level,
-        level ? `${["Q", "E", "F"][i]} · ${skill.cost}体力` : "筑基·修行领悟",
+        !level || g.player.stamina < skill.cost,
+        level
+          ? `${this.touch ? "" : ["Q", "E", "F"][i] + " · "}${skill.cost}体力`
+          : "筑基·修行领悟",
       );
     }
     if (g.inCamp) {

@@ -65,6 +65,7 @@ const view = new View(canvas, game, assets),
     () => game.profile?.settings || {},
     "sound/assets/",
   );
+view.touch = true;
 try {
   wx.setInnerAudioOption?.({ obeyMuteSwitch: true, mixWithOther: true });
 } catch {}

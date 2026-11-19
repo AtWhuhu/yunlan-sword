@@ -54,6 +54,8 @@ const point = (event) => {
   };
 };
 canvas.addEventListener("pointerdown", (event) => {
+  view.touch =
+    event.pointerType === "touch" || matchMedia("(pointer: coarse)").matches;
   event.preventDefault();
   audio.unlock();
   audio.resume();

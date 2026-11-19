@@ -11,6 +11,8 @@ import {
   unsocketEquipment,
   mergeGem,
   salvageEquipment,
+  quickMergeEquipment,
+  bulkSalvageEquipment,
 } from "./equipment.js";
 import {
   newProfile,
@@ -21,12 +23,15 @@ import {
   claimAchievement,
 } from "./profile.js";
 import {
-  WORLD_LIMIT,
-  ESCORT_ROUTE,
+  WORLD_VERSION,
   makeWorld,
   moveBody,
+  unstuckBody,
   range,
   clamp,
+  canStand,
+  pathTo,
+  terrainAt,
 } from "./world.js";
 export { W, H, REALMS, CLASSES, STAGES, REGIONS };
 const TAU = Math.PI * 2;
@@ -65,8 +70,9 @@ export class Game {
     this.events.push({ type, ...data });
   }
   notify(text, color = "#eee1b8") {
+    if (this.notices.some((n) => n.text === text && n.life > 0)) return;
     this.notices.unshift({ text, color, life: 3.3 });
-    this.notices.length = Math.min(3, this.notices.length);
+    this.notices.length = Math.min(2, this.notices.length);
   }
   refreshStats(heal = false) {
     const old = this.stats?.hp || 0;
@@ -114,21 +120,58 @@ export class Game {
       checkpoint.stageId >= 0 &&
       checkpoint.stageId <= this.profile.unlocked
     )
-      this.enter(checkpoint.stageId, { camp: !!checkpoint.camp, checkpoint });
+      this.enter(checkpoint.stageId, {
+        camp: !!checkpoint.camp,
+        checkpoint:
+          checkpoint.worldVersion === WORLD_VERSION ? checkpoint : null,
+      });
     else this.enter(this.profile.stage || 0);
+    if (
+      checkpoint &&
+      checkpoint.worldVersion !== WORLD_VERSION &&
+      checkpoint.stageId === this.stageId
+    ) {
+      this.restoreDrops(checkpoint, true);
+      if (checkpoint.mission?.finished && !this.inCamp) {
+        this.mission.finished = true;
+        this.mission.claimed = !!checkpoint.mission.claimed;
+        this.mission.time = clamp(finite(checkpoint.mission.time), 0, 21600);
+        this.mission.kills = clamp(
+          Math.floor(finite(checkpoint.mission.kills)),
+          0,
+          1e6,
+        );
+        this.claimVictory();
+        this.mode = "victory";
+      }
+      this.notify("六境地脉已更新 · 旧地掉落已移到入口");
+      this.saveNow();
+    }
   }
   enter(stageId, { camp = false, checkpoint = null } = {}) {
     if (
       !this.profile ||
       !Number.isInteger(stageId) ||
       stageId < 0 ||
-      stageId > this.profile.unlocked ||
       stageId >= STAGES.length
     )
       return false;
+    // Every exit path settles an earned reward before replacing the battlefield.
+    // This also protects the guaranteed reward item when a full bag leaves it on the ground.
+    if (this.world && this.mission?.finished) {
+      this.claimVictory();
+      this.collectNearby(true);
+      if (this.drops.some((d) => d.kind === "item")) {
+        this.notify("先整理行囊并收取遗留灵器，再离开此境");
+        return false;
+      }
+    }
+    if (stageId > this.profile.unlocked) return false;
     this.stageId = stageId;
     this.profile.stage = stageId;
     this.world = makeWorld(stageId, camp);
+    this.moveRoute = [];
+    this.stuckClock = 0;
     this.inCamp = camp;
     this.mode = "playing";
     this.paused = false;
@@ -136,6 +179,8 @@ export class Game {
     this.move = { x: 0, y: 0 };
     this.moveTarget = null;
     this.enemies = [];
+    this.gatherClock = 0;
+    this.lavaClock = 0;
     this.projectiles = [];
     this.drops = [];
     this.effects = [];
@@ -159,6 +204,10 @@ export class Game {
     this.bossSpawned = false;
     this.cooldowns = [0, 0, 0];
     this.dodgeCooldown = 0;
+    this.dodgeCharges = 2;
+    this.dodgeRecharge = 0;
+    this.basicCount = 0;
+    this.traitClock = 0;
     this.potionCooldown = 0;
     this.attackAnim = 0;
     this.facing = -Math.PI / 2;
@@ -173,8 +222,7 @@ export class Game {
       rewarded: false,
     };
     this.player = {
-      x: 0,
-      y: 920,
+      ...this.world.layout.spawn,
       hp: this.stats.hp,
       stamina: this.stats.stamina,
       invincible: 1,
@@ -189,8 +237,8 @@ export class Game {
     if (!camp && !checkpoint)
       for (let i = 0; i < 5; i++)
         this.spawn({
-          x: (i - 2) * 49,
-          y: 640 - Math.abs(i - 2) * 24,
+          x: this.player.x + (i - 2) * 49,
+          y: this.player.y - 280 - Math.abs(i - 2) * 24,
           skin: i % 3,
         });
     if (!checkpoint)
@@ -205,22 +253,39 @@ export class Game {
   }
   restore(cp) {
     const p = cp.player || {};
-    this.player.x = clamp(finite(p.x), -WORLD_LIMIT + 30, WORLD_LIMIT - 30);
+    this.player.x = clamp(
+      finite(p.x),
+      -this.world.layout.width / 2 + 25,
+      this.world.layout.width / 2 - 25,
+    );
     this.player.y = clamp(
       finite(p.y, 920),
-      -WORLD_LIMIT + 30,
-      WORLD_LIMIT - 30,
+      -this.world.layout.height / 2 + 25,
+      this.world.layout.height / 2 - 25,
     );
-    this.player.hp = clamp(finite(p.hp, this.stats.hp), 1, this.stats.hp);
+    if (!canStand(this.world, this.player.x, this.player.y))
+      Object.assign(this.player, this.world.layout.spawn);
+    this.player.hp = clamp(finite(p.hp, this.stats.hp), 0, this.stats.hp);
+    if (this.player.hp === 0) this.mode = "dead";
     this.player.stamina = clamp(
       finite(p.stamina, this.stats.stamina),
       0,
       this.stats.stamina,
     );
-    for (const key of ["kills", "elites", "time", "progress"])
+    for (const key of [
+      "kills",
+      "elites",
+      "time",
+      "progress",
+      "commanders",
+      "captainsSpawned",
+    ])
       this.mission[key] = clamp(finite(cp.mission?.[key]), 0, 1e6);
     this.mission.finished = cp.mission?.finished === true;
     this.mission.claimed = cp.mission?.claimed === true;
+    this.mission.firstClear = cp.mission?.firstClear === true;
+    this.mission.focusId =
+      typeof cp.mission?.focusId === "string" ? cp.mission.focusId : null;
     if (this.mission.finished && !this.mission.claimed) this.mode = "victory";
     for (const obj of this.world.objects) {
       const saved =
@@ -233,13 +298,21 @@ export class Game {
       obj.waveClock = clamp(finite(saved.waveClock, 6), 0, 6);
       obj.channelClock = clamp(finite(saved.channelClock, 6), 0, 6);
       if (obj.type === "escort") {
-        obj.x = clamp(finite(saved.x), -1200, 1200);
-        obj.y = clamp(finite(saved.y, 730), -1200, 1200);
+        obj.x = clamp(
+          finite(saved.x),
+          -this.world.layout.width / 2 + 25,
+          this.world.layout.width / 2 - 25,
+        );
+        obj.y = clamp(
+          finite(saved.y, 730),
+          -this.world.layout.height / 2 + 25,
+          this.world.layout.height / 2 - 25,
+        );
         obj.hp = clamp(finite(saved.hp, obj.maxHP), 1, obj.maxHP);
         obj.waypoint = clamp(
           Math.floor(finite(saved.waypoint)),
           0,
-          ESCORT_ROUTE.length,
+          this.world.layout.route.length,
         );
       }
     }
@@ -254,8 +327,16 @@ export class Game {
       )
       .map((e) => ({
         ...e,
-        x: clamp(e.x, -1280, 1280),
-        y: clamp(e.y, -1280, 1280),
+        x: clamp(
+          e.x,
+          -this.world.layout.width / 2,
+          this.world.layout.width / 2,
+        ),
+        y: clamp(
+          e.y,
+          -this.world.layout.height / 2,
+          this.world.layout.height / 2,
+        ),
         hp: clamp(e.hp, 1, 1e7),
         maxHP: clamp(e.maxHP, 1, 1e7),
         flash: 0,
@@ -268,8 +349,14 @@ export class Game {
       this.enemies.some((e) => e.boss) ||
       this.world.objects.some((o) => o.type === "bossGate" && o.done);
     this.entityId = Math.max(this.entityId, ...this.enemies.map((e) => e.id));
+    this.restoreDrops(cp);
+  }
+  restoreDrops(cp, relocate = false) {
+    const itemIds = new Set(
+      [...this.profile.inventory, ...this.profile.vault].map((i) => i.uid),
+    );
     this.drops = (Array.isArray(cp.drops) ? cp.drops : [])
-      .slice(0, 160)
+      .slice(0, 2000)
       .filter(
         (d) =>
           d &&
@@ -280,8 +367,16 @@ export class Game {
       .flatMap((d) => {
         const drop = {
           ...d,
-          x: clamp(d.x, -1280, 1280),
-          y: clamp(d.y, -1280, 1280),
+          x: clamp(
+            d.x,
+            -this.world.layout.width / 2,
+            this.world.layout.width / 2,
+          ),
+          y: clamp(
+            d.y,
+            -this.world.layout.height / 2,
+            this.world.layout.height / 2,
+          ),
           age: Math.max(1, finite(d.age)),
           amount: clamp(Math.floor(finite(d.amount, 1)), 1, 100),
         };
@@ -289,15 +384,23 @@ export class Game {
           const clean = cleanProfile({ ...this.profile, inventory: [d.item] });
           if (!clean.inventory.length) return [];
           drop.item = clean.inventory[0];
+          if (itemIds.has(drop.item.uid)) return [];
+          itemIds.add(drop.item.uid);
           this.profile.seq = Math.max(this.profile.seq, clean.seq);
         }
         if (d.kind === "gem" && !/^\w+:[1-5]$/.test(d.key || "")) return [];
+        if (relocate) {
+          drop.x = this.player.x;
+          drop.y = this.player.y;
+          drop.id = ++this.entityId;
+        }
         return [drop];
       });
   }
   checkpoint() {
     if (!this.world) return this.profile?.checkpoint || null;
     return {
+      worldVersion: WORLD_VERSION,
       stageId: this.stageId,
       camp: this.inCamp,
       player: {
@@ -343,14 +446,29 @@ export class Game {
   setMove(x, y) {
     const n = Math.max(1, Math.hypot(x, y));
     this.move = { x: x / n, y: y / n };
-    if (x || y) this.moveTarget = null;
+    if (x || y) {
+      this.moveTarget = null;
+      this.moveRoute = [];
+    }
   }
   moveTo(x, y) {
-    if (this.active)
+    if (this.active) {
       this.moveTarget = {
-        x: clamp(x, -WORLD_LIMIT, WORLD_LIMIT),
-        y: clamp(y, -WORLD_LIMIT, WORLD_LIMIT),
+        x: clamp(
+          x,
+          -this.world.layout.width / 2 + 25,
+          this.world.layout.width / 2 - 25,
+        ),
+        y: clamp(
+          y,
+          -this.world.layout.height / 2 + 25,
+          this.world.layout.height / 2 - 25,
+        ),
       };
+      this.moveRoute = pathTo(this.world, this.player, this.moveTarget);
+      if (!canStand(this.world, x, y))
+        this.moveTarget = this.moveRoute.at(-1) || null;
+    }
   }
   spawn(options = {}) {
     if (this.enemies.length >= 90) return null;
@@ -361,21 +479,27 @@ export class Game {
     const angle = this.random() * TAU,
       radius = 320 + this.random() * 130;
     const hp = boss
-      ? Math.round((5800 + s * 330) * (1 + region * 0.36) * 3.5)
-      : Math.round((34 + s * 6) * (1 + region * 0.16) * (elite ? 11 : 1));
+      ? Math.round(
+          (5800 + s * 330) *
+            (1 + region * 0.36) *
+            3.5 *
+            (region === 0 ? 0.55 : region === 1 ? 0.8 : 1),
+        )
+      : Math.round((44 + s * 8) * (1 + region * 0.2) * (elite ? 24 : 1));
     const skin =
-      options.skin ?? Math.floor(this.random() * (region > 1 ? 4 : 3));
+      options.skin ??
+      Math.floor(this.random() * (this.mission.time > 12 ? 4 : 3));
     const e = {
       id: ++this.entityId,
       x: clamp(
         options.x ?? this.player.x + Math.cos(angle) * radius,
-        -1200,
-        1200,
+        -this.world.layout.width / 2 + 25,
+        this.world.layout.width / 2 - 25,
       ),
       y: clamp(
         options.y ?? this.player.y + Math.sin(angle) * radius,
-        -1200,
-        1200,
+        -this.world.layout.height / 2 + 25,
+        this.world.layout.height / 2 - 25,
       ),
       hp,
       maxHP: hp,
@@ -387,12 +511,12 @@ export class Game {
         ? 50 + region * 3
         : elite
           ? 69
-          : 58 + this.random() * 24 + region * 3,
+          : 79 + this.random() * 30 + region * 4,
       damage: boss
-        ? (100 + s * 32) * (1 + region * 0.25)
+        ? (65 + s * 8) * (1 + region * 0.55)
         : elite
           ? (25 + s * 4) * (1 + region * 0.3)
-          : (8 + s * 0.65) * (1 + region * 0.5),
+          : (15 + s * 2.8) * (1 + region * 0.2),
       cooldown: 0.8 + this.random(),
       windup: 0,
       flash: 0,
@@ -400,7 +524,28 @@ export class Game {
       phase: 1,
       abilityClock: boss ? 2.5 : elite ? 4 : 2 + this.random(),
       goalId: options.goalId || null,
+      guardFor: options.guardFor || null,
     };
+    if (!canStand(this.world, e.x, e.y)) {
+      const desired = { x: e.x, y: e.y };
+      let found = false;
+      for (let i = 0; i < 40; i++) {
+        const a = i * 2.4,
+          d = 30 + i * 12;
+        const x = desired.x + Math.cos(a) * d,
+          y = desired.y + Math.sin(a) * d;
+        if (canStand(this.world, x, y)) {
+          e.x = x;
+          e.y = y;
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        e.x = this.player.x;
+        e.y = this.player.y - 65;
+      }
+    }
     this.enemies.push(e);
     return e;
   }
@@ -483,8 +628,14 @@ export class Game {
     });
   }
   autoAttack() {
-    const target = this.nearest(this.profile.classId === "spear" ? 240 : 420);
+    const trait = this.profile.inventory.find(
+      (i) => i.uid === this.profile.equipped.weapon,
+    )?.trait;
+    const target = this.nearest(
+      trait === "pierce" ? 360 : this.profile.classId === "spear" ? 180 : 265,
+    );
     if (!target) return;
+    this.basicCount++;
     const angle = Math.atan2(
       target.y - this.player.y,
       target.x - this.player.x,
@@ -499,14 +650,44 @@ export class Game {
         life: 0.24,
         max: 0.24,
       });
-      this.lineDamage(this.player, angle, 225, 41, this.stats.atk * 1.15);
+      this.lineDamage(this.player, angle, 180, 35, this.stats.atk * 0.85);
+      if (trait === "pierce")
+        this.shoot(angle, {
+          kind: "wave",
+          pierce: 5,
+          life: 0.65,
+          speed: 620,
+          damage: this.stats.atk * 0.55,
+          width: 27,
+        });
     } else
       this.shoot(angle, {
-        damage: this.stats.atk,
+        damage: this.stats.atk * 0.7,
         kind: this.profile.classId === "thunder" ? "orb" : "sword",
-        pierce: this.profile.classId === "thunder" ? 1 : 4,
+        pierce:
+          (this.profile.classId === "thunder" ? 1 : 2) +
+          (trait === "pierce" ? 3 : 0),
+        life: trait === "pierce" ? 0.85 : 0.5,
         speed: this.profile.classId === "thunder" ? 480 : 680,
       });
+    if (trait === "echo" && this.basicCount % 3 === 0) {
+      this.areas.push({
+        kind: "spin",
+        x: target.x,
+        y: target.y,
+        r: 120,
+        life: 0.45,
+        max: 0.45,
+        clock: 0.3,
+        damage: this.stats.atk * 0.8,
+        once: true,
+      });
+      this.effect("seal", target.x, target.y, {
+        r: 115,
+        life: 0.45,
+        max: 0.45,
+      });
+    }
     this.emit("swing", { style: this.profile.classId });
   }
   lineDamage(origin, angle, length, width, damage) {
@@ -671,8 +852,8 @@ export class Game {
   }
   dodge() {
     if (!this.active || this.dodgeCooldown > 0) return false;
-    if (this.player.stamina < 18) {
-      this.notify("闪避需要 18 体力");
+    if (this.dodgeCharges <= 0) {
+      this.notify("闪避正在蓄力");
       return false;
     }
     const moving = Math.hypot(this.move.x, this.move.y) > 0.1,
@@ -684,12 +865,12 @@ export class Game {
               this.moveTarget.x - this.player.x,
             )
           : this.facing;
-    this.player.stamina -= 18;
+    this.dodgeCharges--;
     this.player.invincible = 0.42;
     this.player.dodge = 0.25;
     this.player.dashX = Math.cos(angle);
     this.player.dashY = Math.sin(angle);
-    this.dodgeCooldown = 1.3;
+    this.dodgeCooldown = 0.8;
     this.effect("dash", this.player.x, this.player.y, {
       angle,
       life: 0.4,
@@ -734,18 +915,35 @@ export class Game {
   }
   hitEnemy(e, raw, { angle = null } = {}) {
     if (e.hp <= 0) return;
-    const crit = this.random() < this.stats.crit,
-      damage = Math.max(
-        1,
-        Math.round(raw * (crit ? 1.75 : 1) * (0.94 + this.random() * 0.12)),
-      );
+    // The boss's second-phase guards are an objective, not extra health to ignore.
+    if (
+      e.boss &&
+      this.enemies.some((guard) => guard.hp > 0 && guard.guardFor === e.id)
+    ) {
+      if (!e.wardFlash || this.visualTime - e.wardFlash > 1) {
+        this.floating("护阵 · 先斩护阵使", e.x, e.y, "#cbb5f2");
+        e.wardFlash = this.visualTime;
+      }
+      return;
+    }
+    const crit = this.random() < this.stats.crit;
+    let damage = Math.max(
+      1,
+      Math.round(raw * (crit ? 1.75 : 1) * (0.94 + this.random() * 0.12)),
+    );
+    if (e.boss && e.phase === 1)
+      damage = Math.min(damage, Math.max(0, e.hp - e.maxHP * 0.48));
     e.hp -= damage;
     e.flash = 0.13;
     this.combatTimer = 5;
     if (!e.boss) {
       const a = angle ?? Math.atan2(e.y - this.player.y, e.x - this.player.x);
-      e.x += Math.cos(a) * (e.elite ? 3 : 9);
-      e.y += Math.sin(a) * (e.elite ? 3 : 9);
+      const x = e.x + Math.cos(a) * (e.elite ? 3 : 9),
+        y = e.y + Math.sin(a) * (e.elite ? 3 : 9);
+      if (canStand(this.world, x, y)) {
+        e.x = x;
+        e.y = y;
+      }
     }
     this.floating(
       `${crit ? "暴 " : ""}${damage}`,
@@ -754,11 +952,13 @@ export class Game {
       crit ? "#ffdb8f" : "#f8f0d2",
       crit,
     );
+    this.texts.at(-1).enemyId = e.id;
     this.burst(e.x, e.y, crit ? "#ffd791" : this.cls.color, crit ? 7 : 4);
     if (this.stats.leech)
       this.player.hp = Math.min(
         this.stats.hp,
-        this.player.hp + damage * this.stats.leech,
+        this.player.hp +
+          Math.min(damage * this.stats.leech, this.stats.hp * 0.012),
       );
     if (crit) {
       this.hitstop = 0.025;
@@ -772,7 +972,7 @@ export class Game {
       return;
     let damage = Math.max(
       1,
-      Math.round((amount * 100) / (100 + this.stats.def * 2)),
+      Math.round(amount * (0.35 + (0.65 * 100) / (100 + this.stats.def * 1.2))),
     );
     if (this.player.shield) {
       const absorbed = Math.min(damage, this.player.shield);
@@ -784,7 +984,14 @@ export class Game {
     this.flash = 0.12;
     this.shake = 0.17;
     this.combatTimer = 5;
-    if (damage) this.floating(`−${damage}`, point.x, point.y, "#ffa59a", true);
+    if (damage)
+      this.floating(
+        `−${Number(damage.toFixed(1))}`,
+        point.x,
+        point.y,
+        "#ffa59a",
+        true,
+      );
     this.emit("hurt");
     if (this.player.hp <= 0) {
       this.player.hp = 0;
@@ -800,7 +1007,37 @@ export class Game {
     this.comboClock = 2;
     this.maxCombo = Math.max(this.combo, this.maxCombo);
     this.profile.stats.kills++;
+    const trait = this.profile.inventory.find(
+      (i) => i.uid === this.profile.equipped.weapon,
+    )?.trait;
+    if (trait === "chase" && this.traitClock <= 0) {
+      this.traitClock = 1;
+      for (const target of this.enemies
+        .filter((n) => n.hp > 0 && n.id !== e.id && range(e, n) < 420)
+        .sort((a, b) => range(e, a) - range(e, b))
+        .slice(0, 2))
+        this.shoot(Math.atan2(target.y - e.y, target.x - e.x), {
+          x: e.x,
+          y: e.y,
+          kind: "sword",
+          speed: 650,
+          life: 1,
+          damage: this.stats.atk * 0.65,
+          pierce: 1,
+          targetId: target.id,
+        });
+    }
+    for (const o of this.world.objects)
+      if (
+        o.type === "altar" &&
+        !o.done &&
+        range(e, o) < 200 &&
+        range(this.player, o) < 170
+      )
+        o.progress = Math.min(24, o.progress + 2);
     this.mission.kills++;
+    if (e.huntCaptain)
+      this.mission.commanders = (this.mission.commanders || 0) + 1;
     this.profile.coins += 1 + Math.floor(this.random() * 3) + this.stage.region;
     this.profile.cultivation += e.boss ? 180 : e.elite ? 20 : 1;
     if (e.elite) {
@@ -827,7 +1064,7 @@ export class Game {
       e.boss ? 2 : 1,
     );
     const roll = this.random();
-    if (e.boss || e.elite || roll < 0.145) {
+    if (e.boss || e.elite || roll < 0.105) {
       const item = makeItem(this.profile, this.random, this.stageId, {
         boss: e.boss || e.elite,
       });
@@ -873,31 +1110,50 @@ export class Game {
     if (!this.drops.includes(drop)) return false;
     const p = this.profile;
     if (drop.kind === "item") {
-      if (p.inventory.length >= 120) {
-        if (!this.bagNotice || this.visualTime - this.bagNotice > 4) {
-          this.notify("行囊已满，请分解或合成装备");
-          this.bagNotice = this.visualTime;
+      const item = drop.item,
+        automatic =
+          item.tier < p.settings.salvageFloor &&
+          item.forge === 0 &&
+          !item.gems.length;
+      if (automatic) {
+        const ore = 2 + item.tier * 3;
+        p.ore += ore;
+        p.coins += 7 + item.level * 2;
+        this.floating("自动分解 · 玄铁+" + ore, drop.x, drop.y, "#bad1a6");
+      } else {
+        const vault = p.inventory.length >= 120,
+          destination = vault ? p.vault : p.inventory;
+        if (vault && destination.length >= 600) {
+          if (!this.bagNotice || this.visualTime - this.bagNotice > 5) {
+            this.notify("行囊与宝库均已满，请批量分解或合成");
+            this.bagNotice = this.visualTime;
+          }
+          return false;
         }
-        return false;
+        destination.push(item);
+        if (vault) {
+          if (!this.vaultNotice || this.visualTime - this.vaultNotice > 6) {
+            this.notify("满包灵器已寄存宝库 · 行囊中可取出");
+            this.vaultNotice = this.visualTime;
+          }
+        } else {
+          const current = p.inventory.find(
+            (i) => i.uid === p.equipped[item.slot],
+          );
+          const better = !current || itemPower(item) > itemPower(current);
+          if (item.tier >= 2 || better)
+            this.notify(
+              QUALITY[item.tier].name +
+                " · " +
+                item.name +
+                (better ? "  ↑武力" : ""),
+              QUALITY[item.tier].color,
+            );
+          this.floating(item.name, drop.x, drop.y, QUALITY[item.tier].color);
+        }
       }
-      p.inventory.push(drop.item);
       p.stats.loot++;
-      const current = p.inventory.find(
-        (i) => i.uid === p.equipped[drop.item.slot],
-      );
-      const better = !current || itemPower(drop.item) > itemPower(current);
-      if (drop.item.tier >= 2 || better)
-        this.notify(
-          `${QUALITY[drop.item.tier].name} · ${drop.item.name}${better ? "  ↑可提升" : ""}`,
-          QUALITY[drop.item.tier].color,
-        );
-      this.floating(
-        drop.item.name,
-        drop.x,
-        drop.y,
-        QUALITY[drop.item.tier].color,
-      );
-      this.emit("loot", { tier: drop.item.tier });
+      this.emit("loot", { tier: item.tier });
     } else if (drop.kind === "ore") p.ore += drop.amount;
     else if (drop.kind === "essence") {
       p.essence += drop.amount;
@@ -912,11 +1168,60 @@ export class Game {
   }
   collectNearby(all = false) {
     for (const d of [...this.drops])
-      if (
-        d.age > 0.25 &&
-        (all || range(d, this.player) < (d.kind === "item" ? 68 : 95))
-      )
+      if ((all || d.age > 0.25) && (all || range(d, this.player) < 105))
         this.pickup(d);
+  }
+  gather() {
+    if (!this.active) return;
+    this.gatherClock = 3;
+    this.notify("聚宝引 · 附近掉落向你汇聚");
+  }
+  takeVault(uid = null) {
+    const p = this.profile,
+      count = 120 - p.inventory.length;
+    if (!count) {
+      this.notify("行囊已满，先批量分解或合成");
+      return false;
+    }
+    const items = p.vault
+        .filter((i) => !uid || i.uid === uid)
+        .sort((a, b) => itemPower(b) - itemPower(a))
+        .slice(0, count),
+      ids = new Set(items.map((i) => i.uid));
+    p.inventory.push(...items);
+    p.vault = p.vault.filter((i) => !ids.has(i.uid));
+    this.notify("已从宝库取出 " + items.length + " 件灵器");
+    this.saveNow();
+    return items.length > 0;
+  }
+  bulkSalvage(maxTier, source = "bag") {
+    const p = this.profile,
+      scope = source === "vault" ? { ...p, inventory: p.vault } : p;
+    const result = bulkSalvageEquipment(scope, maxTier, true);
+    if (source === "vault") {
+      p.vault = scope.inventory;
+      p.ore = scope.ore;
+      p.coins = scope.coins;
+    }
+    if (result.count) {
+      this.refreshStats();
+      this.notify(
+        `已分解${result.count}件 · 玄铁+${result.ore} · 灵石+${result.coins}`,
+      );
+      this.saveNow();
+    }
+    return result;
+  }
+  quickMerge() {
+    const result = quickMergeEquipment(this.profile, true);
+    this.refreshStats();
+    this.saveNow();
+    this.notify(
+      result.count
+        ? `完成 ${result.count} 次合成 · 消耗 ${result.cost} 灵石`
+        : "没有可安全合成的三件套，或灵石不足",
+    );
+    return result;
   }
   transact(action, ...args) {
     const actions = {
@@ -1014,11 +1319,13 @@ export class Game {
     const p = this.profile,
       first = !p.completed.includes(this.stageId),
       reward = this.stage;
+    this.mission.firstClear = first;
     this.collectNearby(true);
     p.coins += Math.round(reward.coins * (first ? 1 : 0.45));
     p.ore += Math.round(reward.ore * (first ? 1 : 0.5));
     p.cultivation += Math.round(reward.xp * (first ? 1 : 0.5));
     if (first) {
+      if (this.stageId === 0) p.essence++;
       p.completed.push(this.stageId);
       p.unlocked = Math.min(47, Math.max(p.unlocked, this.stageId + 1));
       p.stats.clears = p.completed.length;
@@ -1070,6 +1377,28 @@ export class Game {
     }
     return this.enter(this.profile.stage || 0, { camp: true });
   }
+  cacheStatus(o) {
+    const guards = this.enemies.filter((e) => e.hp > 0 && e.goalId === o.id);
+    if (o.done) return { text: "已开启 · 已计入历练", ratio: 1, guards };
+    if (!o.activated) return { text: "靠近引出守卫", ratio: 0, guards };
+    if (o.waves < 4)
+      return {
+        text: `守卫${o.waves || 1}/4波 · 余${guards.length}名`,
+        ratio: ((o.waves || 1) / 4) * 0.85,
+        guards,
+      };
+    if (guards.length)
+      return {
+        text: `余${guards.length}名守卫 · 斩尽解封`,
+        ratio: 0.85,
+        guards,
+      };
+    return {
+      text: `靠近解封 ${Math.min(100, Math.floor((o.progress / 1.5) * 100))}%`,
+      ratio: 0.85 + Math.min(1, o.progress / 1.5) * 0.15,
+      guards,
+    };
+  }
   objective() {
     if (this.inCamp)
       return {
@@ -1082,15 +1411,20 @@ export class Game {
       s = this.stage;
     if (m.finished)
       return {
-        title: "此境已清 · 可领取历练奖励",
-        detail: "打开历练捷报，或继续拾取遗留掉落",
+        title: m.claimed
+          ? "此境已清 · 奖励已领取"
+          : "此境已清 · 可领取历练奖励",
+        detail: "点开捷报，或继续拾取遗留掉落",
         ratio: 1,
       };
     if (s.type === "hunt")
       return {
         title: "巡山除祟",
-        detail: `斩妖 ${Math.min(m.kills, s.target)} / ${s.target} · 移动靠近光柱拾取装备`,
-        ratio: m.kills / s.target,
+        detail: `斩妖 ${Math.min(m.kills, s.target)} / ${s.target} · 督战使 ${m.commanders || 0} / ${1 + Math.floor(s.region / 2)}`,
+        ratio:
+          Math.min(1, m.kills / s.target) * 0.8 +
+          ((m.commanders || 0) / (1 + Math.floor(s.region / 2))) * 0.2,
+        target: this.enemies.find((e) => e.huntCaptain && e.hp > 0),
       };
     if (s.type === "survive")
       return {
@@ -1103,7 +1437,7 @@ export class Game {
       return {
         title: "护送灵舟",
         detail: `靠近灵舟护送 · 灵舟气血 ${Math.ceil((o.hp / o.maxHP) * 100)}%`,
-        ratio: o.waypoint / ESCORT_ROUTE.length,
+        ratio: o.waypoint / this.world.layout.route.length,
         target: o,
       };
     }
@@ -1111,15 +1445,45 @@ export class Game {
       const boss = this.enemies.find((e) => e.boss);
       return {
         title: boss ? this.region.boss : "灵脉决战",
-        detail: boss ? this.region.bossTip : "沿北方古道前行，寻找灵脉守卫",
+        detail: boss
+          ? this.enemies.some((e) => e.guardFor === boss.id)
+            ? "先斩两名护阵使，破开首领护阵"
+            : this.region.bossTip
+          : "点击前往目标，寻找灵脉守卫",
         ratio: boss ? 1 - boss.hp / boss.maxHP : 0,
         target: boss || this.world.objects[0],
+        waypoint:
+          (boss &&
+            this.enemies.find((e) => e.hp > 0 && e.guardFor === boss.id)) ||
+          boss ||
+          this.world.objects[0],
       };
     }
     const done = this.world.objects.filter((o) => o.done).length,
-      target = this.world.objects
-        .filter((o) => !o.done)
-        .sort((a, b) => range(a, this.player) - range(b, this.player))[0];
+      target =
+        this.world.objects.find((o) => o.id === m.focusId && !o.done) ||
+        this.world.objects.find((o) => o.activated && !o.done) ||
+        this.world.objects.find((o) => !o.done);
+    m.focusId = target?.id || null;
+    const guards = target
+        ? this.enemies.filter((e) => e.hp > 0 && e.goalId === target.id)
+        : [],
+      waypoint =
+        target?.activated &&
+        (s.type === "rift" || target.waves >= 4) &&
+        guards.length
+          ? guards[0]
+          : target,
+      task =
+        s.type === "cache" && target
+          ? this.cacheStatus(target).text
+          : s.type === "altar"
+            ? "靠近驻守净化"
+            : s.type === "elite"
+              ? "斩除领主"
+              : guards.length
+                ? `余${guards.length}名守卫`
+                : "清守卫后靠近";
     const verbs = {
       altar: "净化灵灯",
       cache: "开启古匣",
@@ -1128,9 +1492,10 @@ export class Game {
     };
     return {
       title: verbs[s.type],
-      detail: `${done} / ${s.target} 处 · ${s.type === "altar" ? "靠近灵灯驻守净化" : s.type === "elite" ? "按地图标记寻找领主" : "清除守卫后靠近目标"}`,
+      detail: `${done} / ${s.target} 处 · 目标${target ? Number(target.id.slice(1)) + 1 : "已清"} · ${task}`,
       ratio: done / s.target,
       target,
+      waypoint,
     };
   }
   completeMission() {
@@ -1148,12 +1513,27 @@ export class Game {
       p = this.player;
     m.time += dt;
     if (
-      (s.type === "hunt" && m.kills >= s.target) ||
+      (s.type === "hunt" &&
+        m.kills >= s.target &&
+        (m.commanders || 0) >= 1 + Math.floor(s.region / 2)) ||
       (s.type === "survive" && m.time >= s.target) ||
       (s.type === "boss" && m.progress >= 1)
     ) {
       this.completeMission();
       return;
+    }
+    if (
+      s.type === "hunt" &&
+      (m.captainsSpawned || 0) < 1 + Math.floor(s.region / 2) &&
+      m.kills >= 28 + (m.captainsSpawned || 0) * 30
+    ) {
+      const captain = this.spawn({ elite: true });
+      if (captain) {
+        captain.hp = captain.maxHP = Math.round(captain.hp * 0.6);
+        captain.huntCaptain = true;
+        m.captainsSpawned = (m.captainsSpawned || 0) + 1;
+        this.notify("督战使现身 · 小地图红点为目标，法诀破阵");
+      }
     }
     for (const o of this.world.objects) {
       if (o.done) continue;
@@ -1161,7 +1541,7 @@ export class Game {
       if (o.type === "bossGate" && d < 320 && !this.bossSpawned) {
         o.done = true;
         this.bossSpawned = true;
-        this.spawn({ boss: true, x: 0, y: -760 });
+        this.spawn({ boss: true, ...this.world.layout.boss });
         this.notify(`${this.region.boss} · 红圈为敌方攻击预警`, "#ffd0a6");
         this.emit("scene", { music: "boss" });
       }
@@ -1199,10 +1579,10 @@ export class Game {
             });
         }
       }
-      if (o.type === "altar" && d < 105) {
+      if (o.type === "altar" && d < 145) {
         const blocked =
           this.enemies.filter((e) => e.hp > 0 && range(e, o) < 100).length >= 3;
-        if (!blocked) o.progress = Math.min(24, o.progress + dt);
+        o.progress = Math.min(24, o.progress + dt * (blocked ? 0.45 : 1));
         if (o.progress >= 24) {
           o.done = true;
           this.effect("seal", o.x, o.y, { r: 130, life: 1.5, max: 1.5 });
@@ -1246,7 +1626,7 @@ export class Game {
         }
       }
       if (o.type === "escort") {
-        const route = ESCORT_ROUTE,
+        const route = this.world.layout.route,
           dest = route[o.waypoint];
         if (dest && d < 195) {
           const dist = range(o, dest);
@@ -1278,6 +1658,10 @@ export class Game {
       this.world.objects.every((o) => o.done)
     )
       this.completeMission();
+    if (s.region === 1)
+      for (const o of this.world.objects)
+        if (o.type === "altar" && !o.done && range(p, o) >= 105)
+          o.progress = Math.max(0, o.progress - dt * 0.6);
   }
   hazard(
     x,
@@ -1378,6 +1762,31 @@ export class Game {
       for (let i = 0; i < 2; i++)
         this.spawn({ x: e.x + (i ? 80 : -80), y: e.y + 75 });
   }
+  advanceEnemy(e, angle, speed, dt, target = this.player) {
+    let heading = angle;
+    if (
+      !canStand(
+        this.world,
+        e.x + Math.cos(angle) * 65,
+        e.y + Math.sin(angle) * 65,
+      )
+    ) {
+      e.navClock = (e.navClock || 0) - dt;
+      if (e.navClock <= 0 || !e.route?.length) {
+        e.route = pathTo(this.world, e, target);
+        e.navClock = 0.8;
+      }
+      while (e.route?.length && range(e, e.route[0]) < 26) e.route.shift();
+      if (e.route?.length)
+        heading = Math.atan2(e.route[0].y - e.y, e.route[0].x - e.x);
+    }
+    moveBody(
+      this.world,
+      e,
+      Math.cos(heading) * speed * dt,
+      Math.sin(heading) * speed * dt,
+    );
+  }
   updateEnemies(dt) {
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
@@ -1386,9 +1795,33 @@ export class Game {
       e.cooldown -= dt;
       e.abilityClock -= dt;
       e.windup = Math.max(0, e.windup - dt);
+      const post =
+        e.goalId && this.world.objects.find((o) => o.id === e.goalId);
+      if (
+        post &&
+        ["cache", "rift"].includes(post.type) &&
+        range(e, post) > 235
+      ) {
+        e.aimShot = null;
+        this.advanceEnemy(
+          e,
+          Math.atan2(post.y - e.y, post.x - e.x),
+          Math.max(130, e.speed),
+          dt,
+          post,
+        );
+        continue;
+      }
       if (e.boss && e.hp < e.maxHP * 0.5 && e.phase === 1) {
         e.phase = 2;
-        this.notify(`${this.region.boss} · 灵力激荡`, "#ffb692");
+        for (const side of [-1, 1])
+          this.spawn({
+            elite: true,
+            x: e.x + side * 145,
+            y: e.y + 130,
+            guardFor: e.id,
+          });
+        this.notify("首领结起护阵 · 先斩两名护阵使", "#ffb692");
         this.effect("enrage", e.x, e.y, {
           r: 130,
           color: "#ffbf80",
@@ -1401,37 +1834,42 @@ export class Game {
         this.bossAbility(e);
       }
       if (e.elite && e.abilityClock <= 0) {
-        e.abilityClock = 4.2;
-        this.hazard(this.player.x, this.player.y, 67, 1, e.damage * 1.5);
-        e.windup = 0.65;
+        e.abilityClock = this.stage.region === 2 ? 3.6 : 4.8;
+        this.bossAbility(e);
       }
       const dist = Math.max(1, range(e, this.player)),
         angle = Math.atan2(this.player.y - e.y, this.player.x - e.x);
       e.facing = angle;
-      if (e.skin === 3 && !e.boss && !e.elite && dist < 340) {
-        if (e.abilityClock <= 0) {
-          e.abilityClock = 3.2;
+      if (e.aimShot) {
+        e.aimShot.delay -= dt;
+        if (e.aimShot.delay <= 0) {
           this.projectiles.push({
             id: ++this.entityId,
             x: e.x,
             y: e.y,
-            angle,
-            speed: 155,
-            life: 3,
+            angle: e.aimShot.angle,
+            speed: 205,
+            life: 2.7,
             owner: "enemy",
             kind: "orb",
-            width: 12,
-            damage: e.damage * 1.6,
+            width: 13,
+            damage: e.damage * 1.8,
           });
+          e.aimShot = null;
+        }
+      }
+      if (e.skin === 3 && !e.boss && !e.elite && dist < 400) {
+        if (e.abilityClock <= 0) {
+          e.abilityClock = 3;
+          e.windup = 0.85;
+          e.aimShot = { angle, delay: 0.85 };
         }
         if (dist > 235) {
-          e.x += Math.cos(angle) * e.speed * dt;
-          e.y += Math.sin(angle) * e.speed * dt;
+          this.advanceEnemy(e, angle, e.speed, dt);
         }
       } else if (dist > e.radius + 18 && e.windup <= 0) {
         const speed = e.speed * (e.slow > 0 ? 0.45 : 1);
-        e.x += Math.cos(angle) * speed * dt;
-        e.y += Math.sin(angle) * speed * dt;
+        this.advanceEnemy(e, angle, speed, dt);
       } else if (dist <= e.radius + 27 && e.cooldown <= 0 && e.windup <= 0) {
         e.cooldown = e.boss ? 1.1 : 1.55;
         e.windup = 0.3;
@@ -1454,8 +1892,12 @@ export class Game {
           const d = Math.max(1, range(e, other));
           if (d < 25) {
             const f = (25 - d) * dt * 1.8;
-            e.x += ((e.x - other.x) / d) * f;
-            e.y += ((e.y - other.y) / d) * f;
+            moveBody(
+              this.world,
+              e,
+              ((e.x - other.x) / d) * f,
+              ((e.y - other.y) / d) * f,
+            );
           }
         }
     }
@@ -1464,6 +1906,13 @@ export class Game {
   updateProjectiles(dt) {
     for (const shot of this.projectiles) {
       shot.life -= dt;
+      if (shot.targetId) {
+        const target = this.enemies.find(
+          (e) => e.id === shot.targetId && e.hp > 0,
+        );
+        if (target)
+          shot.angle = Math.atan2(target.y - shot.y, target.x - shot.x);
+      }
       const from = { x: shot.x, y: shot.y };
       shot.x += Math.cos(shot.angle) * shot.speed * dt;
       shot.y += Math.sin(shot.angle) * shot.speed * dt;
@@ -1490,11 +1939,7 @@ export class Game {
         ) {
           this.hitEnemy(e, shot.damage, { angle: shot.angle });
           shot.hits.push(e.id);
-          if (shot.hits.length >= shot.pierce) {
-            shot.life = 0;
-            break;
-          }
-          if (shot.kind === "orb") {
+          if (shot.kind === "orb" && shot.boosted) {
             const next = this.enemies.find(
               (n) => n.hp > 0 && n.id !== e.id && range(n, e) < 160,
             );
@@ -1507,6 +1952,10 @@ export class Game {
               });
               this.hitEnemy(next, shot.damage * 0.6);
             }
+          }
+          if (shot.hits.length >= shot.pierce) {
+            shot.life = 0;
+            break;
           }
         }
       }
@@ -1584,15 +2033,26 @@ export class Game {
     p.dodge = Math.max(0, p.dodge - dt);
     p.stamina = Math.min(this.stats.stamina, p.stamina + dt * this.stats.regen);
     this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
+    this.traitClock = Math.max(0, this.traitClock - dt);
+    if (this.dodgeCharges < 2) {
+      this.dodgeRecharge += dt;
+      if (this.dodgeRecharge >= 4.5) {
+        this.dodgeCharges++;
+        this.dodgeRecharge = 0;
+      }
+    } else this.dodgeRecharge = 0;
     this.potionCooldown = Math.max(0, this.potionCooldown - dt);
     this.cooldowns = this.cooldowns.map((c) => Math.max(0, c - dt));
     let mx = this.move.x,
       my = this.move.y;
     if (!mx && !my && this.moveTarget) {
-      const dist = range(p, this.moveTarget);
+      while (this.moveRoute?.length && range(p, this.moveRoute[0]) < 22)
+        this.moveRoute.shift();
+      const dest = this.moveRoute?.[0] || this.moveTarget;
+      const dist = range(p, dest);
       if (dist > 9) {
-        mx = (this.moveTarget.x - p.x) / dist;
-        my = (this.moveTarget.y - p.y) / dist;
+        mx = (dest.x - p.x) / dist;
+        my = (dest.y - p.y) / dist;
       } else this.moveTarget = null;
     }
     if (p.dodge > 0) {
@@ -1600,13 +2060,25 @@ export class Game {
       my = p.dashY;
     }
     const moving = Math.hypot(mx, my) > 0.05;
+    const ground = terrainAt(this.world, p.x, p.y, this.mission.time);
+    const groundSpeed = ground === "water" ? 0.6 : ground === "ice" ? 1.18 : 1;
     if (moving) {
+      const before = { x: p.x, y: p.y };
       moveBody(
         this.world,
         p,
-        mx * dt * (p.dodge > 0 ? 660 : this.stats.speed),
-        my * dt * (p.dodge > 0 ? 660 : this.stats.speed),
+        mx * dt * (p.dodge > 0 ? 660 : this.stats.speed * groundSpeed),
+        my * dt * (p.dodge > 0 ? 660 : this.stats.speed * groundSpeed),
       );
+      this.stuckClock = range(before, p) < 0.1 ? this.stuckClock + dt : 0;
+      if (this.stuckClock > 0.7) {
+        if (unstuckBody(this.world, p)) {
+          this.moveTarget = null;
+          this.moveRoute = [];
+          this.notify("已从狭窄地形脱困");
+        }
+        this.stuckClock = 0;
+      }
       p.step += dt * 9;
       if (this.attackAnim <= 0) this.facing = Math.atan2(my, mx);
     }
@@ -1616,9 +2088,16 @@ export class Game {
       p.hp = Math.min(this.stats.hp, p.hp + this.stats.hp * dt * 0.12);
       return;
     }
+    if (ground === "lava") {
+      this.lavaClock = (this.lavaClock || 0) - dt;
+      if (this.lavaClock <= 0) {
+        this.hurt(28 + this.stageId * 5);
+        this.lavaClock = 1.2;
+      }
+    }
     this.attackClock -= dt;
     if (this.attackClock <= 0) {
-      this.attackClock = 0.58 * (1 - this.stats.haste);
+      this.attackClock = 0.78 * (1 - this.stats.haste);
       this.autoAttack();
     }
     this.spawnClock -= dt;
@@ -1640,28 +2119,58 @@ export class Game {
       !this.mission.finished
     ) {
       this.spawnClock =
-        this.stage.type === "boss" && this.bossSpawned
-          ? 6
-          : this.stage.type === "survive"
-            ? 2.6
-            : 3.1;
+        this.stageId === 0 && this.mission.time < 15
+          ? 4.5
+          : this.stage.type === "boss" && this.bossSpawned
+            ? 5
+            : this.stage.type === "survive"
+              ? 2.6
+              : 3.4;
       const n =
-        this.stage.type === "boss" && this.bossSpawned
+        this.stageId === 0 && this.mission.time < 15
           ? 2
-          : 4 + Math.min(3, Math.floor(this.stage.region / 2));
+          : this.stage.type === "boss" && this.bossSpawned
+            ? 2
+            : 4 + Math.min(3, Math.floor(this.stage.region / 2));
       for (let i = 0; i < n; i++) this.spawn();
     }
     this.updateEnemies(dt);
     this.updateProjectiles(dt);
     this.updateAreas(dt);
     this.updateMission(dt);
-    for (const d of this.drops) d.age += dt;
-    if (this.profile.settings.pickup) this.collectNearby();
+    this.gatherClock = Math.max(0, (this.gatherClock || 0) - dt);
+    for (const d of this.drops) {
+      d.age += dt;
+      if (
+        (!this.profile.settings.pickup && !this.gatherClock) ||
+        d.age < 0.25 ||
+        (d.kind === "item" && this.profile.inventory.length >= 120)
+      )
+        continue;
+      const dist = range(d, p);
+      if (
+        dist > 0 &&
+        (dist < (this.gatherClock ? 520 : d.kind === "item" ? 230 : 360) ||
+          this.mission.finished)
+      ) {
+        const step = Math.min(dist, dt * (310 + d.age * 12));
+        d.x += ((p.x - d.x) / dist) * step;
+        d.y += ((p.y - d.y) / dist) * step;
+      }
+    }
+    if (this.profile.settings.pickup || this.gatherClock) this.collectNearby();
     for (const e of this.effects) e.life -= dt;
     this.effects = this.effects.filter((e) => e.life > 0);
     for (const a of this.corpses) a.life -= dt;
     this.corpses = this.corpses.filter((a) => a.life > 0);
     for (const t of this.texts) {
+      if (t.enemyId) {
+        const enemy = this.enemies.find((e) => e.id === t.enemyId && e.hp > 0);
+        if (enemy) {
+          t.x = enemy.x;
+          t.y = enemy.y;
+        } else t.life = Math.min(t.life, 0.25);
+      }
       t.life -= dt;
       t.z += dt * 27;
       t.x += t.dx * dt;

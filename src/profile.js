@@ -4,6 +4,53 @@ const number = (v, fallback = 0, max = 1e9) =>
   Number.isFinite(v) ? Math.max(0, Math.min(max, v)) : fallback;
 const integer = (v, fallback = 0, max = 1e9) =>
   Math.floor(number(v, fallback, max));
+function cleanItems(list, limit, ids) {
+  return (Array.isArray(list) ? list : []).slice(0, limit).flatMap((i) => {
+    if (
+      !i ||
+      !/^i\d+$/.test(i.uid) ||
+      ids.has(i.uid) ||
+      !SLOTS.includes(i.slot)
+    )
+      return [];
+    ids.add(i.uid);
+    return [
+      {
+        uid: i.uid,
+        slot: i.slot,
+        tier: integer(i.tier, 0, 5),
+        trait:
+          i.slot === "weapon" && i.tier >= 1
+            ? ["pierce", "echo", "chase"].includes(i.trait)
+              ? i.trait
+              : ["pierce", "echo", "chase"][integer(+i.uid.slice(1)) % 3]
+            : null,
+        level: integer(i.level, 1, 60) || 1,
+        forge: integer(i.forge, 0, 12),
+        name: typeof i.name === "string" ? i.name.slice(0, 24) : "无名灵器",
+        gems: (Array.isArray(i.gems) ? i.gems : [])
+          .filter(validGem)
+          .slice(0, 3),
+        affixes: (Array.isArray(i.affixes) ? i.affixes : [])
+          .filter(
+            (a) =>
+              a &&
+              ["atk", "hp", "def", "crit", "haste", "leech"].includes(a.stat) &&
+              Number.isFinite(a.value),
+          )
+          .slice(0, 3)
+          .map((a) => ({
+            stat: a.stat,
+            value: number(
+              a.value,
+              0,
+              ["crit", "haste", "leech"].includes(a.stat) ? 0.2 : 2000,
+            ),
+          })),
+      },
+    ];
+  });
+}
 export function newProfile(classId = "sword", random = Math.random) {
   const profile = {
     version: 3,
@@ -19,6 +66,7 @@ export function newProfile(classId = "sword", random = Math.random) {
     stage: 0,
     completed: [],
     inventory: [],
+    vault: [],
     equipped: {},
     gems: {},
     skillLevels: { sword: [1, 1, 0], thunder: [1, 1, 0], spear: [1, 1, 0] },
@@ -35,7 +83,13 @@ export function newProfile(classId = "sword", random = Math.random) {
       deaths: 0,
     },
     played: 0,
-    settings: { sound: true, music: true, shake: true, pickup: true },
+    settings: {
+      sound: true,
+      music: true,
+      shake: true,
+      pickup: true,
+      salvageFloor: 0,
+    },
     checkpoint: null,
     createdAt: Date.now(),
     savedAt: Date.now(),
@@ -80,50 +134,10 @@ export function cleanProfile(raw) {
     ),
   ];
   const ids = new Set();
-  p.inventory = (Array.isArray(raw.inventory) ? raw.inventory : [])
-    .slice(0, 120)
-    .flatMap((i) => {
-      if (
-        !i ||
-        !/^i\d+$/.test(i.uid) ||
-        ids.has(i.uid) ||
-        !SLOTS.includes(i.slot)
-      )
-        return [];
-      ids.add(i.uid);
-      p.seq = Math.max(p.seq, integer(+i.uid.slice(1)));
-      return [
-        {
-          uid: i.uid,
-          slot: i.slot,
-          tier: integer(i.tier, 0, 5),
-          level: integer(i.level, 1, 60) || 1,
-          forge: integer(i.forge, 0, 12),
-          name: typeof i.name === "string" ? i.name.slice(0, 24) : "无名灵器",
-          gems: (Array.isArray(i.gems) ? i.gems : [])
-            .filter(validGem)
-            .slice(0, 3),
-          affixes: (Array.isArray(i.affixes) ? i.affixes : [])
-            .filter(
-              (a) =>
-                a &&
-                ["atk", "hp", "def", "crit", "haste", "leech"].includes(
-                  a.stat,
-                ) &&
-                Number.isFinite(a.value),
-            )
-            .slice(0, 3)
-            .map((a) => ({
-              stat: a.stat,
-              value: number(
-                a.value,
-                0,
-                ["crit", "haste", "leech"].includes(a.stat) ? 0.2 : 2000,
-              ),
-            })),
-        },
-      ];
-    });
+  p.inventory = cleanItems(raw.inventory, 120, ids);
+  p.vault = cleanItems(raw.vault, 600, ids);
+  for (const item of [...p.inventory, ...p.vault])
+    p.seq = Math.max(p.seq, integer(+item.uid.slice(1)));
   p.equipped = {};
   for (const slot of SLOTS)
     if (
@@ -141,7 +155,10 @@ export function cleanProfile(raw) {
     p.stats[key] = integer(raw.stats?.[key]);
   p.stats.clears = p.completed.length;
   for (const key of Object.keys(p.settings))
-    p.settings[key] = raw.settings?.[key] !== false;
+    p.settings[key] =
+      key === "salvageFloor"
+        ? integer(raw.settings?.[key], 0, 4)
+        : raw.settings?.[key] !== false;
   // Checkpoint is validated separately by the world engine before use.
   p.checkpoint =
     raw.checkpoint && typeof raw.checkpoint === "object"
@@ -166,7 +183,7 @@ export function characterStats(profile) {
     haste: 0,
     leech: 0,
     stamina: 100 + r * 5,
-    regen: 12,
+    regen: 6.5,
     speed: cls.speed + r * 2,
   };
   for (const uid of Object.values(profile.equipped)) {
@@ -180,7 +197,7 @@ export function characterStats(profile) {
   s.def = Math.round(s.def);
   s.crit = Math.min(0.6, s.crit);
   s.haste = Math.min(0.65, s.haste);
-  s.leech = Math.min(0.14, s.leech);
+  s.leech = Math.min(0.06, s.leech);
   s.power = Math.round(
     s.atk * 4 +
       s.hp * 0.22 +

@@ -226,20 +226,31 @@ const MISSION_NAMES = [
   "百妖围境",
   "灵脉决战",
 ];
+const ORDERS = [
+  [0, 1, 2, 3, 4, 5, 6, 7],
+  [2, 4, 1, 5, 0, 6, 3, 7],
+  [3, 2, 6, 1, 4, 0, 5, 7],
+  [5, 0, 2, 6, 3, 1, 4, 7],
+  [4, 3, 5, 0, 1, 2, 6, 7],
+  [1, 5, 4, 3, 6, 2, 0, 7],
+];
 export const STAGES = REGIONS.flatMap((r, region) =>
-  MISSION_TYPES.map((type, index) => {
+  ORDERS[region].map((template, index) => {
+    const type = MISSION_TYPES[template];
     const id = region * 8 + index;
     return {
       id,
       region,
       index,
       type,
-      name: MISSION_NAMES[index],
-      title: `${region + 1}-${index + 1} ${MISSION_NAMES[index]}`,
-      power: Math.round(235 + id * 58 + region * region * 27),
+      name: MISSION_NAMES[template],
+      title: `${region + 1}-${index + 1} ${MISSION_NAMES[template]}`,
+      power:
+        [0, 1500, 2800, 4300, 6500, 9000][region] +
+        [300, 450, 650, 850, 1050, 1200, 1400, 1700][index],
       target:
         type === "hunt"
-          ? 100 + region * 22
+          ? 80 + region * 22
           : type === "survive"
             ? 110 + region * 8
             : type === "boss"
@@ -251,7 +262,7 @@ export const STAGES = REGIONS.flatMap((r, region) =>
       ore: 5 + Math.floor(id / 4),
       xp: 75 + id * 11,
       story:
-        index === 0
+        index === 0 && type === "hunt"
           ? r.story
           : [
               "",
@@ -262,7 +273,7 @@ export const STAGES = REGIONS.flatMap((r, region) =>
               "击破裂隙守卫，再靠近封印裂隙。",
               "抵住持续妖潮，别让体力和气血一同耗尽。",
               `找到${r.boss}，夺回灵脉核心。`,
-            ][index],
+            ][template],
     };
   }),
 );

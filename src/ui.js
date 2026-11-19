@@ -14,6 +14,9 @@ export class Painter {
     this.ctx = canvas.getContext("2d");
     this.game = game;
     this.assets = assets;
+    this.touch =
+      typeof matchMedia === "function" &&
+      matchMedia("(pointer: coarse)").matches;
     this.buttons = [];
     this.hover = "";
   }
@@ -97,7 +100,10 @@ export class Painter {
       yy = y;
     this.ctx.font = `${size}px ${FONT}`;
     for (const ch of String(value)) {
-      if (this.ctx.measureText(line + ch).width > maxWidth) {
+      if (
+        this.ctx.measureText(line + ch).width > maxWidth &&
+        !/[，。、；：！？）]/.test(ch)
+      ) {
         this.text(line, x, yy, size, color);
         line = ch;
         yy += lineHeight;
