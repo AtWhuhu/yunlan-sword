@@ -1,6 +1,6 @@
 {
   "name": "yunlan-sword",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "云岚剑记 — 原创Q版修仙RPG，六境探索、职业法诀与装备打造，支持浏览器与微信小游戏",

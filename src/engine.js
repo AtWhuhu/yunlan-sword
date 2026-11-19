@@ -2,6 +2,22 @@ import { W, H, CLASSES, REALMS, REGIONS, STAGES } from "./content.js";
 import { initAwareness, awarenessIntent, provokeEnemy } from "./aggro.js";
 import { claimStory as performStory, storyReady } from "./story.js";
 import {
+  farmingQuote,
+  beginFarming,
+  fundEnemy,
+  chargeFundedEnemy,
+  farmingRules,
+  repeatEntryFee,
+  monsterUpkeep,
+  receiveFarmItem,
+  awardKillGrowth,
+  finishFarming,
+  settleOffline,
+  earnFarmCoins,
+  offlinePreview,
+} from "./farming.js";
+import { updateFarming } from "./farming-combat.js";
+import {
   grow as performGrowth,
   growthBonuses,
   growthUnlocked,
@@ -63,6 +79,7 @@ export class Game {
     this.move = { x: 0, y: 0 };
     this.uiPaused = false;
     this.paused = false;
+    this.farmRun = null;
     if (this.profile) this.refreshStats();
   }
   get cls() {
@@ -120,6 +137,8 @@ export class Game {
     this.world = null;
     this.player = null;
     this.mission = null;
+    this.farmRun = null;
+    this.farmStopReason = null;
     this.events = [];
     this.notices = [];
     this.refreshStats();
@@ -130,6 +149,28 @@ export class Game {
     if (!this.profile)
       this.profile = newProfile(this.selectedClass, this.random);
     this.refreshStats();
+    const pending = this.profile.farming.pending;
+    if (pending?.kind === "offline") {
+      const report = settleOffline(this.profile);
+      this.notify(
+        `离线巡猎已结算 · 斩妖${report.kills} · 灵石变动${report.earned - report.spent}`,
+      );
+    }
+    if (pending?.kind === "online") {
+      this.farmRun = pending;
+      const saved = this.profile.checkpoint;
+      this.enter(pending.stageId, {
+        farming: true,
+        freeEntry: true,
+        checkpoint: saved?.worldVersion === WORLD_VERSION ? saved : null,
+      });
+      this.mission.farm = true;
+      this.mission.finished = false;
+      if (saved?.worldVersion !== WORLD_VERSION)
+        this.restoreDrops(saved || {}, true);
+      this.stopFarming("刷新中断 · 未用预算已返还");
+      return;
+    }
     const checkpoint = this.profile.checkpoint;
     if (
       checkpoint &&
@@ -139,10 +180,11 @@ export class Game {
     )
       this.enter(checkpoint.stageId, {
         camp: !!checkpoint.camp,
+        freeEntry: true,
         checkpoint:
           checkpoint.worldVersion === WORLD_VERSION ? checkpoint : null,
       });
-    else this.enter(this.profile.stage || 0);
+    else this.enter(this.profile.stage || 0, { freeEntry: true });
     if (
       checkpoint &&
       checkpoint.worldVersion !== WORLD_VERSION &&
@@ -165,7 +207,15 @@ export class Game {
       this.saveNow();
     }
   }
-  enter(stageId, { camp = false, checkpoint = null } = {}) {
+  enter(
+    stageId,
+    {
+      camp = false,
+      checkpoint = null,
+      farming = false,
+      freeEntry = false,
+    } = {},
+  ) {
     if (
       !this.profile ||
       !Number.isInteger(stageId) ||
@@ -173,6 +223,26 @@ export class Game {
       stageId >= STAGES.length
     )
       return false;
+    const earnedNext =
+      this.mission?.finished &&
+      !this.mission.claimed &&
+      stageId <= Math.min(47, this.stageId + 1);
+    if (stageId > this.profile.unlocked && !earnedNext) return false;
+    if (this.farmRun && !farming && !this.stopFarming("切换历练", false))
+      return false;
+    if (!camp && !farming && this.profile.farming.pending?.kind === "offline") {
+      const report = settleOffline(this.profile);
+      this.notify(`出发前已结算巡猎 · 斩妖${report.kills}`);
+    }
+    if (
+      this.world &&
+      this.mission?.farm &&
+      !this.farmRun &&
+      this.drops.some((d) => d.kind === "item")
+    ) {
+      this.notify("先整理并收取猎场遗留灵器，再离开");
+      return false;
+    }
     // Every exit path settles an earned reward before replacing the battlefield.
     // This also protects the guaranteed reward item when a full bag leaves it on the ground.
     if (this.world && this.mission?.finished) {
@@ -183,7 +253,20 @@ export class Game {
         return false;
       }
     }
-    if (stageId > this.profile.unlocked) return false;
+    const paid =
+      !camp &&
+      !farming &&
+      !freeEntry &&
+      this.profile.completed.includes(stageId);
+    if (paid && !checkpoint && !freeEntry) {
+      const fee = repeatEntryFee(STAGES[stageId]);
+      if (this.profile.coins < fee + monsterUpkeep(STAGES[stageId])) {
+        this.notify("灵石不足以支付重游入境与斩妖消耗，可先领取首通或主线补给");
+        return false;
+      }
+      this.profile.coins -= fee;
+      this.notify(`重游入境消耗${fee}灵石 · 斩妖另计`);
+    }
     this.stageId = stageId;
     this.profile.stage = stageId;
     this.world = makeWorld(stageId, camp);
@@ -237,6 +320,8 @@ export class Game {
     this.facing = -Math.PI / 2;
     this.lastAttackKind = "";
     this.mission = {
+      farm: farming,
+      paid,
       kills: 0,
       elites: 0,
       time: 0,
@@ -245,6 +330,7 @@ export class Game {
       claimed: false,
       rewarded: false,
     };
+    if (farming) this.world.objects = [];
     this.player = {
       ...this.world.layout.spawn,
       hp: this.stats.hp,
@@ -312,6 +398,16 @@ export class Game {
     this.mission.finished = cp.mission?.finished === true;
     this.mission.claimed = cp.mission?.claimed === true;
     this.mission.firstClear = cp.mission?.firstClear === true;
+    // A continuation inherits the price accepted on entry; old saves were
+    // sponsored. Loading/migrating a save is never a new paid entry.
+    this.mission.paid =
+      cp.mission?.paid === true &&
+      this.profile.completed.includes(this.stageId);
+    this.mission.farm = cp.mission?.farm === true || !!this.farmRun;
+    if (this.mission.farm) {
+      this.world.objects = [];
+      if (!this.farmRun) this.paused = true;
+    }
     this.mission.focusId =
       typeof cp.mission?.focusId === "string" ? cp.mission.focusId : null;
     if (this.mission.finished && !this.mission.claimed) this.mode = "victory";
@@ -506,9 +602,12 @@ export class Game {
     }
   }
   spawn(options = {}) {
+    if (this.mission?.farm && !this.farmRun) return null;
     if (this.enemies.length >= 90) return null;
     const boss = !!options.boss,
-      elite = !!options.elite,
+      elite =
+        !!options.elite ||
+        !!(this.farmRun && this.farmRun.kills >= this.farmRun.eliteAt),
       s = this.stageId,
       region = this.stage.region,
       peaceful =
@@ -590,6 +689,11 @@ export class Game {
         e.x = this.player.x;
         e.y = this.player.y - 65;
       }
+    }
+    if (this.farmRun) {
+      if (!fundEnemy(this.farmRun, e, this.stage)) return null;
+      if (elite && this.farmRun.kills >= this.farmRun.eliteAt)
+        this.farmRun.eliteAt += 24;
     }
     initAwareness(e);
     this.enemies.push(e);
@@ -1025,9 +1129,9 @@ export class Game {
     }
     this.emit("impact", { crit });
     growthHit(this, e, damage, crit, secondary);
-    if (e.hp <= 0) {
+    if (e.hp <= 0 && !e.defeated) {
       this.kill(e);
-      growthKill(this, e);
+      if (e.defeated) growthKill(this, e);
     }
   }
   hurt(amount, point = this.player) {
@@ -1065,24 +1169,30 @@ export class Game {
     }
   }
   kill(e) {
+    if (e.defeated) return;
+    if (this.farmRun) {
+      if (!chargeFundedEnemy(this.farmRun, e)) {
+        e.hp = 1;
+        this.farmStopReason = "预算不足，已停止";
+        return;
+      }
+    } else if (this.mission.paid) {
+      const fee = monsterUpkeep(this.stage, e);
+      if (this.profile.coins < fee) {
+        e.hp = 1;
+        this.paused = true;
+        this.notify("灵石不足，已暂停重游 · 可归宗整装");
+        return;
+      }
+      this.profile.coins -= fee;
+    }
+    e.defeated = true;
     e.hp = 0;
     this.combo++;
     this.comboClock = 2;
     this.maxCombo = Math.max(this.combo, this.maxCombo);
     this.profile.stats.kills++;
-    if (growthUnlocked(this.profile, "pets")) {
-      if (this.profile.stats.kills % 8 === 0) this.profile.growth.petFood++;
-      if (e.elite) this.profile.growth.petSigils += 2;
-      if (e.boss) {
-        this.profile.growth.eggs++;
-        this.profile.growth.petSigils += 6;
-      }
-    }
-    if (growthUnlocked(this.profile, "artifacts")) {
-      if (this.profile.stats.kills % 15 === 0)
-        this.profile.growth.artifactDust++;
-      if (e.elite || e.boss) this.profile.growth.artifactDust += e.boss ? 6 : 2;
-    }
+    awardKillGrowth(this.profile, e);
     const trait = this.profile.inventory.find(
       (i) => i.uid === this.profile.equipped.weapon,
     )?.trait;
@@ -1114,7 +1224,9 @@ export class Game {
     this.mission.kills++;
     if (e.huntCaptain)
       this.mission.commanders = (this.mission.commanders || 0) + 1;
-    this.profile.coins += 1 + Math.floor(this.random() * 3) + this.stage.region;
+    const coins = 1 + Math.floor(this.random() * 3) + this.stage.region;
+    if (this.farmRun) earnFarmCoins(this.profile, coins);
+    else this.profile.coins += coins;
     this.profile.cultivation += e.boss ? 180 : e.elite ? 20 : 1;
     if (e.elite) {
       this.profile.stats.eliteKills++;
@@ -1186,8 +1298,25 @@ export class Game {
     if (!this.drops.includes(drop)) return false;
     const p = this.profile;
     if (drop.kind === "item") {
+      if (this.farmRun) {
+        const sold = this.farmRun.sold;
+        if (!receiveFarmItem(p, this.farmRun, drop.item)) {
+          this.farmStopReason = "行囊与宝库已满";
+          return false;
+        }
+        this.floating(
+          this.farmRun.sold > sold ? "自动售出 · 灵石返还" : drop.item.name,
+          drop.x,
+          drop.y,
+          "#bad1a6",
+        );
+        this.emit("loot", { tier: drop.item.tier });
+        this.drops.splice(this.drops.indexOf(drop), 1);
+        return true;
+      }
       const item = drop.item,
         automatic =
+          !this.mission.farm &&
           item.tier < p.settings.salvageFloor &&
           item.forge === 0 &&
           !item.gems.length;
@@ -1469,6 +1598,8 @@ export class Game {
     return this.enter(Math.min(47, this.stageId + 1));
   }
   returnCamp() {
+    if (this.farmRun) return this.stopFarming("归宗结束");
+    if (this.mission?.farm) this.collectNearby(true);
     if (this.mission?.finished) {
       this.claimVictory();
       this.collectNearby(true);
@@ -1505,6 +1636,17 @@ export class Game {
     };
   }
   objective() {
+    if (this.mission?.farm) {
+      const run = this.farmRun;
+      return {
+        title: run ? "云游猎场 · 在线挂机" : "猎场已停 · 先收取遗留灵器",
+        detail: run
+          ? `斩妖${run.kills} · 已耗${run.spent} · 返还${run.earned} · 余预算${run.budget - run.spent}`
+          : "整理行囊或宝库后归宗；不会丢弃已获装备",
+        ratio: run ? run.elapsed / run.seconds : 1,
+        target: run ? this.nearest(Infinity) : null,
+      };
+    }
     if (this.inCamp)
       return {
         title: "云岚宗 · 整装再启",
@@ -1612,6 +1754,10 @@ export class Game {
     this.saveNow();
   }
   updateMission(dt) {
+    if (this.mission.farm) {
+      if (this.farmRun) this.mission.time += dt;
+      return;
+    }
     if (this.inCamp || this.mission.finished) return;
     const s = this.stage,
       m = this.mission,
@@ -2160,6 +2306,7 @@ export class Game {
     for (const n of this.notices) n.life -= dt;
     this.notices = this.notices.filter((n) => n.life > 0);
     if (!this.active) return;
+    if (this.farmRun && !updateFarming(this, dt)) return;
     this.profile.played += dt;
     this.autoSaveClock += dt;
     if (this.autoSaveClock >= 5) this.saveNow();
@@ -2338,5 +2485,74 @@ export class Game {
     this.particles = this.particles.filter((a) => a.life > 0).slice(-450);
     this.comboClock -= dt;
     if (this.comboClock <= 0) this.combo = 0;
+    if (this.farmRun && (this.mode === "dead" || this.farmStopReason))
+      this.stopFarming(this.farmStopReason || "阵亡停止");
+  }
+  startFarming(options = {}) {
+    if (!this.profile || !this.world || !this.player)
+      return { error: "请先进入角色" };
+    if (!["online", "offline"].includes(options.kind || "online"))
+      return { error: "未知巡猎方式" };
+    const quote = farmingQuote(this.profile, this.stats, options);
+    if (quote.error) {
+      this.notify(quote.error);
+      return { error: quote.error };
+    }
+    this.collectNearby(true);
+    if (this.drops.some((d) => d.kind === "item")) {
+      this.notify("先收取当前地图遗留装备");
+      return { error: "先收取遗留装备" };
+    }
+    if (!this.returnCamp()) return { error: "请先返回宗门" };
+    const result = beginFarming(this.profile, this.stats, options);
+    if (result.error) {
+      this.notify(result.error);
+      return result;
+    }
+    if (result.run.kind === "online") {
+      this.farmRun = result.run;
+      this.farmStopReason = null;
+      this.farmBrain = 0;
+      if (!this.enter(result.run.stageId, { farming: true })) {
+        finishFarming(this.profile, "入境失败 · 预算退回");
+        this.farmRun = null;
+        return { error: "未能进入猎场" };
+      }
+    }
+    this.notify(`已预留${result.run.budget}灵石 · 未用预算结束时返还`);
+    this.saveNow();
+    return result;
+  }
+  stopFarming(reason = "主动停止", leave = true) {
+    if (!this.farmRun) return false;
+    this.collectNearby(true);
+    const report = finishFarming(this.profile, reason);
+    this.farmRun = null;
+    this.farmStopReason = null;
+    this.enemies = [];
+    this.projectiles = [];
+    this.areas = [];
+    this.hazards = [];
+    this.moveTarget = null;
+    this.moveRoute = [];
+    this.setMove(0, 0);
+    this.notify(
+      `${reason} · 灵石净变动${report.earned - report.spent} · 退回未用${report.refunded}`,
+    );
+    const protectedLoot = this.drops.some((d) => d.kind === "item");
+    if (protectedLoot) this.paused = true;
+    else if (leave) this.enter(this.profile.stage || 0, { camp: true });
+    this.saveNow();
+    return !protectedLoot;
+  }
+  settleFarming() {
+    const report = settleOffline(this.profile);
+    if (report) {
+      this.notify(
+        `${report.reason} · 净变动${report.earned - report.spent} · 未用退回${report.refunded}`,
+      );
+      this.saveNow();
+    }
+    return report;
   }
 }

@@ -32,6 +32,8 @@ import { clamp } from "./world.js";
 import { drawGrowth } from "./growth-view.js";
 import { drawStory } from "./story-view.js";
 import { storyReady } from "./story.js";
+import { drawFarming } from "./farming-view.js";
+import { farmingRules, repeatEntryFee } from "./farming.js";
 export class View extends Scene {
   constructor(canvas, game, assets = {}) {
     super(canvas, game, assets);
@@ -1548,6 +1550,16 @@ export class View extends Scene {
     this.text(region.name, 41, 317, 23, region.color, "left", "600");
     this.text(region.subtitle, 42, 348, 12, C.muted);
     this.button(
+      "farmingOpen",
+      "挂机",
+      160,
+      38,
+      81,
+      31,
+      () => this.open("farming"),
+      "secondary",
+    );
+    this.button(
       "storyOpen",
       storyReady(p) ? "主线·可领" : "主线",
       253,
@@ -1597,6 +1609,14 @@ export class View extends Scene {
           locked ? "#68866f" : C.gold,
           "right",
         );
+        if (done)
+          this.text(
+            `入境${repeatEntryFee(stage)} · 普妖${farmingRules(stage).normal}`,
+            x + 12,
+            y + 55,
+            9,
+            C.muted,
+          );
         this.hotspot(`stage${stage.id}`, x, y, 188, 65, () => {
           if (locked) {
             g.notify("请先完成上一道历练");
@@ -1605,7 +1625,8 @@ export class View extends Scene {
           const enter = () => {
             if (g.enter(stage.id)) this.close();
           };
-          if (!g.inCamp && !g.mission.finished && g.mission.time > 8)
+          if (done) this.confirmEntry(stage, enter);
+          else if (!g.inCamp && !g.mission.finished && g.mission.time > 8)
             this.confirm(
               "更换历练",
               "已拾取物品保留，当前目标进度将重置。",
@@ -1867,7 +1888,14 @@ export class View extends Scene {
         334,
         45,
         () => {
-          if (g.nextStage()) this.close();
+          const target = STAGES[Math.min(47, g.stageId + 1)];
+          this.confirmEntry(
+            target,
+            () => {
+              if (g.nextStage()) this.close();
+            },
+            target.id === g.stageId,
+          );
         },
       );
       this.button(
@@ -1916,8 +1944,9 @@ export class View extends Scene {
         23,
       );
       this.button("retryStage", "整装重试", 51, 463, 330, 44, () => {
-        g.enter(g.stageId);
-        this.close();
+        this.confirmEntry(g.stage, () => {
+          if (g.enter(g.stageId)) this.close();
+        });
       });
       this.button(
         "deadBag",
@@ -2044,6 +2073,7 @@ export class View extends Scene {
           "cultivation",
           "growth",
           "story",
+          "farming",
           "settings",
         ].includes(this.panel)
       )
@@ -2094,6 +2124,21 @@ export class View extends Scene {
   }
   story() {
     drawStory(this);
+  }
+  farming() {
+    drawFarming(this);
+  }
+  confirmEntry(stage, action, force = false) {
+    if (!force && !this.game.profile.completed.includes(stage.id)) {
+      action();
+      return;
+    }
+    const rules = farmingRules(stage);
+    this.confirm(
+      "重游消耗",
+      `入境${repeatEntryFee(stage)}灵石，斩妖另耗：普通${rules.normal}、精英${rules.elite}、首领${rules.boss}。已拾取物品保留，当前目标进度重置；灵石不足会暂停。首通与主线补给只领一次。`,
+      action,
+    );
   }
   key(code, down) {
     this.touch = false;

@@ -1,6 +1,7 @@
 import { CLASSES, REALMS, ACHIEVEMENTS } from "./content.js";
 import { SLOTS, GEM_TYPES, itemStats, makeItem } from "./equipment.js";
 import { newGrowth, cleanGrowth, growthBonuses } from "./growth.js";
+import { newFarming, cleanFarming } from "./farming.js";
 const number = (v, fallback = 0, max = 1e9) =>
   Number.isFinite(v) ? Math.max(0, Math.min(max, v)) : fallback;
 const integer = (v, fallback = 0, max = 1e9) =>
@@ -71,6 +72,7 @@ export function newProfile(classId = "sword", random = Math.random) {
     equipped: {},
     gems: {},
     growth: newGrowth(),
+    farming: newFarming(),
     skillLevels: { sword: [1, 1, 0], thunder: [1, 1, 0], spear: [1, 1, 0] },
     claimed: [],
     stats: {
@@ -162,6 +164,7 @@ export function cleanProfile(raw) {
         ? integer(raw.settings?.[key], 0, 4)
         : raw.settings?.[key] !== false;
   p.growth = cleanGrowth(raw.growth, p);
+  p.farming = cleanFarming(raw.farming, p);
   // Checkpoint is validated separately by the world engine before use.
   p.checkpoint =
     raw.checkpoint && typeof raw.checkpoint === "object"

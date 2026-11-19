@@ -1113,6 +1113,20 @@ export class Scene extends Painter {
     const g = this.game,
       c = this.ctx;
     const fade = c.createLinearGradient(0, 549, 0, 740);
+    if (g.farmRun || g.profile.farming.pending?.kind === "offline")
+      this.button(
+        "farmQuick",
+        g.farmRun ? "停止挂机" : "离线结算",
+        23,
+        207,
+        104,
+        30,
+        () => {
+          if (g.farmRun) g.stopFarming();
+          this.open("farming");
+        },
+        "secondary",
+      );
     fade.addColorStop(0, "#09251f00");
     fade.addColorStop(1, "#0a2826c9");
     c.fillStyle = fade;
