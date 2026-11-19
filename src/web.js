@@ -157,13 +157,8 @@ saveFile.addEventListener("change", async () => {
       "导入存档",
       `以${REALMS[profile.realm]}境${profile.classId === "sword" ? "剑" : profile.classId === "thunder" ? "雷" : "枪"}修替换本机进度，确认前可先取消并导出当前存档。`,
       () => {
-        game.profile = profile;
-        game.selectedClass = profile.classId;
-        game.world = null;
-        game.refreshStats();
-        game.mode = "home";
+        game.loadProfile(profile);
         view.close();
-        game.saveNow();
         audio.scene("camp");
         game.notify("存档导入成功，点击继续历练");
       },

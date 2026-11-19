@@ -82,6 +82,27 @@ export class Game {
       this.player.stamina = Math.min(this.stats.stamina, this.player.stamina);
     }
   }
+  loadProfile(raw) {
+    const profile = cleanProfile(raw);
+    if (!profile) return false;
+    // Import may follow a native file picker / clipboard app switch. Those
+    // pause the old session; no transient combat state belongs to the new save.
+    this.profile = profile;
+    this.selectedClass = profile.classId;
+    this.mode = "home";
+    this.paused = false;
+    this.uiPaused = false;
+    this.move = { x: 0, y: 0 };
+    this.moveTarget = null;
+    this.world = null;
+    this.player = null;
+    this.mission = null;
+    this.events = [];
+    this.notices = [];
+    this.refreshStats();
+    this.saveNow();
+    return true;
+  }
   start() {
     if (!this.profile)
       this.profile = newProfile(this.selectedClass, this.random);

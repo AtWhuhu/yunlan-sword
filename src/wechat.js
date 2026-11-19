@@ -135,13 +135,8 @@ function frame(now) {
               "导入剪贴板存档",
               "确认替换本机进度？可先取消并导出备份。",
               () => {
-                game.profile = profile;
-                game.selectedClass = profile.classId;
-                game.world = null;
-                game.refreshStats();
-                game.mode = "home";
+                game.loadProfile(profile);
                 view.close();
-                game.saveNow();
               },
             );
           } catch {
