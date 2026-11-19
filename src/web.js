@@ -7,9 +7,17 @@ try {
 } catch {}
 const game = new Game(saved),
   canvas = document.querySelector("#game"),
-  hero = new Image();
-hero.src = "./assets/hero.webp";
-const view = new View(canvas, game, hero),
+  assets = { arena: new Image(), actors: new Image(), error: false };
+for (const [key, source] of [
+  ["arena", "arena.webp"],
+  ["actors", "actors.png"],
+]) {
+  assets[key].onerror = () => {
+    assets.error = true;
+  };
+  assets[key].src = `./assets/${source}`;
+}
+const view = new View(canvas, game, assets),
   status = document.querySelector("#game-status");
 let ctxAudio,
   lastTone = 0;
@@ -83,6 +91,8 @@ canvas.addEventListener("pointerdown", (e) => {
   view.click(p.x, p.y);
   canvas.focus({ preventScroll: true });
 });
+// A sustained touch is a game gesture, not a request to save the canvas image.
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("pointermove", (e) => {
   const p = point(e),
     hit = view.hit(p.x, p.y);
@@ -98,7 +108,11 @@ canvas.addEventListener("keydown", (e) => {
     return;
   }
   if (e.code === "Space") game.cast();
-  if (e.code === "Enter" && ["home", "result"].includes(game.mode))
+  if (
+    e.code === "Enter" &&
+    view.ready() &&
+    ["home", "result"].includes(game.mode)
+  )
     game.start();
   if (e.code === "KeyP" || e.code === "Escape") game.pause();
   if (game.mode === "loot" && e.code === "Digit1") game.takeLoot(true);
@@ -117,6 +131,7 @@ document.querySelectorAll("[data-guide]").forEach((el) =>
 document.querySelectorAll("[data-start]").forEach((el) =>
   el.addEventListener("click", () => {
     audio();
+    if (!view.ready()) return;
     game.start();
     canvas.focus();
     canvas.scrollIntoView({ behavior: "smooth", block: "center" });

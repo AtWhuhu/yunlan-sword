@@ -13,9 +13,17 @@ try {
   save = wx.getStorageSync("yunlan-sword-slice-v1") || {};
 } catch {}
 const game = new Game(save),
-  hero = wx.createImage();
-hero.src = "assets/hero.png";
-const view = new View(canvas, game, hero);
+  assets = { arena: wx.createImage(), actors: wx.createImage(), error: false };
+for (const [key, source] of [
+  ["arena", "arena.jpg"],
+  ["actors", "actors.png"],
+]) {
+  assets[key].onerror = () => {
+    assets.error = true;
+  };
+  assets[key].src = `assets/${source}`;
+}
+const view = new View(canvas, game, assets);
 wx.onTouchStart((e) => {
   const t = e.touches[0];
   if (t) view.click((t.clientX - ox) / scale, (t.clientY - oy) / scale);

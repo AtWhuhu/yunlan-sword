@@ -41,7 +41,7 @@ test("built WeChat entry boots, accepts touches and pauses without browser globa
       }),
       getStorageSync: () => ({ best: 7 }),
       setStorageSync() {},
-      createImage: () => ({ width: 0, height: 0 }),
+      createImage: () => ({ width: 1024, height: 640 }),
       onTouchStart(fn) {
         touchStart = fn;
       },

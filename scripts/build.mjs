@@ -24,7 +24,8 @@ for (const file of ["index.html", "style.css", "manifest.webmanifest"])
   await copyFile(file, "dist/" + file);
 await cp("assets", "dist/assets", {
   recursive: true,
-  filter: (file) => !file.endsWith("hero.png"),
+  filter: (file) => !file.endsWith("hero.png") && !file.endsWith("arena.jpg"),
 });
-await copyFile("assets/hero.png", "wechat/assets/hero.png");
+for (const file of ["arena.jpg", "actors.png"])
+  await copyFile(`assets/${file}`, `wechat/assets/${file}`);
 console.log("Built browser version in dist/ and WeChat mini game in wechat/");

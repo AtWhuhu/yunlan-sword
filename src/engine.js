@@ -1,3 +1,4 @@
+import { distance, unproject } from "./space.js";
 export const W = 432,
   H = 800;
 export const RELICS = [
@@ -94,6 +95,9 @@ export class Game {
       castCount: 0,
       damageBonus: 0,
       scroll: 0,
+      facing: Math.PI / 4,
+      attackAnim: 0,
+      corpses: [],
     });
   }
   emit(type) {
@@ -108,21 +112,25 @@ export class Game {
   }
   spawn(boss = false, initial = false) {
     const tough = !boss && this.elapsed > 28 && this.random() < 0.12,
-      hp = boss ? 1150 : tough ? 70 : 22 + Math.floor(this.elapsed / 20) * 7;
+      hp = boss ? 1000 : tough ? 65 : 22 + Math.floor(this.elapsed / 20) * 7,
+      angle = boss ? -Math.PI / 2 : this.random() * Math.PI * 2,
+      radius = initial ? 125 + this.random() * 110 : 270 + this.random() * 70;
     this.enemies.push({
       id: ++this.id,
-      x: initial ? 230 + this.random() * 210 : 460 + this.random() * 90,
-      y: 270 + this.random() * 290,
+      x: Math.cos(angle) * radius,
+      y: Math.sin(angle) * radius,
       r: boss ? 39 : tough ? 23 : 14 + this.random() * 5,
       hp,
       maxHP: hp,
-      speed: boss ? 17 : tough ? 26 : 30 + this.random() * 20,
+      speed: boss ? 24 : tough ? 21 : 22 + this.random() * 14,
+      skin: this.random() < 0.36 ? 5 : 4,
       phase: this.random() * 6.28,
       boss,
       tough,
       dead: false,
       flash: 0,
       attack: 1,
+      age: initial ? 1 : 0,
     });
   }
   has(id) {
@@ -155,12 +163,13 @@ export class Game {
         x: e.x,
         y: e.y - 16,
         text: Math.round(n),
-        color: kind === "thunder" ? "#9d78b1" : "#4b847d",
+        color: kind === "thunder" ? "#e3c1ff" : "#fff0bb",
         life: 0.55,
         size: e.boss ? 20 : 15,
       });
     if (e.hp <= 0) {
       e.dead = true;
+      this.corpses.push({ ...e, life: 0.32, max: 0.32 });
       this.kills++;
       this.combo++;
       this.bestCombo = Math.max(this.bestCombo, this.combo);
@@ -197,28 +206,29 @@ export class Game {
     const target =
         this.focus && this.focusTime > 0
           ? this.focus
-          : targets.reduce((a, b) => (a.x < b.x ? a : b)),
-      baseAngle = Math.atan2(target.y - 444, Math.max(100, target.x - 97)),
+          : targets.reduce((a, b) => (distance(a) < distance(b) ? a : b)),
+      baseAngle = Math.atan2(target.y, target.x),
       angles = this.has("split")
         ? [baseAngle - 0.24, baseAngle, baseAngle + 0.24]
         : [baseAngle];
     for (const angle of angles)
       this.waves.push({
         id: ++this.id,
-        x: 100,
-        y: 444,
+        x: 0,
+        y: 0,
+        distance: 0,
         angle,
         speed: 470,
         life: 1.75,
         returning: false,
         hits: new Set(),
-        radius: this.has("split") ? 49 : 72,
+        radius: this.has("split") ? 64 : 86,
         damage: (35 + this.realm * 9) * (1 + this.damageBonus),
       });
     this.effects.push({
       type: "slash",
-      x: 106,
-      y: 440,
+      x: 0,
+      y: 0,
       angle: baseAngle,
       life: 0.26,
       max: 0.26,
@@ -226,10 +236,14 @@ export class Game {
     });
     this.slashes++;
     this.shot++;
+    this.facing = baseAngle;
+    this.attackAnim = 0.3;
     this.emit("slash");
     if (this.has("thunder")) {
-      let from = { x: 96, y: 410 };
-      for (const e of [...targets].sort((a, b) => a.x - b.x).slice(0, 5)) {
+      let from = { x: 0, y: 0 };
+      for (const e of [...targets]
+        .sort((a, b) => distance(a) - distance(b))
+        .slice(0, 5)) {
         this.effects.push({
           type: "lightning",
           a: { x: from.x, y: from.y },
@@ -269,8 +283,8 @@ export class Game {
     this.castCount++;
     this.effects.push({
       type: "ultimate",
-      x: 90,
-      y: 440,
+      x: 0,
+      y: 0,
       life: 1,
       max: 1,
       color: "#e0b16c",
@@ -306,13 +320,13 @@ export class Game {
     return false;
   }
   focusAt(x, y) {
-    if (this.mode === "playing" && x > 150 && y > 150 && y < 630) {
-      this.focus = { x, y };
+    if (this.mode === "playing" && y > 145 && y < 660) {
+      this.focus = unproject(x, y);
       this.focusTime = 2;
       this.effects.push({
         type: "focus",
-        x,
-        y,
+        x: this.focus.x,
+        y: this.focus.y,
         r: 25,
         life: 0.5,
         max: 0.5,
@@ -334,6 +348,9 @@ export class Game {
     this.shake = Math.max(0, this.shake - dt);
     this.flash = Math.max(0, this.flash - dt);
     this.focusTime -= dt;
+    this.attackAnim = Math.max(0, this.attackAnim - dt);
+    for (const e of this.corpses) e.life -= dt;
+    this.corpses = this.corpses.filter((e) => e.life > 0).slice(-70);
     this.energy = Math.min(100, this.energy + dt * 1.8);
     this.comboTimer -= dt;
     if (this.comboTimer < 0) this.combo = 0;
@@ -353,13 +370,13 @@ export class Game {
     for (const d of this.drops) {
       d.life -= dt;
       const t = Math.max(0, 1 - d.life / 0.8);
-      d.x += (96 - d.x) * dt * (2 + t * 7);
-      d.y += (445 - d.y) * dt * (2 + t * 7);
+      d.x -= d.x * dt * (2 + t * 7);
+      d.y -= d.y * dt * (2 + t * 7);
     }
     this.drops = this.drops.filter((d) => d.life > 0).slice(-100);
     this.spawnClock -= dt;
     if (this.spawnClock <= 0 && this.elapsed < 59) {
-      for (let i = 0, n = 6 + Math.floor(this.elapsed / 13); i < n; i++)
+      for (let i = 0, n = 8 + Math.floor(this.elapsed / 13); i < n; i++)
         this.spawn();
       this.spawnClock = Math.max(0.7, 1.2 - this.elapsed * 0.005);
     }
@@ -374,9 +391,11 @@ export class Game {
       if (e.dead) continue;
       e.flash = Math.max(0, e.flash - dt);
       e.phase += dt * 3;
-      if (e.x > 119) {
-        e.x -= e.speed * dt;
-        e.y += (444 - e.y) * dt * 0.045;
+      e.age += dt;
+      const range = distance(e);
+      if (range > (e.boss ? 57 : 29)) {
+        e.x -= (e.x / range) * e.speed * dt;
+        e.y -= (e.y / range) * e.speed * dt;
       } else {
         e.attack -= dt;
         if (e.attack <= 0) {
@@ -390,13 +409,14 @@ export class Game {
     this.attackClock -= dt;
     if (this.attackClock <= 0) {
       this.attack();
-      this.attackClock = 0.67 - Math.min(0.16, this.realm * 0.04);
+      this.attackClock = 0.48 - Math.min(0.13, this.realm * 0.035);
     }
     for (const s of this.waves) {
       s.life -= dt;
       s.x += Math.cos(s.angle) * s.speed * dt;
       s.y += Math.sin(s.angle) * s.speed * dt;
-      if (s.x > 490 && this.has("return") && !s.returning) {
+      s.distance += s.speed * dt;
+      if (s.distance > 370 && this.has("return") && !s.returning) {
         s.returning = true;
         s.speed = -440;
         s.hits = new Set();
@@ -406,14 +426,20 @@ export class Game {
         if (
           !e.dead &&
           !s.hits.has(e.id) &&
-          Math.abs(e.x - s.x) < e.r + 27 &&
-          Math.abs(e.y - s.y) < s.radius + e.r
+          Math.abs(
+            (e.x - s.x) * Math.cos(s.angle) + (e.y - s.y) * Math.sin(s.angle),
+          ) <
+            e.r + 27 &&
+          Math.abs(
+            -(e.x - s.x) * Math.sin(s.angle) + (e.y - s.y) * Math.cos(s.angle),
+          ) <
+            s.radius + e.r
         ) {
           s.hits.add(e.id);
           this.hurt(e, s.damage);
         }
     }
-    this.waves = this.waves.filter((s) => s.life > 0 && s.x > -90 && s.x < 570);
+    this.waves = this.waves.filter((s) => s.life > 0 && s.distance > -45);
     this.enemies = this.enemies.filter((e) => !e.dead);
     if (this.hp <= 0 || this.elapsed >= 60) {
       this.elapsed = Math.min(60, this.elapsed);

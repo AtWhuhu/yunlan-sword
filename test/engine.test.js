@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Game, RELICS, REALMS, cleanSave } from "../src/engine.js";
 import { View } from "../src/render.js";
+import { project, unproject } from "../src/space.js";
 
 function seeded(seed = 7391) {
   return () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
@@ -16,7 +17,7 @@ function advance(game, until, onLoot = () => {}) {
 function trainingTarget(game, hp = 500, x = 330) {
   game.spawn();
   const e = game.enemies.at(-1);
-  Object.assign(e, { x, y: 444, speed: 0, hp, maxHP: hp });
+  Object.assign(e, { x, y: 0, speed: 0, hp, maxHP: hp });
   return e;
 }
 test("a malformed local save cannot poison game counters or preferences", () => {
@@ -38,6 +39,42 @@ test("a malformed local save cannot poison game counters or preferences", () => 
     { best: 0, runs: 0, total: 1, sound: false, shake: false },
   );
   assert.equal(cleanSave({ best: 1e99 }).best, 99999);
+});
+test("ground projection round-trips touches and spawns surround the player", () => {
+  for (const point of [
+    { x: -230, y: 150 },
+    { x: 160, y: -270 },
+    { x: 0, y: 0 },
+  ]) {
+    const screen = project(point.x, point.y),
+      result = unproject(screen.x, screen.y);
+    assert.ok(Math.abs(result.x - point.x) < 1e-8);
+    assert.ok(Math.abs(result.y - point.y) < 1e-8);
+  }
+  const g = new Game({}, seeded());
+  g.start();
+  assert.ok(g.enemies.some((e) => e.x < 0) && g.enemies.some((e) => e.x > 0));
+  assert.ok(g.enemies.some((e) => e.y < 0) && g.enemies.some((e) => e.y > 0));
+  const p = project(-120, 150);
+  g.focusAt(p.x, p.y);
+  assert.ok(
+    Math.abs(g.focus.x + 120) < 1e-8 && Math.abs(g.focus.y - 150) < 1e-8,
+  );
+});
+test("sword hit tests rotate with the attack and return from any direction", () => {
+  for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2, 2.3]) {
+    const g = new Game({}, seeded());
+    g.start();
+    g.enemies = [];
+    const target = trainingTarget(g, 500, Math.cos(angle) * 250);
+    target.y = Math.sin(angle) * 250;
+    g.spawnClock = Infinity;
+    g.attackClock = Infinity;
+    g.equipment = ["return"];
+    g.attack();
+    for (let i = 0; i < 135; i++) g.tick(1 / 60);
+    assert.equal(target.hp, 430, `outbound and return hit at angle ${angle}`);
+  }
 });
 test("first loot interrupts combat; refining is consumed once and cannot also equip", () => {
   const g = new Game({}, seeded());
