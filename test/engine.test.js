@@ -325,12 +325,12 @@ test("six bosses have different telegraphed patterns and a second phase", () => 
   for (let region = 0; region < 6; region++) {
     const g = game("sword", region * 8 + 7);
     sterile(g);
-    const boss = g.spawn({ boss: true, x: 0, y: g.player.y - 200 });
+    const boss = g.spawn({ boss: true, x: g.player.x, y: g.player.y - 200 });
     g.bossAbility(boss);
     signatures.add(
       `${g.hazards.map((h) => h.kind).join()}/${g.projectiles.map((s) => s.kind).join()}`,
     );
-    boss.hp = boss.maxHP * 0.4;
+    g.hitEnemy(boss, boss.maxHP);
     g.updateEnemies(0.05);
     assert.equal(boss.phase, 2);
     assert.ok(g.hazards.length || g.projectiles.length);

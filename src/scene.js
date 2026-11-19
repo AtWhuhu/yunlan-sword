@@ -1,4 +1,6 @@
 import { Painter, C } from "./ui.js";
+import { drawPet } from "./pet-art.js";
+import { ARTIFACTS } from "./growth.js";
 import { W, H, REALMS, CLASSES } from "./content.js";
 import { QUALITY, GEM_TYPES } from "./equipment.js";
 import { project, unproject, GROUND } from "./space.js";
@@ -341,6 +343,20 @@ export class Scene extends Painter {
         : Math.abs(Math.sin(g.visualTime * 5 + e.id)) * (e.boss ? 2 : 4),
       alpha = dead ? e.life / 0.42 : 1;
     this.shadow(p.x, p.y, size * 0.24, 0.25 * alpha);
+    if (!dead && e.aggro === "idle" && g.nearest(400)?.id === e.id)
+      this.groundRing(
+        e.x,
+        e.y,
+        e.boss ? 450 : e.elite ? 310 : e.skin === 3 ? 240 : 185,
+        "#dccb8144",
+        "#bbae6510",
+      );
+    if (!dead && e.aggro === "return")
+      this.text("回巢", p.x, p.y - size - 18, 10, "#bdd4d1", "center");
+    else if (!dead && e.alert > 0)
+      this.text("!", p.x, p.y - size - 19, 18, "#ffbc83", "center");
+    else if (!dead && e.aggro === "idle" && !e.elite && !e.boss)
+      this.circle(p.x, p.y - size + 3, 2.5, "#acbeb3");
     if (e.boss)
       this.groundRing(e.x, e.y, e.radius + 14, "#ffcc9966", "#c7745012");
     if (e.aimShot) {
@@ -406,7 +422,13 @@ export class Scene extends Painter {
       );
       if (e.elite || e.goalId || e.guardFor)
         this.text(
-          e.guardFor ? "护阵使 · 先斩" : e.goalId ? "目标守卫" : "领主",
+          e.guardFor
+            ? "护阵使 · 先斩"
+            : e.goalId
+              ? "目标守卫"
+              : e.huntCaptain
+                ? "督战使"
+                : "领主",
           p.x,
           p.y - size - 7,
           9,
@@ -773,13 +795,17 @@ export class Scene extends Painter {
       ...g.world.objects.map((o) => ({ ...o, kind: "object" })),
       ...g.enemies.map((e) => ({ ...e, kind: "enemy" })),
       ...g.corpses.map((e) => ({ ...e, kind: "enemy" })),
+      ...(g.petActor ? [{ ...g.petActor, kind: "pet" }] : []),
       { kind: "hero", y: g.player.y },
     ].sort((a, b) => a.y - b.y);
     for (const actor of actors)
       if (actor.kind === "hero") this.hero();
       else if (actor.kind === "prop") this.prop(actor);
       else if (actor.kind === "object") this.object(actor);
-      else this.enemy(actor);
+      else if (actor.kind === "pet") {
+        const p = this.pos(actor.x, actor.y);
+        drawPet(this, actor.petId, p.x, p.y - 3, 1, g.visualTime);
+      } else this.enemy(actor);
     this.drawProjectiles();
     this.drawEffects();
     if (g.moveTarget)
@@ -853,6 +879,17 @@ export class Scene extends Painter {
       if ((e.goalId && e.goalId === target?.id) || e.guardFor)
         this.circle(px(e.x), py(e.y), 4, "#fff0ac", "#8b572f");
       else if (e.elite || e.boss) this.circle(px(e.x), py(e.y), 3, "#ab4c3c");
+      else
+        this.circle(
+          px(e.x),
+          py(e.y),
+          1.7,
+          e.aggro === "chase"
+            ? "#e5ad83"
+            : e.aggro === "return"
+              ? "#a8dbdf"
+              : "#adc7ad99",
+        );
     c.strokeStyle = "#f5f4d6aa";
     c.lineWidth = 1;
     c.strokeRect(
@@ -1091,6 +1128,21 @@ export class Scene extends Painter {
       "#d0e9bd88",
     );
     this.text("移动", 74, 712, 10, C.muted, "center");
+    if (g.profile.growth.artifact) {
+      const spec = ARTIFACTS[g.profile.growth.artifact];
+      this.skillButton(
+        "artifact",
+        spec.name,
+        "orbit",
+        76,
+        548,
+        25,
+        () => g.castArtifact(),
+        g.artifactCooldown,
+        g.inCamp,
+        this.touch ? "独立冷却" : "T · 法宝",
+      );
+    }
     this.skillButton(
       "dodge",
       `闪避 ${g.dodgeCharges}/2`,

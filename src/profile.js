@@ -1,5 +1,6 @@
 import { CLASSES, REALMS, ACHIEVEMENTS } from "./content.js";
 import { SLOTS, GEM_TYPES, itemStats, makeItem } from "./equipment.js";
+import { newGrowth, cleanGrowth, growthBonuses } from "./growth.js";
 const number = (v, fallback = 0, max = 1e9) =>
   Number.isFinite(v) ? Math.max(0, Math.min(max, v)) : fallback;
 const integer = (v, fallback = 0, max = 1e9) =>
@@ -69,6 +70,7 @@ export function newProfile(classId = "sword", random = Math.random) {
     vault: [],
     equipped: {},
     gems: {},
+    growth: newGrowth(),
     skillLevels: { sword: [1, 1, 0], thunder: [1, 1, 0], spear: [1, 1, 0] },
     claimed: [],
     stats: {
@@ -159,6 +161,7 @@ export function cleanProfile(raw) {
       key === "salvageFloor"
         ? integer(raw.settings?.[key], 0, 4)
         : raw.settings?.[key] !== false;
+  p.growth = cleanGrowth(raw.growth, p);
   // Checkpoint is validated separately by the world engine before use.
   p.checkpoint =
     raw.checkpoint && typeof raw.checkpoint === "object"
@@ -192,9 +195,22 @@ export function characterStats(profile) {
     const value = itemStats(item);
     for (const key of Object.keys(value)) s[key] += value[key];
   }
-  s.atk = Math.round(s.atk * cls.atk);
-  s.hp = Math.round(s.hp * cls.hp);
-  s.def = Math.round(s.def);
+  const growth = growthBonuses(profile);
+  for (const key of [
+    "atk",
+    "hp",
+    "def",
+    "crit",
+    "haste",
+    "regen",
+    "speed",
+    "stamina",
+  ])
+    s[key] += growth[key];
+  s.skillHaste = growth.skillHaste;
+  s.atk = Math.round(s.atk * (1 + growth.atkMul) * cls.atk);
+  s.hp = Math.round(s.hp * (1 + growth.hpMul) * cls.hp);
+  s.def = Math.round(s.def * (1 + growth.defMul));
   s.crit = Math.min(0.6, s.crit);
   s.haste = Math.min(0.65, s.haste);
   s.leech = Math.min(0.06, s.leech);
@@ -205,7 +221,10 @@ export function characterStats(profile) {
       s.crit * 600 +
       s.haste * 500 +
       s.leech * 900 +
-      r * 40,
+      r * 40 +
+      growth.regen * 16 +
+      growth.speed * 2 +
+      s.skillHaste * 600,
   );
   return s;
 }

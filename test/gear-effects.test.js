@@ -7,6 +7,7 @@ import { View } from "../src/render.js";
 const game = () => {
   const g = new Game(null, seeded(918));
   g.start();
+  g.entryGrace = 0;
   g.world.props = [];
   g.enemies = [];
   g.spawnClock = Infinity;

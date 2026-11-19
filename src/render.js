@@ -29,6 +29,9 @@ import {
 } from "./equipment.js";
 import { realmCost, skillCost } from "./profile.js";
 import { clamp } from "./world.js";
+import { drawGrowth } from "./growth-view.js";
+import { drawStory } from "./story-view.js";
+import { storyReady } from "./story.js";
 export class View extends Scene {
   constructor(canvas, game, assets = {}) {
     super(canvas, game, assets);
@@ -1322,9 +1325,11 @@ export class View extends Scene {
         ["realm", "境界与职业"],
         ["skills", "职业法诀"],
         ["journey", "修行历程"],
+        ["growth", "养成阁"],
       ],
       this.cultivationTab,
-      (id) => (this.cultivationTab = id),
+      (id) =>
+        id === "growth" ? this.open("growth") : (this.cultivationTab = id),
     );
     if (this.cultivationTab === "skills") {
       g.cls.skills.forEach((skill, i) => {
@@ -1542,6 +1547,16 @@ export class View extends Scene {
     this.atlas("bosses", this.mapRegion, 3, 320, 320, 365, 378, 91, true, 0.8);
     this.text(region.name, 41, 317, 23, region.color, "left", "600");
     this.text(region.subtitle, 42, 348, 12, C.muted);
+    this.button(
+      "storyOpen",
+      storyReady(p) ? "主线·可领" : "主线",
+      253,
+      38,
+      81,
+      31,
+      () => this.open("story"),
+      "secondary",
+    );
     STAGES.slice(this.mapRegion * 8, this.mapRegion * 8 + 8).forEach(
       (stage, i) => {
         const x = 23 + (i % 2) * 197,
@@ -2027,6 +2042,8 @@ export class View extends Scene {
           "map",
           "forge",
           "cultivation",
+          "growth",
+          "story",
           "settings",
         ].includes(this.panel)
       )
@@ -2072,6 +2089,12 @@ export class View extends Scene {
     }
     if (this.worldPointer === id) this.worldPointer = null;
   }
+  growth() {
+    drawGrowth(this);
+  }
+  story() {
+    drawStory(this);
+  }
   key(code, down) {
     this.touch = false;
     if (!down) {
@@ -2109,6 +2132,7 @@ export class View extends Scene {
       KeyM: "map",
       KeyC: "cultivation",
       KeyB: "forge",
+      KeyG: "growth",
     };
     if (shortcuts[code]) {
       if (this.panel === shortcuts[code]) this.close();
@@ -2122,6 +2146,7 @@ export class View extends Scene {
     if (code === "KeyE" || code === "Digit2") g.cast(1);
     if (code === "KeyF" || code === "Digit3") g.cast(2);
     if (code === "KeyR") g.usePotion();
+    if (code === "KeyT") g.castArtifact();
     this.keyboardMove();
   }
   keyboardMove() {

@@ -64,6 +64,14 @@ test("a death checkpoint resumes the death screen, not a one-HP combat loop, and
   assert.equal(resumed.mode, "dead");
   assert.equal(resumed.active, false);
   assert.equal(resumed.player.hp, 0);
+  resumed.equipBest();
+  resumed.refreshStats(true);
+  assert.equal(
+    resumed.player.hp,
+    0,
+    "preparing gear on the death screen cannot silently revive the checkpoint",
+  );
+  assert.equal(resumed.toSave().checkpoint.dead, true);
   assert.equal(resumed.world.objects[0].done, true);
   const items = resumed.profile.inventory.map((i) => i.uid);
   resumed.enter(2);

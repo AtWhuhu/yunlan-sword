@@ -21,26 +21,54 @@ const run = (g, seconds, action = () => {}) => {
 };
 
 for (const role of ["sword", "thunder", "spear"]) {
-  test(`${role}: a fresh idle character dies instead of clearing stage one`, () => {
+  test(`${role}: entry is safe and an idle character cannot clear stage one`, () => {
     const g = fresh(role);
+    run(g, 3);
+    assert.equal(g.player.hp, g.stats.hp);
+    assert.equal(g.mission.kills, 0);
     run(g, 150);
-    assert.equal(g.mode, "dead");
-    assert.ok(g.mission.time < 90);
-    assert.equal(g.profile.stats.deaths, 1);
+    assert.notEqual(g.mode, "victory");
     assert.ok(g.mission.kills < g.stage.target);
   });
-  test(`${role}: movement without skills is not a stage-clear autopilot`, () => {
+  test(`${role}: deliberately pulling a dense camp deals real damage without spells`, () => {
     const g = fresh(role);
-    run(g, 180, (g, n) =>
-      g.setMove(Math.cos(n * 0.05 * 0.75), Math.sin(n * 0.05 * 0.75)),
-    );
-    assert.notEqual(g.mode, "victory");
+    g.world.props = [];
+    g.enemies = [];
+    g.entryGrace = 0;
+    for (let n = 0; n < 18; n++) {
+      const a = (n * Math.PI * 2) / 18;
+      g.spawn({
+        x: g.player.x + Math.cos(a) * 110,
+        y: g.player.y + Math.sin(a) * 110,
+        skin: 0,
+      });
+    }
+    run(g, 40);
+    assert.ok(g.player.hp < g.stats.hp || g.mode === "dead");
     assert.equal(g.profile.stats.clears, 0);
   });
   test(`${role}: movement and active spells can clear with starter resources`, () => {
     const g = fresh(role);
-    run(g, 140, (g, n) => {
-      g.setMove(Math.cos(n * 0.05 * 0.75), Math.sin(n * 0.05 * 0.75));
+    run(g, 180, (g, n) => {
+      const commander = g.enemies.find((e) => e.hp > 0 && e.huntCaptain);
+      if (commander) {
+        const d = range(g.player, commander);
+        if (d > 140)
+          g.setMove(
+            (commander.x - g.player.x) / d,
+            (commander.y - g.player.y) / d,
+          );
+        else {
+          const angle =
+            Math.atan2(g.player.y - commander.y, g.player.x - commander.x) +
+            0.3;
+          const target = {
+            x: commander.x + Math.cos(angle) * 135,
+            y: commander.y + Math.sin(angle) * 135,
+          };
+          g.setMove((target.x - g.player.x) / 45, (target.y - g.player.y) / 45);
+        }
+      } else g.setMove(Math.cos(n * 0.05 * 0.75), Math.sin(n * 0.05 * 0.75));
       g.cast(0);
       g.cast(1);
       if (g.player.hp < g.stats.hp * 0.6) g.usePotion();
@@ -48,7 +76,7 @@ for (const role of ["sword", "thunder", "spear"]) {
     assert.equal(g.mode, "victory");
     assert.ok(g.mission.commanders >= 1);
     assert.ok(g.player.hp > 0);
-    assert.ok(g.mission.time < 140);
+    assert.ok(g.mission.time < 180);
     assert.equal(g.profile.stats.deaths, 0);
   });
 }
