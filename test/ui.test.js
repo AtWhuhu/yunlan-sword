@@ -1,0 +1,181 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Game } from "../src/engine.js";
+import { View } from "../src/render.js";
+import { AudioMixer } from "../src/audio.js";
+import { makeItem } from "../src/equipment.js";
+import { seeded } from "../src/world.js";
+export function mockCanvas() {
+  const texts = [],
+    gradient = { addColorStop() {} },
+    ctx = new Proxy(
+      {
+        globalAlpha: 1,
+        measureText: (s) => ({ width: String(s).length * 7 }),
+        fillText: (s) => texts.push(String(s)),
+      },
+      {
+        get: (obj, key) =>
+          key in obj
+            ? obj[key]
+            : String(key).startsWith("create")
+              ? () => gradient
+              : () => {},
+        set: (obj, key, value) => ((obj[key] = value), true),
+      },
+    );
+  return { canvas: { getContext: () => ctx }, texts };
+}
+function setup() {
+  const g = new Game(null, seeded(12)),
+    mock = mockCanvas(),
+    assets = Object.fromEntries(
+      ["arena", "actors", "heroes", "props", "bosses", "terrain"].map((key) => [
+        key,
+        { width: 1024, height: 1024 },
+      ]),
+    ),
+    v = new View(mock.canvas, g, assets);
+  return { g, v, ...mock };
+}
+test("home requires all art and can recover a failed load without starting", () => {
+  const { g, v } = setup();
+  delete v.assets.heroes;
+  v.assets.error = true;
+  let retries = 0;
+  v.assets.retry = () => retries++;
+  v.draw();
+  const start = v.buttons.find((b) => b.id === "start");
+  assert.equal(start.disabled, true);
+  v.click(200, 655);
+  assert.equal(g.mode, "home");
+  const retry = v.buttons.find((b) => b.id === "retryAssets");
+  v.click(retry.x + 5, retry.y + 5);
+  assert.equal(retries, 1);
+});
+test("each inventory, crafting, skill and map panel renders usable on-canvas controls", () => {
+  const { g, v } = setup();
+  g.start();
+  g.profile.gems = { "ruby:1": 3, "jade:2": 2 };
+  for (let i = 0; i < 3; i++)
+    g.profile.inventory.push(
+      makeItem(g.profile, seeded(i), 0, { tier: 0, slot: "ring" }),
+    );
+  for (const panel of [
+    "bag",
+    "map",
+    "forge",
+    "cultivation",
+    "settings",
+    "help",
+  ]) {
+    v.open(panel);
+    const state = g.mission.time;
+    g.update(0.05);
+    assert.equal(g.mission.time, state);
+    v.draw();
+    assert.ok(v.buttons.some((b) => b.id === "closePanel"));
+    assert.ok(
+      !v.buttons.some((b) => b.id === "skill0"),
+      "hidden battle buttons are not active under a panel",
+    );
+    for (const b of v.buttons)
+      assert.ok(
+        b.x >= 0 && b.y >= 0 && b.x + b.w <= 432.01 && b.y + b.h <= 800.01,
+        `${panel} ${b.id} is in bounds`,
+      );
+    v.close();
+  }
+  v.open("forge");
+  for (const tab of ["merge", "forge", "socket", "gems"]) {
+    v.forgeTab = tab;
+    assert.doesNotThrow(() => v.draw());
+  }
+  v.open("cultivation");
+  for (const tab of ["realm", "skills", "journey"]) {
+    v.cultivationTab = tab;
+    assert.doesNotThrow(() => v.draw());
+  }
+  v.open("bag");
+  v.itemId = g.profile.inventory[0].uid;
+  v.draw();
+  assert.ok(v.buttons.some((b) => b.id === "forgeDetail"));
+  assert.ok(!v.buttons.some((b) => b.id === "equipBest"));
+});
+test("multitouch movement stays held while another finger casts or releases a skill", () => {
+  const { g, v } = setup();
+  g.start();
+  v.draw();
+  v.pointerDown(1, 74, 647);
+  v.pointerMove(1, 110, 647);
+  const dx = g.move.x;
+  assert.ok(dx > 0.5);
+  v.pointerDown(2, 272, 677);
+  assert.ok(g.cooldowns[0] > 0);
+  v.pointerUp(2);
+  assert.equal(g.move.x, dx);
+  v.pointerUp(1);
+  assert.equal(g.move.x, 0);
+  v.pointerDown(1, 74, 647);
+  v.pointerMove(1, 110, 647);
+  v.open("bag");
+  assert.equal(g.move.x, 0);
+  assert.equal(v.joystick, null);
+  assert.equal(g.uiPaused, true);
+});
+test("confirmation shields the underlying screen and cancel restores its pause state", () => {
+  const { g, v } = setup();
+  g.start();
+  v.open("bag");
+  let accepted = 0;
+  v.confirm("确认", "测试事务", () => accepted++);
+  v.draw();
+  assert.deepEqual(
+    v.buttons.map((b) => b.id),
+    ["confirmYes", "confirmNo"],
+  );
+  v.click(100, 474);
+  assert.equal(accepted, 0);
+  assert.equal(g.uiPaused, true);
+  v.close();
+  assert.equal(g.uiPaused, false);
+});
+test("music follows scene and mute settings, uses real loops, and stops in background", () => {
+  const sounds = [],
+    settings = { music: true, sound: true },
+    create = () => {
+      const a = {
+        played: 0,
+        paused: 0,
+        play() {
+          this.played++;
+        },
+        pause() {
+          this.paused++;
+        },
+      };
+      sounds.push(a);
+      return a;
+    };
+  const mixer = new AudioMixer(create, () => settings);
+  mixer.unlock();
+  assert.equal(sounds[0].loop, true);
+  assert.ok(sounds[0].src.endsWith("music-camp.mp3"));
+  mixer.scene("forest");
+  assert.ok(sounds[0].src.endsWith("music-forest.mp3"));
+  mixer.event({ type: "skill" });
+  assert.equal(sounds.length, 2);
+  settings.music = false;
+  mixer.sync();
+  assert.ok(sounds[0].paused > 0);
+  settings.sound = false;
+  mixer.event({ type: "hurt" });
+  assert.equal(sounds.length, 2);
+  mixer.suspend();
+  const plays = sounds[0].played;
+  mixer.scene("boss");
+  assert.equal(sounds[0].played, plays);
+  settings.music = true;
+  mixer.resume();
+  assert.ok(sounds[0].src.endsWith("music-boss.mp3"));
+});

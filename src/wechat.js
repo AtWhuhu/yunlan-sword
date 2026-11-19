@@ -1,6 +1,9 @@
 import { Game, W, H } from "./engine.js";
 import { View } from "./render.js";
-const canvas = wx.createCanvas(),
+import { AudioMixer } from "./audio.js";
+import { cleanProfile } from "./profile.js";
+const KEY = "yunlan-rpg-v3",
+  canvas = wx.createCanvas(),
   info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync(),
   dpr = Math.min(info.pixelRatio || 1, 2);
 canvas.width = info.windowWidth * dpr;
@@ -8,45 +11,146 @@ canvas.height = info.windowHeight * dpr;
 const scale = Math.min(info.windowWidth / W, info.windowHeight / H),
   ox = (info.windowWidth - W * scale) / 2,
   oy = (info.windowHeight - H * scale) / 2;
-let save = {};
+let saved = null;
 try {
-  save = wx.getStorageSync("yunlan-sword-slice-v1") || {};
+  saved = wx.getStorageSync(KEY) || null;
 } catch {}
-const game = new Game(save),
-  assets = { arena: wx.createImage(), actors: wx.createImage(), error: false };
-for (const [key, source] of [
-  ["arena", "arena.jpg"],
-  ["actors", "actors.png"],
-]) {
-  assets[key].onerror = () => {
-    assets.error = true;
+const game = new Game(saved),
+  assets = { error: false },
+  sources = {
+    arena: "world/assets/arena.jpg",
+    actors: "characters/assets/actors.png",
+    heroes: "characters/assets/heroes.png",
+    props: "world/assets/props.png",
+    bosses: "characters/assets/bosses.png",
+    terrain: "world/assets/terrain.jpg",
   };
-  assets[key].src = `assets/${source}`;
+const loadedPackages = new Set();
+function loadImages() {
+  for (const [key, source] of Object.entries(sources)) {
+    if (assets[key]?.width > 0) continue;
+    const img = wx.createImage();
+    img.onerror = () => (assets.error = true);
+    img.src = source;
+    assets[key] = img;
+  }
 }
-const view = new View(canvas, game, assets);
-wx.onTouchStart((e) => {
-  const t = e.touches[0];
-  if (t) view.click((t.clientX - ox) / scale, (t.clientY - oy) / scale);
+assets.retry = () => {
+  assets.error = false;
+  if (!wx.loadSubpackage) {
+    loadImages();
+    return;
+  }
+  for (const name of ["characters", "world", "sound"]) {
+    if (loadedPackages.has(name)) {
+      if (loadedPackages.size === 3) loadImages();
+      continue;
+    }
+    wx.loadSubpackage({
+      name,
+      success() {
+        loadedPackages.add(name);
+        if (loadedPackages.size === 3) loadImages();
+      },
+      fail() {
+        assets.error = true;
+      },
+    });
+  }
+};
+assets.retry();
+const view = new View(canvas, game, assets),
+  audio = new AudioMixer(
+    wx.createInnerAudioContext ? () => wx.createInnerAudioContext() : null,
+    () => game.profile?.settings || {},
+    "sound/assets/",
+  );
+try {
+  wx.setInnerAudioOption?.({ obeyMuteSwitch: true, mixWithOther: true });
+} catch {}
+const touchPoint = (t) => ({
+  id: t.identifier ?? 0,
+  x: (t.clientX - ox) / scale,
+  y: (t.clientY - oy) / scale,
 });
+wx.onTouchStart((event) => {
+  audio.unlock();
+  audio.resume();
+  for (const t of event.changedTouches || event.touches) {
+    const p = touchPoint(t);
+    view.pointerDown(p.id, p.x, p.y);
+  }
+});
+wx.onTouchMove((event) => {
+  for (const t of event.changedTouches || event.touches) {
+    const p = touchPoint(t);
+    view.pointerMove(p.id, p.x, p.y);
+  }
+});
+const endTouches = (event) => {
+  for (const t of event.changedTouches || []) view.pointerUp(t.identifier ?? 0);
+};
+wx.onTouchEnd(endTouches);
+wx.onTouchCancel?.(endTouches);
+function persist() {
+  if (!game.profile) return;
+  try {
+    wx.setStorageSync(KEY, game.toSave());
+  } catch {
+    game.notify("本机存档写入失败，请导出备份");
+  }
+}
 wx.onHide(() => {
-  if (game.mode === "playing") game.pause();
+  view.releaseInputs();
+  if (game.mode === "playing" && !game.paused) game.pause();
+  persist();
+  audio.suspend();
 });
+wx.onShow?.(() => audio.resume());
 let last = 0;
 function frame(now) {
   const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
   last = now;
-  game.tick(dt);
+  game.update(dt);
   const c = view.ctx;
   c.setTransform(1, 0, 0, 1, 0, 0);
-  c.fillStyle = "#e8eee3";
+  c.fillStyle = "#0c2924";
   c.fillRect(0, 0, canvas.width, canvas.height);
   c.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
   view.draw();
-  for (const ev of game.events.splice(0))
-    if (ev === "save")
-      try {
-        wx.setStorageSync("yunlan-sword-slice-v1", game.save);
-      } catch {}
+  for (const event of game.events.splice(0)) {
+    if (event.type === "save") persist();
+    if (event.type === "export")
+      wx.setClipboardData?.({
+        data: JSON.stringify(game.toSave()),
+        success: () => game.notify("存档已复制，可粘贴到安全位置备份"),
+      });
+    if (event.type === "import")
+      wx.getClipboardData?.({
+        success: ({ data }) => {
+          try {
+            const profile = cleanProfile(JSON.parse(data));
+            if (!profile) throw Error();
+            view.confirm(
+              "导入剪贴板存档",
+              "确认替换本机进度？可先取消并导出备份。",
+              () => {
+                game.profile = profile;
+                game.selectedClass = profile.classId;
+                game.world = null;
+                game.refreshStats();
+                game.mode = "home";
+                view.close();
+                game.saveNow();
+              },
+            );
+          } catch {
+            game.notify("剪贴板中没有有效存档");
+          }
+        },
+      });
+    audio.event(event);
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

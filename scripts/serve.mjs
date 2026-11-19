@@ -10,6 +10,8 @@ const root = path.resolve("dist"),
     ".webp": "image/webp",
     ".woff2": "font/woff2",
     ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".mp3": "audio/mpeg",
     ".svg": "image/svg+xml",
     ".webmanifest": "application/manifest+json",
   };

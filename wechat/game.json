@@ -1,1 +1,9 @@
-{ "deviceOrientation": "portrait", "showStatusBar": false }
+{
+  "deviceOrientation": "portrait",
+  "showStatusBar": false,
+  "subpackages": [
+    { "name": "characters", "root": "characters/" },
+    { "name": "world", "root": "world/" },
+    { "name": "sound", "root": "sound/" }
+  ]
+}

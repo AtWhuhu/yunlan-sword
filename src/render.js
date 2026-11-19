@@ -1,1015 +1,1841 @@
-import { W, H, REALMS, RELICS } from "./engine.js";
-import { project, GROUND } from "./space.js";
-
-const C = {
-  ink: "#f3ead4",
-  muted: "#b0bdb1",
-  jade: "#7ce1bf",
-  gold: "#e4c281",
-  panel: "#102d29ed",
-};
-const sans = '"PingFang SC", "Microsoft YaHei", "Yunlan Sans", sans-serif';
-const serif = '"Songti SC", "Noto Serif CJK SC", "Yunlan Sans", serif';
-
-export class View {
+import { Scene } from "./scene.js";
+import { C } from "./ui.js";
+import {
+  W,
+  H,
+  CLASSES,
+  REALMS,
+  REGIONS,
+  STAGES,
+  ACHIEVEMENTS,
+  TIPS,
+} from "./content.js";
+import {
+  SLOTS,
+  SLOT_NAMES,
+  QUALITY,
+  GEM_TYPES,
+  STAT_NAMES,
+  statText,
+  itemStats,
+  itemPower,
+  socketLimit,
+  forgeCost,
+  equipped,
+  mergeCandidates,
+} from "./equipment.js";
+import { realmCost, skillCost } from "./profile.js";
+import { clamp } from "./world.js";
+export class View extends Scene {
   constructor(canvas, game, assets = {}) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
-    this.game = game;
-    this.assets = assets || {};
-    this.buttons = [];
-    this.help = false;
-    this.hover = "";
-    this.resumeAfterHelp = false;
-  }
-  openHelp() {
-    if (this.help) return;
-    this.help = true;
-    this.resumeAfterHelp = this.game.mode === "playing";
-    if (this.resumeAfterHelp) this.game.pause();
-  }
-  closeHelp() {
-    this.help = false;
-    if (this.resumeAfterHelp && this.game.mode === "paused") this.game.pause();
-    this.resumeAfterHelp = false;
+    super(canvas, game, assets);
+    this.panel = null;
+    this.dialog = null;
+    this.itemId = null;
+    this.page = 0;
+    this.bagFilter = "all";
+    this.forgeTab = "forge";
+    this.cultivationTab = "realm";
+    this.selectedEquipment = null;
+    this.selectedGem = null;
+    this.selectedRecipe = null;
+    this.mapRegion = game.profile ? Math.floor(game.profile.unlocked / 8) : 0;
+    this.keys = new Set();
   }
   ready() {
-    return [this.assets.arena, this.assets.actors].every(
-      (a) => a?.width > 0 && a.complete !== false,
+    return ["arena", "actors", "heroes", "props", "bosses", "terrain"].every(
+      (key) =>
+        this.assets[key]?.width > 0 && this.assets[key].complete !== false,
     );
   }
-  rect(x, y, w, h, r = 10, fill = C.panel, stroke) {
-    const c = this.ctx;
-    c.beginPath();
-    if (c.roundRect) c.roundRect(x, y, w, h, r);
-    else {
-      c.moveTo(x + r, y);
-      c.arcTo(x + w, y, x + w, y + h, r);
-      c.arcTo(x + w, y + h, x, y + h, r);
-      c.arcTo(x, y + h, x, y, r);
-      c.arcTo(x, y, x + w, y, r);
-    }
-    if (fill) {
-      c.fillStyle = fill;
-      c.fill();
-    }
-    if (stroke) {
-      c.strokeStyle = stroke;
-      c.lineWidth = 1;
-      c.stroke();
-    }
+  open(panel) {
+    this.panel = panel;
+    this.page = 0;
+    this.itemId = null;
+    this.game.uiPaused = true;
+    this.releaseInputs();
+    if (panel === "map")
+      this.mapRegion = Math.floor((this.game.profile?.unlocked || 0) / 8);
   }
-  circle(x, y, r, fill, stroke, width = 1) {
-    const c = this.ctx;
-    c.beginPath();
-    c.arc(x, y, r, 0, Math.PI * 2);
-    if (fill) {
-      c.fillStyle = fill;
-      c.fill();
-    }
-    if (stroke) {
-      c.strokeStyle = stroke;
-      c.lineWidth = width;
-      c.stroke();
-    }
+  close() {
+    this.panel = null;
+    this.itemId = null;
+    this.dialog = null;
+    this.game.uiPaused = false;
+    this.releaseInputs();
+    this.game.saveNow();
   }
-  ellipse(x, y, rx, ry, fill, stroke, width = 1) {
-    const c = this.ctx;
-    c.beginPath();
-    c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    if (fill) {
-      c.fillStyle = fill;
-      c.fill();
-    }
-    if (stroke) {
-      c.strokeStyle = stroke;
-      c.lineWidth = width;
-      c.stroke();
-    }
+  openHelp() {
+    this.open("help");
   }
-  text(
-    t,
-    x,
-    y,
-    size = 14,
-    color = C.ink,
-    align = "left",
-    weight = "normal",
-    family = sans,
-  ) {
-    const c = this.ctx;
-    c.font = `${weight} ${size}px ${family}`;
-    c.textAlign = align;
-    c.textBaseline = "middle";
-    c.fillStyle = color;
-    c.fillText(String(t), x, y);
+  closeHelp() {
+    this.close();
   }
-  line(a, b, color, width = 1) {
-    const c = this.ctx;
-    c.beginPath();
-    c.moveTo(a.x, a.y);
-    c.lineTo(b.x, b.y);
-    c.strokeStyle = color;
-    c.lineWidth = width;
-    c.lineCap = "round";
-    c.stroke();
+  confirm(title, message, action) {
+    this.dialog = { title, message, action };
+    this.game.uiPaused = true;
+    this.releaseInputs();
   }
-  pill(t, x, y, w, color = C.jade) {
-    this.rect(x, y, w, 23, 5, "#142e2acc", color + "55");
-    this.text(t, x + w / 2, y + 12, 10, color, "center", "500");
-  }
-  button(id, label, x, y, w, h, action, kind = "primary", disabled = false) {
-    const c = this.ctx,
-      primary = kind === "primary";
-    const grad = c.createLinearGradient(0, y, 0, y + h);
-    grad.addColorStop(
-      0,
-      disabled ? "#4b6055" : primary ? "#ebd49e" : "#284c43",
-    );
-    grad.addColorStop(
-      1,
-      disabled ? "#35493f" : primary ? "#bd9353" : "#153c33",
-    );
-    this.rect(x, y + 3, w, h, 9, "#071d1b99");
-    this.rect(x, y, w, h, 9, grad, primary ? "#ffe8b8" : "#77938177");
-    this.rect(
-      x + 4,
-      y + 4,
-      w - 8,
-      h - 8,
-      6,
-      null,
-      primary ? "#fff1c533" : "#a9c4ac11",
-    );
-    if (this.hover === id && !disabled) this.rect(x, y, w, h, 9, "#ffffff15");
-    this.text(
-      label,
-      x + w / 2,
-      y + h / 2,
-      15,
-      disabled ? "#b5bcb0" : primary ? "#3d341d" : C.ink,
-      "center",
-      "600",
-    );
-    this.buttons.push({ id, x, y, w, h, action, disabled });
-  }
-  icon(name, x, y, size = 24, color = C.gold) {
-    const c = this.ctx;
-    c.save();
-    c.translate(x, y);
-    c.scale(size / 28, size / 28);
-    c.strokeStyle = color;
-    c.lineWidth = 1.8;
-    c.lineCap = "round";
-    c.lineJoin = "round";
-    c.beginPath();
-    if (name === "sword") {
-      c.moveTo(-1, 5);
-      c.lineTo(9, -10);
-      c.lineTo(12, -12);
-      c.lineTo(12, -7);
-      c.lineTo(2, 8);
-      c.moveTo(-5, 3);
-      c.lineTo(5, 10);
-      c.moveTo(-1, 7);
-      c.lineTo(-6, 14);
-    } else if (name === "thunder") {
-      c.moveTo(4, -13);
-      c.lineTo(-8, 2);
-      c.lineTo(0, 2);
-      c.lineTo(-3, 14);
-      c.lineTo(10, -3);
-      c.lineTo(2, -3);
-      c.closePath();
-    } else if (name === "pause") {
-      c.moveTo(-4, -7);
-      c.lineTo(-4, 7);
-      c.moveTo(4, -7);
-      c.lineTo(4, 7);
-    } else {
-      c.arc(0, 0, 10, 0, 6.283);
-      c.moveTo(0, -5);
-      c.lineTo(0, 1);
-      c.moveTo(0, 6);
-      c.lineTo(0, 6.4);
-    }
-    c.stroke();
-    c.restore();
+  releaseInputs() {
+    this.joystick = null;
+    this.worldPointer = null;
+    this.keys.clear();
+    this.game.setMove(0, 0);
+    this.game.moveTarget = null;
   }
   backdrop() {
     const c = this.ctx;
-    c.fillStyle = "#193b32";
+    c.fillStyle = "#123b31";
     c.fillRect(0, 0, W, H);
     if (this.assets.arena?.width)
       c.drawImage(this.assets.arena, -28, 0, W + 56, H);
-    // Edge falloff leaves the ground legible, unlike a flat opaque HUD sheet.
-    const shade = c.createRadialGradient(216, 405, 90, 216, 405, 430);
-    shade.addColorStop(0, "#061b1500");
-    shade.addColorStop(1, "#041e2377");
+    const shade = c.createLinearGradient(0, 0, 0, H);
+    shade.addColorStop(0, "#082d2b9c");
+    shade.addColorStop(0.42, "#0a2b2433");
+    shade.addColorStop(1, "#05251de6");
     c.fillStyle = shade;
     c.fillRect(0, 0, W, H);
   }
-  ambient() {
-    const c = this.ctx,
-      t = this.game.time;
-    for (let i = 0; i < 15; i++) {
-      const x = (i * 91 + Math.sin(t * 0.25 + i) * 18) % 432;
-      const y = (i * 63 + t * (4 + (i % 3))) % 730;
-      c.globalAlpha = 0.35 + Math.sin(t * 1.5 + i) * 0.2;
-      this.ellipse(x, y, 1.2, 1.8, "#fce5a2");
-    }
-    for (let i = 0; i < 7; i++) {
-      const x = ((i * 97 + t * 13) % 500) - 30,
-        y = (i * 87 + t * 19) % 700;
-      c.save();
-      c.translate(x, y);
-      c.rotate(t + i);
-      c.globalAlpha = 0.55;
-      this.ellipse(0, 0, 3, 1.5, "#efb88c");
-      c.restore();
-    }
-    c.globalAlpha = 1;
-  }
-  sprite(index, x, y, height, flip = false, alpha = 1, squash = 1) {
-    const img = this.assets.actors;
-    if (!img?.width) return;
-    const c = this.ctx,
-      w = height * 0.8;
-    c.save();
-    c.translate(x, y);
-    c.scale(flip ? -1 : 1, squash);
-    c.globalAlpha *= alpha;
-    c.drawImage(
-      img,
-      (index % 4) * 256,
-      Math.floor(index / 4) * 320,
-      256,
-      320,
-      -w / 2,
-      (-height * 300) / 320,
-      w,
-      height,
-    );
-    c.restore();
-  }
-  shadow(x, y, rx = 19, alpha = 0.3) {
-    const c = this.ctx;
-    c.save();
-    c.translate(x + 3, y + 1);
-    c.scale(1, 0.37);
-    const shade = c.createRadialGradient(0, 0, 1, 0, 0, rx);
-    shade.addColorStop(0, `rgba(7,23,26,${alpha})`);
-    shade.addColorStop(1, "#07171a00");
-    this.circle(0, 0, rx, shade);
-    c.restore();
-  }
-  sword(x, y, angle, scale = 1, color = "#b3ffdd") {
-    const c = this.ctx;
-    c.save();
-    c.translate(x, y);
-    c.rotate(angle);
-    c.scale(scale, scale);
-    c.shadowColor = color;
-    c.shadowBlur = 6;
-    c.fillStyle = color;
-    c.beginPath();
-    c.moveTo(25, 0);
-    c.lineTo(12, -3);
-    c.lineTo(-13, -2);
-    c.lineTo(-13, 2);
-    c.lineTo(12, 3);
-    c.closePath();
-    c.fill();
-    this.line({ x: -14, y: -6 }, { x: -14, y: 6 }, "#f7d58d", 2);
-    this.line({ x: -14, y: 0 }, { x: -23, y: 0 }, "#6b8971", 3);
-    c.restore();
-  }
-  actor(e) {
-    const c = this.ctx,
-      p = project(e.x, e.y),
-      dying = e.life !== undefined;
-    const opacity = dying
-      ? Math.max(0, e.life / e.max)
-      : Math.min(1, e.age * 4);
-    const size = e.boss ? 126 : e.tough ? 91 : e.skin === 5 ? 57 : 65;
-    const bob =
-      Math.sin(e.phase * (e.skin === 5 ? 2 : 3)) * (e.skin === 5 ? 5 : 2);
-    this.shadow(p.x, p.y, size * 0.25, opacity * 0.4);
-    if (e.boss) this.ellipse(p.x, p.y, 46, 23, "#a979c71a", "#dec3eb99", 1.5);
-    const index = e.boss ? 7 : e.tough ? 6 : e.skin;
-    this.sprite(
-      index,
-      p.x,
-      p.y - bob - (dying ? (1 - opacity) * 15 : 0),
-      size * (dying ? 0.8 + opacity * 0.2 : 1),
-      e.x < 0,
-      opacity,
-      1 + Math.sin(e.phase * 7) * 0.018,
-    );
-    if (e.flash > 0) {
-      c.save();
-      c.globalCompositeOperation = "lighter";
-      this.sprite(index, p.x, p.y - bob, size, e.x < 0, e.flash * 3);
-      c.restore();
-    }
-    if (!dying && e.hp < e.maxHP && !e.boss) {
-      this.rect(p.x - 15, p.y - size + 5, 30, 3, 1, "#18372cd9");
-      this.rect(
-        p.x - 15,
-        p.y - size + 5,
-        Math.max(0, e.hp / e.maxHP) * 30,
-        3,
-        1,
-        "#e1ae72",
-      );
-    }
-  }
-  hero(home = false) {
-    const g = this.game,
-      p = project(0, 0),
-      t = g.time;
-    const x = p.x,
-      y = home ? 451 : p.y;
-    const scale = home ? 1.8 : 1;
-    this.shadow(x, y + 2, 24 * scale, 0.65);
-    this.ellipse(x, y, 34 * scale, 17 * scale, "#8affcf0b", "#d5f6c57a", 1);
-    this.ellipse(x, y, 39 * scale, 20 * scale, null, "#b7f0bf44");
-    let pose = home
-      ? 0
-      : g.attackAnim > 0.18
-        ? 1
-        : g.attackAnim > 0.03
-          ? 3
-          : Math.sin(g.facing) < -0.35
-            ? 2
-            : 0;
-    const flip =
-      !home && (pose === 3 ? Math.cos(g.facing) >= 0 : Math.cos(g.facing) < 0);
-    this.sprite(pose, x, y - 3 - Math.sin(t * 2.4) * 1.5, 105 * scale, flip);
-    const n = home ? 3 : g.equipment.length;
-    for (let i = 0; i < n; i++) {
-      const a = t * 1.8 + (i * Math.PI * 2) / n;
-      this.sword(
-        x + Math.cos(a) * 42 * scale,
-        y - 36 * scale + Math.sin(a) * 23 * scale,
-        a + Math.PI / 2,
-        0.48 * scale,
-      );
-    }
-    if (!home) {
-      this.rect(x - 19, y + 8, 38, 4, 2, "#071e25aa");
-      this.rect(x - 19, y + 8, (38 * g.hp) / 100, 4, 2, "#8be5b6");
-    }
-  }
-  wave(s) {
-    const c = this.ctx,
-      p = project(s.x, s.y, 18);
-    c.save();
-    c.translate(p.x, p.y);
-    c.scale(GROUND.sx, GROUND.sy);
-    c.rotate(s.angle);
-    c.globalAlpha = Math.min(0.85, s.life * 4);
-    const color = s.returning ? "#d9c1ff" : "#b1ffda";
-    c.shadowColor = color;
-    c.shadowBlur = 12;
-    const fill = c.createLinearGradient(-45, 0, 25, 0);
-    fill.addColorStop(0, s.returning ? "#aa91f000" : "#43e4b000");
-    fill.addColorStop(1, color + "aa");
-    c.fillStyle = fill;
-    c.beginPath();
-    c.moveTo(-32, -s.radius);
-    c.quadraticCurveTo(50, 0, -32, s.radius);
-    c.quadraticCurveTo(10, 0, -32, -s.radius);
-    c.fill();
-    c.beginPath();
-    c.moveTo(-32, -s.radius);
-    c.quadraticCurveTo(50, 0, -32, s.radius);
-    c.strokeStyle = "#f3fff2";
-    c.lineWidth = 3;
-    c.stroke();
-    this.sword(-7, 0, 0, 0.7, color);
-    c.restore();
-  }
-  effects() {
-    const c = this.ctx,
-      g = this.game;
-    for (const f of g.effects) {
-      const p = 1 - f.life / f.max,
-        a = project(f.x || 0, f.y || 0, 6);
-      c.save();
-      c.globalAlpha = Math.max(0, 1 - p);
-      if (f.type === "ring")
-        this.ellipse(
-          a.x,
-          a.y,
-          f.r * (1 + p) * 0.78,
-          f.r * (0.6 + p) * 0.4,
-          null,
-          f.color,
-          2,
-        );
-      if (f.type === "lightning") {
-        const from = project(f.a.x, f.a.y, 32),
-          to = project(f.b.x, f.b.y, 29);
-        c.shadowColor = "#cfb8ff";
-        c.shadowBlur = 12;
-        c.beginPath();
-        c.moveTo(from.x, from.y);
-        for (let i = 1; i <= 7; i++)
-          c.lineTo(
-            from.x + ((to.x - from.x) * i) / 7 + (i % 2 ? 6 : -6),
-            from.y + ((to.y - from.y) * i) / 7,
-          );
-        c.strokeStyle = "#c7a3ff";
-        c.lineWidth = 5;
-        c.stroke();
-        c.strokeStyle = "#fff5ff";
-        c.lineWidth = 1.8;
-        c.stroke();
-        this.ellipse(
-          to.x,
-          to.y + 27,
-          14 + p * 20,
-          7 + p * 10,
-          null,
-          "#e4c4ff",
-          2,
-        );
-      }
-      if (f.type === "slash") {
-        c.translate(a.x, a.y - 22);
-        c.scale(0.78, 0.58);
-        c.rotate(f.angle);
-        c.shadowColor = "#a1ffdb";
-        c.shadowBlur = 12;
-        c.beginPath();
-        c.arc(0, 0, 62 + p * 23, -1.2, 1.2);
-        c.strokeStyle = "#efffe3";
-        c.lineWidth = 5 * (1 - p) + 1;
-        c.stroke();
-      }
-      if (f.type === "focus") {
-        this.ellipse(a.x, a.y, 18 + p * 18, 10 + p * 10, null, C.gold, 2);
-        this.line({ x: a.x - 7, y: a.y }, { x: a.x + 7, y: a.y }, C.gold, 1.5);
-      }
-      if (f.type === "ultimate") {
-        this.ellipse(
-          GROUND.x,
-          GROUND.y,
-          p * 550,
-          p * 355,
-          null,
-          "#fff0c3",
-          11 * (1 - p) + 1,
-        );
-        this.ellipse(GROUND.x, GROUND.y, p * 460, p * 295, null, "#91f5d6", 3);
-        for (let i = 0; i < 12; i++) {
-          const angle = (i * Math.PI) / 6;
-          const pos = project(
-            Math.cos(angle) * p * 500,
-            Math.sin(angle) * p * 500,
-            35,
-          );
-          this.sword(
-            pos.x,
-            pos.y,
-            Math.atan2(Math.sin(angle) * 0.58, Math.cos(angle) * 0.78),
-            1.6,
-            "#ffe5a4",
-          );
-        }
-        c.shadowColor = "#132a20";
-        c.shadowBlur = 8;
-        this.text(
-          "一 剑 破 境",
-          216,
-          298 - p * 15,
-          32,
-          "#fff3c5",
-          "center",
-          "700",
-          serif,
-        );
-      }
-      c.restore();
-    }
-    c.save();
-    for (const p of g.particles) {
-      const a = project(p.x, p.y, (1 - p.life / p.max) * 16);
-      c.globalAlpha = Math.max(0, p.life / p.max);
-      this.ellipse(a.x, a.y, p.size * 0.65, p.size * 0.4, p.color);
-    }
-    for (const d of g.drops) {
-      const a = project(d.x, d.y, Math.sin(d.life * 4) * 12);
-      c.globalAlpha = Math.min(1, d.life * 3);
-      c.shadowColor = d.color;
-      c.shadowBlur = 5;
-      c.save();
-      c.translate(a.x, a.y);
-      c.rotate(Math.PI / 4);
-      this.rect(-d.size / 2, -d.size / 2, d.size, d.size, 1, d.color);
-      c.restore();
-    }
-    c.shadowBlur = 3;
-    c.shadowColor = "#162b20";
-    for (const t of g.texts) {
-      const a = project(t.x, t.y, 45 + (1 - t.life / 0.55) * 15);
-      c.globalAlpha = Math.min(1, t.life * 5);
-      this.text(t.text, a.x, a.y, t.size, t.color, "center", "700");
-    }
-    c.restore();
-  }
-  battlefield() {
-    const c = this.ctx,
-      g = this.game;
-    c.save();
-    if (g.shake > 0 && g.save.shake)
-      c.translate(
-        Math.sin(g.time * 157) * g.shake * 5,
-        Math.cos(g.time * 137) * g.shake * 4,
-      );
-    this.backdrop();
-    // Draw all actors, including the player, in a single ground-depth pass.
-    const actors = [...g.enemies, ...g.corpses, { player: true, y: 0 }].sort(
-      (a, b) => a.y - b.y,
-    );
-    for (const e of actors) e.player ? this.hero() : this.actor(e);
-    for (const w of g.waves) this.wave(w);
-    this.effects();
-    this.ambient();
-    if (g.flash > 0) {
-      c.fillStyle = `rgba(255,237,173,${g.flash * 0.85})`;
-      c.fillRect(0, 0, W, H);
-    }
-    c.restore();
-  }
-  hud() {
-    const g = this.game;
-    this.rect(12, 16, 408, 83, 12, "#112e29e8", "#cfbd7a66");
-    this.pill("青 崖 境", 24, 27, 72, C.gold);
-    this.text("试剑历练", 108, 40, 15, C.ink, "left", "600", serif);
-    this.text(
-      `${Math.floor(g.elapsed).toString().padStart(2, "0")} / 60 息`,
-      357,
-      40,
-      12,
-      C.gold,
-      "right",
-    );
-    this.icon("pause", 391, 40, 20);
-    this.buttons.push({
-      id: "pause",
-      x: 370,
-      y: 20,
-      w: 42,
-      h: 37,
-      action: () => g.pause(),
-    });
-    this.rect(24, 58, 384, 3, 1, "#96bba52a");
-    this.rect(24, 58, Math.max(1, (384 * g.elapsed) / 60), 3, 1, C.gold);
-    this.text("气血", 25, 79, 10, C.muted);
-    this.rect(58, 76, 125, 5, 2, "#061f1f");
-    this.rect(58, 76, (125 * g.hp) / 100, 5, 2, "#7dce9c");
-    this.text(Math.ceil(g.hp), 192, 79, 10, "#b6d9b6");
-    this.text(`${REALMS[g.realm]}境`, 359, 79, 12, C.gold, "right");
-    this.circle(391, 79, 10, "#77978722", "#96bda955");
-    this.text("?", 391, 79, 12, C.ink, "center");
-    this.buttons.push({
-      id: "help",
-      x: 373,
-      y: 62,
-      w: 35,
-      h: 33,
-      action: () => this.openHelp(),
-    });
-    this.rect(16, 115, 86, 61, 9, "#102e29ad", "#d2c08d22");
-    this.text("斩 妖", 29, 131, 10, "#c6ccb4");
-    this.text(g.kills, 29, 156, 28, C.ink, "left", "600", serif);
-    if (g.combo > 2) {
-      this.ctx.save();
-      this.ctx.shadowColor = "#192b22";
-      this.ctx.shadowBlur = 6;
-      this.text(
-        `${g.combo} 连斩`,
-        407,
-        132,
-        23,
-        "#ffe4a7",
-        "right",
-        "700",
-        serif,
-      );
-      this.text(
-        g.combo >= 30 ? "势 如 破 竹" : "剑 意 渐 盛",
-        407,
-        159,
-        10,
-        C.ink,
-        "right",
-      );
-      this.ctx.restore();
-    }
-    if (g.bannerTime > 0) {
-      this.ctx.globalAlpha = Math.min(1, g.bannerTime);
-      this.rect(72, 187, 288, 31, 4, "#173c32d6", "#dbbd7755");
-      this.text(g.banner, 216, 203, 12, "#f3dfaa", "center");
-      this.ctx.globalAlpha = 1;
-    }
-    const boss = g.enemies.find((e) => e.boss && !e.dead);
-    if (boss) {
-      this.rect(91, 229, 250, 40, 7, "#241d33dc", "#c8afd255");
-      this.text("墨 魇 · 妖 将", 216, 241, 11, "#f1def3", "center", "600");
-      this.rect(105, 255, 222, 4, 2, "#0c1020");
-      this.rect(
-        105,
-        255,
-        Math.max(1, (222 * boss.hp) / boss.maxHP),
-        4,
-        2,
-        "#c996ce",
-      );
-    }
-    this.bottom();
-  }
-  bottom() {
-    const g = this.game,
-      c = this.ctx,
-      grad = c.createLinearGradient(0, 654, 0, 800);
-    grad.addColorStop(0, "#081d2000");
-    grad.addColorStop(0.45, "#0b2526dd");
-    grad.addColorStop(1, "#081d24ff");
-    c.fillStyle = grad;
-    c.fillRect(0, 654, W, 146);
-    this.text("本 命 法 宝", 22, 686, 10, "#b9c9b3");
-    for (let i = 0; i < 3; i++) {
-      const r = RELICS.find((r) => r.id === g.equipment[i]),
-        x = 22 + i * 54;
-      this.rect(
-        x,
-        703,
-        44,
-        46,
-        7,
-        r ? "#24493d" : "#0b2627bb",
-        r ? "#d7bd78aa" : "#78998455",
-      );
-      if (r) {
-        this.icon(r.icon, x + 22, 724, 25, i === 1 ? "#e0c6ff" : C.gold);
-        this.circle(x + 37, 707, 2, C.gold);
-      } else this.text("·", x + 22, 725, 20, "#7d9788", "center");
-    }
-    this.text(
-      g.equipment.length ? `${g.equipment.length} 件已佩戴` : "斩妖可获法宝",
-      95,
-      767,
-      10,
-      "#91aa97",
-      "center",
-    );
-    const ready = g.energy >= 100;
-    if (ready) {
-      c.save();
-      c.globalAlpha = 0.4 + Math.sin(g.time * 5) * 0.2;
-      c.shadowColor = "#f6d78c";
-      c.shadowBlur = 17;
-      this.rect(209, 700, 201, 57, 10, null, "#ffe3a4");
-      c.restore();
-    }
-    this.button(
-      "cast",
-      ready ? "一 剑 破 境" : `剑意 ${Math.floor(g.energy)}%`,
-      211,
-      702,
-      196,
-      53,
-      () => g.cast(),
-      ready ? "primary" : "secondary",
-    );
-    this.buttons.at(-1).disabled = !ready;
-    this.rect(219, 747, 180, 3, 1, "#122c2a");
-    this.rect(
-      219,
-      747,
-      (180 * g.energy) / 100,
-      3,
-      1,
-      ready ? "#fff2c3" : "#8cd8aa",
-    );
-    this.text(
-      ready ? "点击清场 · 踏入下一境" : "斩妖 / 炼化 · 积攒剑意",
-      309,
-      773,
-      10,
-      ready ? "#f5daa4" : "#9aafa0",
-      "center",
-    );
-  }
   home() {
-    const c = this.ctx,
-      g = this.game;
+    const g = this.game,
+      p = g.profile;
     this.backdrop();
-    const grad = c.createLinearGradient(0, 0, 0, 800);
-    grad.addColorStop(0, "#09232de8");
-    grad.addColorStop(0.34, "#0c302c66");
-    grad.addColorStop(0.58, "#142f1600");
-    grad.addColorStop(0.8, "#08272de6");
-    grad.addColorStop(1, "#07212aff");
-    c.fillStyle = grad;
-    c.fillRect(0, 0, W, H);
-    this.pill("卷 一  ·  青 崖 试 剑", 129, 41, 174, C.gold);
-    c.save();
-    c.shadowColor = "#051b22";
-    c.shadowBlur = 9;
-    this.text("云岚剑记", 216, 142, 49, "#fff1c9", "center", "700", serif);
-    this.text(
-      "一 剑 横 山 海",
-      216,
-      192,
-      15,
-      "#ded1aa",
-      "center",
-      "400",
-      serif,
-    );
-    c.restore();
-    this.line({ x: 131, y: 224 }, { x: 301, y: 224 }, "#ddca8344");
-    this.hero(true);
-    this.ambient();
-    this.text(
-      "青崖古庭 · 六十息历练",
-      216,
-      548,
-      21,
-      C.ink,
-      "center",
-      "600",
-      serif,
-    );
-    this.text(
-      "群妖围境，剑落成潮",
-      216,
-      583,
-      13,
-      "#c0cbb0",
-      "center",
-      "400",
-      serif,
-    );
+    this.text("原 创 修 仙 · 六 境 山 海", 216, 76, 12, "#e1e6bf", "center");
+    this.text("云岚剑记", 216, 135, 43, "#fff0c7", "center", "600");
+    this.text("一 剑 横 山 海", 216, 181, 17, "#d1dfc1", "center");
+    if (!p) {
+      this.text("择一道途，即刻入山", 216, 248, 14, C.ink, "center");
+      CLASSES.forEach((cls, i) => {
+        const x = 15 + i * 137,
+          selected = cls.id === g.selectedClass;
+        this.rect(
+          x,
+          285,
+          128,
+          245,
+          13,
+          selected ? "#1d4c3ce6" : "#0e2d2bc9",
+          selected ? "#e9cf90" : "#a5ba9744",
+        );
+        this.chip(cls.title, x + 15, 300, 98, selected ? C.gold : C.muted);
+        this.atlas(
+          "heroes",
+          cls.hero,
+          4,
+          256,
+          320,
+          x + 64,
+          467,
+          151,
+          false,
+          selected ? 1 : 0.75,
+        );
+        this.text(
+          cls.name,
+          x + 64,
+          480,
+          20,
+          selected ? C.gold : C.ink,
+          "center",
+          "600",
+        );
+        this.text(cls.desc.split(" · ")[0], x + 64, 509, 10, C.muted, "center");
+        this.hotspot(`class${cls.id}`, x, 285, 128, 245, () => {
+          g.selectedClass = cls.id;
+          g.emit("equip");
+        });
+      });
+      this.text(g.cls.desc, 216, 561, 13, g.cls.color, "center");
+      this.text(
+        "手动移动 · 概率爆装 · 修炼成长",
+        216,
+        590,
+        12,
+        C.muted,
+        "center",
+      );
+    } else {
+      this.atlas("heroes", g.cls.hero, 4, 256, 320, 216, 493, 238);
+      this.ellipse(216, 497, 72, 22, "#c8ebbb11", "#d6dfa64d");
+      this.rect(49, 527, 334, 73, 10, "#0d3027dd", "#bdd4a552");
+      this.text(
+        `${g.cls.name} · ${REALMS[p.realm]} · 武力 ${g.stats.power}`,
+        216,
+        550,
+        17,
+        C.gold,
+        "center",
+        "600",
+      );
+      this.text(
+        `已通 ${p.completed.length} / 48 历练 · 本机修行 ${Math.floor(p.played / 60)} 分钟`,
+        216,
+        578,
+        12,
+        C.muted,
+        "center",
+      );
+    }
+    const ready = this.ready(),
+      loaded = [
+        "arena",
+        "actors",
+        "heroes",
+        "props",
+        "bosses",
+        "terrain",
+      ].filter((a) => this.assets[a]?.width > 0).length;
     this.button(
       "start",
-      this.ready() ? "入 山 试 剑" : "秘 境 载 入 中…",
-      36,
-      650,
-      360,
-      59,
-      () => g.start(),
+      ready ? (p ? "继续历练" : "踏入仙途") : `山海载入中 ${loaded} / 6`,
+      77,
+      633,
+      278,
+      53,
+      () => {
+        if (ready) {
+          g.start();
+          this.close();
+        }
+      },
       "primary",
-      !this.ready(),
+      !ready,
     );
-    this.text(
-      "自动御剑  /  法宝机缘  /  一剑破境",
-      216,
-      735,
-      11,
-      "#a7b9a7",
-      "center",
-    );
-    this.text(
-      g.save.runs
-        ? `最高斩妖 ${g.save.best} · 已历练 ${g.save.runs} 次`
-        : "点击入山，即刻试剑",
-      216,
-      770,
-      10,
-      "#7e9f95",
-      "center",
-    );
-    this.circle(389, 49, 15, "#092d2a99", "#d0bb7a77");
-    this.text("?", 389, 49, 15, C.gold, "center");
-    this.buttons.push({
-      id: "help",
-      x: 369,
-      y: 29,
-      w: 40,
-      h: 40,
-      action: () => this.openHelp(),
-    });
     if (this.assets.error)
-      this.text("素材载入失败，请刷新重试", 216, 621, 12, "#ffcb9e", "center");
-  }
-  veil() {
-    this.ctx.fillStyle = "#061b22bf";
-    this.ctx.fillRect(0, 0, W, H);
-  }
-  panel(x, y, w, h) {
-    this.rect(x, y + 6, w, h, 17, "#061a2199");
-    this.rect(x, y, w, h, 17, "#112f2bf7", "#c8af7366");
-    this.rect(x + 6, y + 6, w - 12, h - 12, 12, null, "#bdd0aa15");
-    this.line({ x: x + 28, y: y + 17 }, { x: x + 82, y: y + 17 }, "#ddc18a66");
-    this.line(
-      { x: x + w - 28, y: y + 17 },
-      { x: x + w - 82, y: y + 17 },
-      "#ddc18a66",
+      this.button(
+        "retryAssets",
+        "资源加载失败 · 点击重试",
+        83,
+        697,
+        266,
+        29,
+        () => this.assets.retry?.(),
+        "secondary",
+      );
+    else
+      this.text(
+        "本机自动存档 · 无需登录 · 点击后开启场景音乐",
+        216,
+        712,
+        10,
+        "#bfd0b9",
+        "center",
+      );
+    this.button(
+      "homeHelp",
+      "修行小笺",
+      168,
+      747,
+      96,
+      28,
+      () => this.open("help"),
+      "secondary",
     );
   }
-  loot() {
+  nav() {
+    this.rect(0, 738, W, 62, 0, "#0c2925", "#91ae8555");
+    const tabs = [
+      ["map", "秘境", "charm"],
+      ["bag", "行囊", "robe"],
+      ["cultivation", "修行", "orbit"],
+      ["forge", "工坊", "weapon"],
+      ["settings", "补给", "potion"],
+    ];
+    tabs.forEach(([id, label, icon], i) => {
+      const x = (i * W) / 5,
+        selected = this.panel === id;
+      if (selected) this.rect(x + 7, 744, W / 5 - 14, 49, 9, "#335c4c");
+      this.gearIcon(icon, x + W / 10, 758, 20, selected ? C.gold : "#bad0b9");
+      this.text(
+        label,
+        x + W / 10,
+        782,
+        11,
+        selected ? C.gold : C.muted,
+        "center",
+      );
+      this.hotspot(`nav${id}`, x, 738, W / 5, 62, () => {
+        if (this.panel === id) this.close();
+        else this.open(id);
+      });
+    });
+    const p = this.game.profile;
+    if (
+      p.inventory.some((i) => {
+        const current = p.inventory.find((a) => a.uid === p.equipped[i.slot]);
+        return !current || itemPower(i) > itemPower(current);
+      })
+    )
+      this.circle(147, 750, 3.5, C.gold);
+    if (
+      ACHIEVEMENTS.some(
+        (a) => !p.claimed.includes(a.id) && p.stats[a.stat] >= a.goal,
+      )
+    )
+      this.circle(233, 750, 3.5, C.gold);
+  }
+  panelBase(title, subtitle) {
+    const c = this.ctx;
+    this.backdrop();
+    c.fillStyle = "#0c2923e8";
+    c.fillRect(0, 0, W, 738);
+    this.text("云 岚 仙 籍", 22, 28, 11, C.muted);
+    this.text(title, 22, 65, 28, C.gold, "left", "600");
+    this.wrap(subtitle, 23, 103, 342, 11, C.muted, 18);
+    const p = this.game.profile;
+    if (p) {
+      this.text(`灵石 ${p.coins}`, 24, 155, 12, C.gold);
+      this.text(`玄铁 ${p.ore}`, 161, 155, 12, C.muted);
+      this.text(`核心 ${p.essence}`, 300, 155, 12, C.muted);
+    }
+    this.line({ x: 24, y: 180 }, { x: 408, y: 180 }, C.line);
+    this.button(
+      "closePanel",
+      "返回",
+      347,
+      38,
+      64,
+      31,
+      () => this.close(),
+      "secondary",
+    );
+  }
+  pager(count, perPage, y = 704, key = "page") {
+    const pages = Math.max(1, Math.ceil(count / perPage));
+    this.page = clamp(this.page, 0, pages - 1);
+    this.button(
+      `${key}Prev`,
+      "上一页",
+      64,
+      y,
+      83,
+      26,
+      () => this.page--,
+      "secondary",
+      this.page <= 0,
+    );
+    this.text(
+      `${this.page + 1} / ${pages}`,
+      216,
+      y + 13,
+      11,
+      C.muted,
+      "center",
+    );
+    this.button(
+      `${key}Next`,
+      "下一页",
+      285,
+      y,
+      83,
+      26,
+      () => this.page++,
+      "secondary",
+      this.page >= pages - 1,
+    );
+  }
+  gearTile(item, x, y, w = 56, h = 66, action = null, selected = false) {
+    const color = item ? QUALITY[item.tier].color : "#739581";
+    this.rect(
+      x,
+      y,
+      w,
+      h,
+      7,
+      selected ? "#386449" : "#183b30",
+      selected ? C.gold : color + "88",
+    );
+    this.gearIcon(item?.slot || "charm", x + w / 2, y + h * 0.4, 27, color);
+    if (item) {
+      this.text(`+${item.forge}`, x + w - 4, y + 9, 9, C.gold, "right");
+      this.text(
+        SLOT_NAMES[item.slot],
+        x + w / 2,
+        y + h - 14,
+        10,
+        color,
+        "center",
+      );
+    } else this.text("未佩戴", x + w / 2, y + h - 14, 9, C.muted, "center");
+    if (action) this.hotspot(`gear${item?.uid || x}`, x, y, w, h, action);
+  }
+  bag() {
     const g = this.game,
-      r = g.pending;
-    if (!r) return;
-    this.veil();
-    this.panel(28, 151, 376, 495);
-    this.text("机 缘 已 至", 216, 188, 12, C.gold, "center");
-    this.text("斩妖得灵宝", 216, 228, 29, C.ink, "center", "600", serif);
-    this.circle(216, 321, 61, "#e6d6a00a", "#dec48a33");
-    this.circle(216, 321, 47, "#85b9a10b", "#cbb27677");
-    this.ctx.save();
-    this.ctx.shadowColor = "#d5e9bb";
-    this.ctx.shadowBlur = 17;
-    this.icon(r.icon, 216, 321, 66, r.id === "thunder" ? "#d9beff" : "#ecdfb2");
-    this.ctx.restore();
-    this.pill(r.rarity, 279, 277, 52, C.gold);
-    this.text(r.name, 216, 399, 25, C.ink, "center", "600", serif);
-    this.text(r.effect, 216, 437, 15, C.jade, "center", "600");
-    (r.desc.match(/.{1,20}/g) || []).forEach((t, i) =>
-      this.text(t, 216, 470 + i * 23, 12, C.muted, "center"),
+      p = g.profile;
+    this.panelBase(
+      "行囊灵器",
+      `已用 ${p.inventory.length} / 120 · 装备不会自动替换，由你选择构筑`,
     );
-    this.button("equip", "佩戴 · 改变剑招", 51, 533, 330, 49, () =>
-      g.takeLoot(true),
+    SLOTS.forEach((slot, i) => {
+      const item = p.inventory.find((a) => a.uid === p.equipped[slot]);
+      this.gearTile(item, 18 + i * 67, 195, 61, 70, () => {
+        if (item) this.itemId = item.uid;
+      });
+    });
+    const stats = [
+      ["攻击", g.stats.atk],
+      ["气血", g.stats.hp],
+      ["防御", g.stats.def],
+      ["暴击", statText("crit", g.stats.crit)],
+      ["攻速", `+${statText("haste", g.stats.haste)}`],
+      ["武力", g.stats.power],
+    ];
+    stats.forEach(([label, value], i) => {
+      this.text(
+        `${label}  ${value}`,
+        30 + (i % 3) * 132,
+        286 + Math.floor(i / 3) * 25,
+        12,
+        i === 5 ? C.gold : C.muted,
+      );
+    });
+    this.button("equipBest", "一键穿戴最优", 22, 333, 184, 34, () =>
+      g.equipBest(),
     );
     this.button(
-      "refine",
-      "炼化 · 剑意 +48 / 伤害 +18%",
-      51,
-      592,
-      330,
-      36,
-      () => g.takeLoot(false),
+      "salvageAll",
+      "分解闲置凡／良品",
+      220,
+      333,
+      190,
+      34,
+      () =>
+        this.confirm(
+          "分解闲置装备",
+          "只分解未穿戴、未锻造的凡品和良品。镶嵌灵晶全部返还。",
+          () => {
+            const items = [...p.inventory].filter(
+              (i) => !equipped(p, i.uid) && i.tier <= 1 && i.forge === 0,
+            );
+            for (const i of items) g.transact("salvage", i.uid);
+            g.notify(`已分解 ${items.length} 件闲置装备`);
+          },
+        ),
       "secondary",
     );
-    this.text("此刻时间暂停，选好再战", 216, 677, 11, "#d4d6bc", "center");
+    [
+      ["all", "全部"],
+      ["weapon", "武器"],
+      ["armor", "衣冠履"],
+      ["jewel", "戒与符"],
+    ].forEach(([id, label], i) =>
+      this.button(
+        `filter${id}`,
+        label,
+        23 + i * 98,
+        382,
+        92,
+        26,
+        () => {
+          this.bagFilter = id;
+          this.page = 0;
+        },
+        this.bagFilter === id ? "selected" : "secondary",
+      ),
+    );
+    const items = p.inventory
+      .filter(
+        (i) =>
+          this.bagFilter === "all" ||
+          (this.bagFilter === "weapon" && i.slot === "weapon") ||
+          (this.bagFilter === "armor" &&
+            ["robe", "boots", "crown"].includes(i.slot)) ||
+          (this.bagFilter === "jewel" && ["ring", "charm"].includes(i.slot)),
+      )
+      .sort((a, b) => itemPower(b) - itemPower(a));
+    this.page = clamp(
+      this.page,
+      0,
+      Math.max(0, Math.ceil(items.length / 5) - 1),
+    );
+    items.slice(this.page * 5, this.page * 5 + 5).forEach((item, i) => {
+      const y = 421 + i * 53,
+        color = QUALITY[item.tier].color;
+      this.rect(23, y, 386, 47, 8, "#1c4033", color + "55");
+      this.gearIcon(item.slot, 48, y + 24, 29, color);
+      this.text(
+        `${item.name} +${item.forge}`,
+        73,
+        y + 15,
+        13,
+        color,
+        "left",
+        "600",
+      );
+      this.text(
+        `${QUALITY[item.tier].name} · ${item.level}阶 · 武力 ${itemPower(item)}`,
+        73,
+        y + 34,
+        10,
+        C.muted,
+      );
+      if (equipped(p, item.uid)) this.chip("已佩戴", 338, y + 13, 58, C.jade);
+      else {
+        const current = p.inventory.find(
+          (a) => a.uid === p.equipped[item.slot],
+        );
+        this.text(
+          !current || itemPower(item) > itemPower(current)
+            ? "可提升 ↑"
+            : "详情 ›",
+          389,
+          y + 24,
+          10,
+          !current || itemPower(item) > itemPower(current) ? C.gold : C.muted,
+          "right",
+        );
+      }
+      this.hotspot(
+        `item${item.uid}`,
+        23,
+        y,
+        386,
+        47,
+        () => (this.itemId = item.uid),
+      );
+    });
+    if (!items.length)
+      this.text(
+        "这里还没有装备，入山斩妖拾取吧",
+        216,
+        512,
+        13,
+        C.muted,
+        "center",
+      );
+    this.pager(items.length, 5);
   }
-  paused() {
-    const g = this.game;
-    this.veil();
-    this.panel(36, 225, 360, 345);
-    this.text("暂歇片刻", 216, 272, 28, C.ink, "center", "600", serif);
-    this.text("山风不急，仙途还长", 216, 314, 13, C.muted, "center");
-    this.button("resume", "继续试剑", 61, 352, 310, 49, () => g.pause());
+  detail() {
+    const g = this.game,
+      p = g.profile,
+      item = p.inventory.find((i) => i.uid === this.itemId);
+    if (!item) {
+      this.itemId = null;
+      return;
+    }
+    this.buttons = [];
+    this.rect(0, 0, W, H, 0, "#041c17d9");
+    const color = QUALITY[item.tier].color;
+    this.rect(18, 84, 396, 638, 15, "#143a2e", color + "99");
+    this.gearIcon(item.slot, 64, 136, 49, color);
+    this.text(
+      `${item.name} +${item.forge}`,
+      104,
+      121,
+      21,
+      color,
+      "left",
+      "600",
+    );
+    this.text(
+      `${QUALITY[item.tier].name} · ${item.level}阶 · ${SLOT_NAMES[item.slot]} · 武力 ${itemPower(item)}`,
+      104,
+      153,
+      11,
+      C.muted,
+    );
+    this.line({ x: 39, y: 184 }, { x: 393, y: 184 }, C.line);
+    const stats = itemStats(item),
+      worn = p.inventory.find((i) => i.uid === p.equipped[item.slot]),
+      compare = worn ? itemStats(worn) : null;
+    this.text("灵器属性", 40, 207, 12, C.gold);
+    this.text(
+      worn?.uid === item.uid ? "当前佩戴" : "与当前佩戴比较",
+      391,
+      207,
+      10,
+      C.muted,
+      "right",
+    );
+    let y = 237;
+    for (const [key, value] of Object.entries(stats))
+      if (value > 0) {
+        this.text(STAT_NAMES[key], 43, y, 13, C.muted);
+        this.text(statText(key, value), 188, y, 14, C.ink, "right", "600");
+        const delta = value - (compare?.[key] || 0);
+        if (worn?.uid !== item.uid)
+          this.text(
+            `${delta >= 0 ? "+" : "−"}${statText(key, Math.abs(delta))}`,
+            388,
+            y,
+            12,
+            delta >= 0 ? C.jade : C.red,
+            "right",
+          );
+        y += 27;
+      }
+    y = Math.max(y + 10, 355);
+    this.text("附加词条（已计入属性）", 41, y, 11, C.gold);
+    y += 24;
+    if (!item.affixes.length)
+      this.text("凡器无词条，合成升阶可提高基础属性", 42, y, 11, C.muted);
+    for (const a of item.affixes) {
+      this.text(
+        `${STAT_NAMES[a.stat]} +${statText(a.stat, a.value)}`,
+        43,
+        y,
+        12,
+        color,
+      );
+      y += 23;
+    }
+    const gy = 467;
+    for (let i = 0; i < socketLimit(item); i++) {
+      const key = item.gems[i],
+        gem = key && GEM_TYPES[key.split(":")[0]],
+        x = 84 + i * 128;
+      this.circle(x, gy, 20, "#09271f", gem?.color || "#6b8e74");
+      this.gearIcon("gem", x, gy, 23, gem?.color || "#587a63");
+      this.text(
+        gem ? `${gem.name} ${key.split(":")[1]}阶` : "空孔位",
+        x,
+        gy + 32,
+        10,
+        gem?.color || C.muted,
+        "center",
+      );
+    }
     this.button(
-      "sound",
-      `音效：${g.save.sound ? "开" : "关"}`,
-      61,
-      414,
-      148,
-      41,
+      "equipDetail",
+      equipped(p, item.uid) ? "正在佩戴" : "佩戴此装备",
+      39,
+      536,
+      170,
+      40,
+      () => g.equip(item.uid),
+      "primary",
+      equipped(p, item.uid),
+    );
+    this.button(
+      "forgeDetail",
+      "前往锻造",
+      224,
+      536,
+      169,
+      40,
       () => {
-        g.save.sound = !g.save.sound;
-        g.emit("save");
+        this.selectedEquipment = item.uid;
+        this.itemId = null;
+        this.open("forge");
+        this.forgeTab = "forge";
       },
       "secondary",
     );
     this.button(
-      "shake",
-      `震屏：${g.save.shake ? "开" : "关"}`,
-      222,
-      414,
-      149,
-      41,
+      "socketDetail",
+      "镶嵌灵晶",
+      39,
+      593,
+      170,
+      38,
       () => {
-        g.save.shake = !g.save.shake;
-        g.emit("save");
+        this.selectedEquipment = item.uid;
+        this.itemId = null;
+        this.open("forge");
+        this.forgeTab = "socket";
       },
       "secondary",
     );
     this.button(
-      "home",
-      "返回山门",
-      61,
-      481,
-      310,
-      41,
+      "salvageDetail",
+      "分解此装备",
+      224,
+      593,
+      169,
+      38,
+      () =>
+        this.confirm(
+          "分解灵器",
+          `分解${item.name}，获得玄铁与灵石，全部灵晶返还。`,
+          () => {
+            g.transact("salvage", item.uid);
+            this.itemId = null;
+          },
+        ),
+      "secondary",
+      equipped(p, item.uid),
+    );
+    this.button(
+      "closeDetail",
+      "收起详情",
+      126,
+      658,
+      180,
+      35,
+      () => (this.itemId = null),
+      "secondary",
+    );
+  }
+  tabs(tabs, current, set, y = 197) {
+    tabs.forEach(([id, name], i) => {
+      const w = 388 / tabs.length;
+      this.button(
+        `tab${id}`,
+        name,
+        22 + i * w,
+        y,
+        w - 5,
+        31,
+        () => {
+          set(id);
+          this.page = 0;
+        },
+        id === current ? "selected" : "secondary",
+      );
+    });
+  }
+  workshopSelection() {
+    const p = this.game.profile;
+    if (!p.inventory.some((i) => i.uid === this.selectedEquipment))
+      this.selectedEquipment = p.equipped.weapon || p.inventory[0]?.uid;
+    const chosen = p.inventory.find((i) => i.uid === this.selectedEquipment);
+    SLOTS.forEach((slot, i) => {
+      const item = p.inventory.find((a) => a.uid === p.equipped[slot]);
+      this.gearTile(
+        item,
+        21 + i * 66,
+        244,
+        60,
+        65,
+        () => {
+          if (item) this.selectedEquipment = item.uid;
+        },
+        item?.uid === this.selectedEquipment,
+      );
+    });
+    return chosen;
+  }
+  forge() {
+    const g = this.game,
+      p = g.profile;
+    this.panelBase(
+      "云岚工坊",
+      "合成升品质 · 锻造必成功 · 镶嵌可拆回，不靠付费抽取",
+    );
+    this.tabs(
+      [
+        ["merge", "装备合成"],
+        ["forge", "锻造"],
+        ["socket", "镶嵌"],
+        ["gems", "灵晶合成"],
+      ],
+      this.forgeTab,
+      (id) => (this.forgeTab = id),
+    );
+    if (this.forgeTab === "merge") {
+      this.mergeScreen();
+      return;
+    }
+    if (this.forgeTab === "gems") {
+      this.gemMergeScreen();
+      return;
+    }
+    const item = this.workshopSelection();
+    if (!item) {
+      this.text("先到秘境拾取一件装备", 216, 380, 14, C.muted, "center");
+      return;
+    }
+    if (this.forgeTab === "socket") {
+      this.socketScreen(item);
+      return;
+    }
+    const color = QUALITY[item.tier].color,
+      cost = forgeCost(item),
+      after = itemStats({ ...item, forge: Math.min(12, item.forge + 1) }),
+      before = itemStats(item);
+    this.rect(23, 333, 386, 174, 12, "#204b36", color + "66");
+    this.gearIcon(item.slot, 78, 402, 61, color);
+    this.text(
+      `${item.name} +${item.forge}`,
+      130,
+      359,
+      19,
+      color,
+      "left",
+      "600",
+    );
+    this.text(
+      `下阶锻造 +${Math.min(12, item.forge + 1)} · 必定成功`,
+      130,
+      386,
+      11,
+      C.gold,
+    );
+    let y = 415;
+    for (const key of ["atk", "hp", "def"])
+      if (before[key] > 0) {
+        this.text(
+          `${STAT_NAMES[key]}  ${Math.round(before[key])} → ${Math.round(after[key])}`,
+          132,
+          y,
+          12,
+          C.ink,
+        );
+        y += 26;
+      }
+    this.text(
+      `灵石 ${cost.coins}   /   当前 ${p.coins}`,
+      37,
+      541,
+      14,
+      p.coins >= cost.coins ? C.muted : C.red,
+    );
+    this.text(
+      `玄铁 ${cost.ore}   /   当前 ${p.ore}`,
+      37,
+      574,
+      14,
+      p.ore >= cost.ore ? C.muted : C.red,
+    );
+    this.button(
+      "forgeNow",
+      item.forge >= 12 ? "已达锻造上限" : "淬火锻造",
+      50,
+      625,
+      332,
+      45,
+      () => g.transact("forge", item.uid),
+      "primary",
+      item.forge >= 12,
+    );
+    this.text(
+      "可先在行囊详情选择未佩戴装备进行锻造",
+      216,
+      704,
+      10,
+      C.muted,
+      "center",
+    );
+  }
+  mergeScreen() {
+    const g = this.game,
+      p = g.profile,
+      groups = mergeCandidates(p).sort(
+        (a, b) =>
+          +(b.count >= 3) - +(a.count >= 3) ||
+          b.items[0].tier - a.items[0].tier,
+      );
+    if (!groups.some((a) => a.key === this.selectedRecipe))
+      this.selectedRecipe = groups[0]?.key;
+    const recipe = groups.find((r) => r.key === this.selectedRecipe),
+      item = recipe?.items[0];
+    this.text(
+      "三件同部位、同品质的闲置装备 → 高一品质",
+      216,
+      255,
+      12,
+      C.gold,
+      "center",
+    );
+    for (let i = 0; i < 3; i++)
+      this.gearTile(recipe?.items[i], 46 + i * 125, 281, 87, 83);
+    if (item) {
+      this.text("→", 216, 389, 25, C.gold, "center");
+      this.text(
+        `${QUALITY[item.tier + 1].name} · ${item.name} +${item.forge}`,
+        216,
+        424,
+        20,
+        QUALITY[item.tier + 1].color,
+        "center",
+        "600",
+      );
+      this.text(
+        `消耗 ${35 * (item.tier + 1)} 灵石 · 已有 ${recipe.count} / 3 件`,
+        216,
+        456,
+        12,
+        C.muted,
+        "center",
+      );
+    } else
+      this.wrap(
+        "先拾取更多装备，至少攒下三件同品质同部位的闲置灵器。",
+        51,
+        400,
+        330,
+        13,
+        C.muted,
+      );
+    this.button(
+      "mergeNow",
+      "三器合一",
+      77,
+      482,
+      278,
+      39,
       () => {
-        g.mode = "home";
+        if (recipe)
+          g.transact(
+            "merge",
+            recipe.items.slice(0, 3).map((i) => i.uid),
+          );
+      },
+      "primary",
+      !recipe || recipe.count < 3,
+    );
+    this.text(
+      "自动选组内武力最高三件，保留首件锻造与灵晶",
+      216,
+      545,
+      10,
+      C.muted,
+      "center",
+    );
+    this.text(
+      "其他两件灵晶返还；已穿戴装备不参与合成",
+      216,
+      562,
+      10,
+      C.muted,
+      "center",
+    );
+    groups.slice(this.page * 3, this.page * 3 + 3).forEach((r, i) => {
+      const y = 585 + i * 34,
+        a = r.items[0];
+      this.button(
+        `recipe${r.key}`,
+        `${QUALITY[a.tier].name} ${SLOT_NAMES[a.slot]} ×${r.count}${r.count >= 3 ? "  可合成" : ""}`,
+        40,
+        y,
+        352,
+        28,
+        () => (this.selectedRecipe = r.key),
+        this.selectedRecipe === r.key ? "selected" : "secondary",
+      );
+    });
+    this.pager(groups.length, 3, 701, "recipes");
+  }
+  socketScreen(item) {
+    const g = this.game,
+      p = g.profile,
+      color = QUALITY[item.tier].color;
+    this.text(`${item.name} +${item.forge}`, 216, 333, 17, color, "center");
+    for (let i = 0; i < socketLimit(item); i++) {
+      const key = item.gems[i],
+        gem = key && GEM_TYPES[key.split(":")[0]],
+        x = 82 + i * 133;
+      this.rect(x - 43, 357, 86, 64, 8, "#173d2e", gem?.color || "#789b74");
+      this.gearIcon("gem", x, 378, 26, gem?.color || "#678a71");
+      this.text(
+        gem ? `${gem.name} ${key.split(":")[1]}阶` : "空孔位",
+        x,
+        407,
+        9,
+        gem?.color || C.muted,
+        "center",
+      );
+      if (key)
+        this.hotspot(`unsocket${i}`, x - 43, 357, 86, 64, () =>
+          this.confirm("拆卸灵晶", "消耗 15 灵石，灵晶原样返还。", () =>
+            g.transact("unsocket", item.uid, i),
+          ),
+        );
+    }
+    const keys = Object.keys(p.gems)
+      .filter((key) => p.gems[key] > 0)
+      .sort();
+    if (!keys.includes(this.selectedGem)) this.selectedGem = keys[0];
+    keys.slice(this.page * 6, this.page * 6 + 6).forEach((key, i) => {
+      const [type, rank] = key.split(":"),
+        gem = GEM_TYPES[type],
+        x = 24 + (i % 2) * 197,
+        y = 440 + Math.floor(i / 2) * 56;
+      this.rect(
+        x,
+        y,
+        188,
+        47,
+        7,
+        key === this.selectedGem ? "#365c45" : "#193b31",
+        gem.color + "66",
+      );
+      this.gearIcon("gem", x + 22, y + 23, 22, gem.color);
+      this.text(
+        `${gem.name} ${rank}阶 ×${p.gems[key]}`,
+        x + 42,
+        y + 15,
+        11,
+        gem.color,
+      );
+      this.text(
+        `${gem.label} +${statText(gem.stat, gem.base * 1.8 ** (+rank - 1))}`,
+        x + 42,
+        y + 33,
+        10,
+        C.muted,
+      );
+      this.hotspot(`gem${key}`, x, y, 188, 47, () => (this.selectedGem = key));
+    });
+    if (!keys.length)
+      this.text("斩妖与历程奖励可获得灵晶", 216, 478, 12, C.muted, "center");
+    this.pager(keys.length, 6, 616, "socketGems");
+    this.text(
+      "点击已镶嵌的灵晶可拆卸 · 品质越高孔位越多",
+      216,
+      660,
+      10,
+      C.muted,
+      "center",
+    );
+    this.button(
+      "socketNow",
+      "镶嵌所选灵晶",
+      64,
+      681,
+      304,
+      38,
+      () => g.transact("socket", item.uid, this.selectedGem),
+      "primary",
+      !this.selectedGem,
+    );
+  }
+  gemMergeScreen() {
+    const g = this.game,
+      p = g.profile,
+      keys = Object.keys(p.gems)
+        .filter((k) => p.gems[k] > 0)
+        .sort();
+    this.text(
+      "三枚同类同阶灵晶 → 高一阶，最高五阶",
+      216,
+      253,
+      12,
+      C.gold,
+      "center",
+    );
+    keys.slice(this.page * 6, this.page * 6 + 6).forEach((key, i) => {
+      const [type, rank] = key.split(":"),
+        gem = GEM_TYPES[type],
+        y = 285 + i * 64;
+      this.rect(24, y, 384, 56, 8, "#1c4031", gem.color + "55");
+      this.gearIcon("gem", 52, y + 28, 30, gem.color);
+      this.text(
+        `${gem.name} · ${rank}阶 ×${p.gems[key]}`,
+        79,
+        y + 18,
+        13,
+        gem.color,
+      );
+      this.text(
+        `${gem.label} +${statText(gem.stat, gem.base * 1.8 ** (+rank - 1))}`,
+        79,
+        y + 39,
+        10,
+        C.muted,
+      );
+      this.button(
+        `gemMerge${key}`,
+        +rank >= 5 ? "已满阶" : "合成",
+        324,
+        y + 13,
+        70,
+        30,
+        () => g.transact("gemMerge", key),
+        "secondary",
+        +rank >= 5 || p.gems[key] < 3,
+      );
+    });
+    if (!keys.length)
+      this.text(
+        "灵晶可由妖灵、首领与历程奖励获得",
+        216,
+        366,
+        12,
+        C.muted,
+        "center",
+      );
+    this.pager(keys.length, 6);
+  }
+  cultivation() {
+    const g = this.game,
+      p = g.profile;
+    this.panelBase(
+      "问道修行",
+      "斩妖积累修为，但不会自动升级；破境与法诀由你决定",
+    );
+    this.tabs(
+      [
+        ["realm", "境界与职业"],
+        ["skills", "职业法诀"],
+        ["journey", "修行历程"],
+      ],
+      this.cultivationTab,
+      (id) => (this.cultivationTab = id),
+    );
+    if (this.cultivationTab === "skills") {
+      g.cls.skills.forEach((skill, i) => {
+        const lv = p.skillLevels[p.classId][i],
+          cost = skillCost(p, i),
+          y = 246 + i * 155;
+        this.rect(24, y, 384, 143, 10, "#1b4433", "#97b28b55");
+        this.gearIcon(skill.icon, 56, y + 33, 34, g.cls.color);
+        this.text(
+          `${skill.name} · ${lv ? `${lv}重` : "未领悟"}`,
+          84,
+          y + 25,
+          16,
+          g.cls.color,
+          "left",
+          "600",
+        );
+        this.text(
+          `${skill.cost}体力 · ${skill.cd}息冷却`,
+          84,
+          y + 48,
+          10,
+          C.muted,
+        );
+        this.text(skill.desc, 39, y + 77, 12, C.ink);
+        this.text(
+          `修为 ${cost.cultivation} · 灵石 ${cost.coins}${cost.essence ? ` · 核心 ${cost.essence}` : ""}`,
+          39,
+          y + 107,
+          10,
+          C.muted,
+        );
+        this.text(
+          `需${REALMS[cost.realm]} · 每重伤害 +25%`,
+          39,
+          y + 126,
+          10,
+          C.muted,
+        );
+        this.button(
+          `train${i}`,
+          lv >= 5 ? "已圆满" : lv ? "精修" : "领悟",
+          318,
+          y + 99,
+          76,
+          31,
+          () => g.transact("train", i),
+          "primary",
+          lv >= 5,
+        );
+      });
+      return;
+    }
+    if (this.cultivationTab === "journey") {
+      ACHIEVEMENTS.slice(this.page * 6, this.page * 6 + 6).forEach((a, i) => {
+        const y = 244 + i * 73,
+          claimed = p.claimed.includes(a.id),
+          achieved = p.stats[a.stat] >= a.goal;
+        this.rect(24, y, 384, 65, 8, "#1b4031", "#a2b88c33");
+        this.text(
+          a.name,
+          39,
+          y + 17,
+          14,
+          claimed ? C.muted : C.gold,
+          "left",
+          "600",
+        );
+        this.text(
+          `${a.desc} ${Math.min(p.stats[a.stat], a.goal)}/${a.goal}`,
+          39,
+          y + 38,
+          10,
+          C.muted,
+        );
+        this.text(
+          `灵石 ${a.coins} · 玄铁 ${a.ore}${a.gem ? " · 灵晶" : ""}`,
+          39,
+          y + 55,
+          9,
+          C.muted,
+        );
+        this.button(
+          `claim${a.id}`,
+          claimed ? "已领取" : achieved ? "领取" : "未达成",
+          324,
+          y + 19,
+          71,
+          30,
+          () => g.transact("achievement", a.id),
+          "secondary",
+          claimed || !achieved,
+        );
+      });
+      this.pager(ACHIEVEMENTS.length, 6);
+      return;
+    }
+    const cost = realmCost(p);
+    this.rect(24, 247, 384, 242, 12, "#204b36", "#b3c29466");
+    this.text("当 前 境 界", 216, 272, 11, C.muted, "center");
+    this.text(REALMS[p.realm], 216, 319, 42, C.gold, "center", "600");
+    this.text(
+      p.realm < 7
+        ? `突破至${REALMS[p.realm + 1]} · 攻击、气血、防御与体力成长`
+        : "大道未尽，灵器仍可百炼",
+      216,
+      361,
+      11,
+      C.muted,
+      "center",
+    );
+    this.text(
+      `修为 ${cost.cultivation} / ${Math.floor(p.cultivation)}`,
+      44,
+      395,
+      12,
+      p.cultivation >= cost.cultivation ? C.muted : C.red,
+    );
+    this.text(
+      `灵石 ${cost.coins} · 核心 ${cost.essence}`,
+      44,
+      420,
+      12,
+      C.muted,
+    );
+    this.button(
+      "breakthrough",
+      p.realm >= 7 ? "已臻渡劫" : "凝神破境",
+      258,
+      394,
+      130,
+      40,
+      () => g.transact("breakthrough"),
+      "primary",
+      p.realm >= 7,
+    );
+    this.text(
+      "灵脉核心由领主与首领掉落，首领首通额外赠送",
+      216,
+      464,
+      10,
+      C.muted,
+      "center",
+    );
+    this.text(
+      "宗门转修 · 装备共用，法诀进度分别保留",
+      216,
+      521,
+      12,
+      C.gold,
+      "center",
+    );
+    CLASSES.forEach((cls, i) => {
+      const x = 24 + i * 131;
+      this.rect(
+        x,
+        548,
+        122,
+        115,
+        9,
+        p.classId === cls.id ? "#345c44" : "#193c30",
+        cls.color + "77",
+      );
+      this.atlas("heroes", cls.hero, 4, 256, 320, x + 34, 640, 85);
+      this.text(cls.name, x + 85, 578, 15, cls.color, "center", "600");
+      this.text(
+        p.classId === cls.id ? "当前道途" : "点击转修",
+        x + 81,
+        622,
+        9,
+        C.muted,
+        "center",
+      );
+      this.hotspot(`switch${cls.id}`, x, 548, 122, 115, () =>
+        g.changeClass(cls.id),
+      );
+    });
+    if (!g.inCamp)
+      this.button(
+        "campToChange",
+        "返回宗门再转修",
+        112,
+        688,
+        208,
+        31,
+        () => {
+          g.returnCamp();
+          this.close();
+        },
+        "secondary",
+      );
+  }
+  map() {
+    const g = this.game,
+      p = g.profile;
+    this.panelBase(
+      "六境山海",
+      "六片大地图 · 四十八道历练 · 循序解锁，通关可重游刷装备",
+    );
+    REGIONS.forEach((r, i) => {
+      const available = i * 8 <= p.unlocked;
+      this.button(
+        `region${i}`,
+        `${available ? "" : "锁 · "}${r.name}`,
+        23 + (i % 3) * 132,
+        196 + Math.floor(i / 3) * 40,
+        124,
+        33,
+        () => (this.mapRegion = i),
+        i === this.mapRegion ? "selected" : "secondary",
+      );
+    });
+    const region = REGIONS[this.mapRegion];
+    this.rect(23, 291, 386, 87, 10, "#294d3d", region.color + "88");
+    this.atlas("bosses", this.mapRegion, 3, 320, 320, 365, 378, 91, true, 0.8);
+    this.text(region.name, 41, 317, 23, region.color, "left", "600");
+    this.text(region.subtitle, 42, 348, 12, C.muted);
+    STAGES.slice(this.mapRegion * 8, this.mapRegion * 8 + 8).forEach(
+      (stage, i) => {
+        const x = 23 + (i % 2) * 197,
+          y = 396 + Math.floor(i / 2) * 74,
+          locked = stage.id > p.unlocked,
+          done = p.completed.includes(stage.id),
+          active = !g.inCamp && g.stageId === stage.id;
+        this.rect(
+          x,
+          y,
+          188,
+          65,
+          9,
+          active ? "#345c44" : locked ? "#18382e" : "#234b37",
+          locked ? "#57765b55" : done ? "#8fd6a366" : "#dfc59299",
+        );
+        this.text(
+          stage.title,
+          x + 12,
+          y + 19,
+          13,
+          locked ? "#79947d" : done ? C.jade : C.gold,
+          "left",
+          "600",
+        );
+        this.text(
+          locked ? "完成前一道历练后解锁" : `建议武力 ${stage.power}`,
+          x + 12,
+          y + 41,
+          10,
+          locked ? "#68866f" : C.muted,
+        );
+        this.text(
+          locked ? "锁" : active ? "当前" : done ? "重游 ›" : "启程 ›",
+          x + 174,
+          y + 55,
+          9,
+          locked ? "#68866f" : C.gold,
+          "right",
+        );
+        this.hotspot(`stage${stage.id}`, x, y, 188, 65, () => {
+          if (locked) {
+            g.notify("请先完成上一道历练");
+            return;
+          }
+          const enter = () => {
+            g.enter(stage.id);
+            this.close();
+          };
+          if (!g.inCamp && !g.mission.finished && g.mission.time > 8)
+            this.confirm(
+              "更换历练",
+              "已拾取物品保留，当前目标进度将重置。",
+              enter,
+            );
+          else enter();
+        });
+      },
+    );
+    this.text(
+      `已通 ${p.completed.length} / 48 · 当前武力 ${g.stats.power}`,
+      216,
+      712,
+      11,
+      C.muted,
+      "center",
+    );
+  }
+  settings() {
+    const g = this.game,
+      p = g.profile;
+    this.panelBase(
+      "山门补给",
+      "进度保存在当前设备；换设备前请导出存档，不含账号或云同步",
+    );
+    [
+      ["music", "场景音乐"],
+      ["sound", "战斗音效"],
+      ["shake", "命中震屏"],
+      ["pickup", "靠近自动拾取"],
+    ].forEach(([id, label], i) => {
+      const y = 202 + i * 53;
+      this.rect(25, y, 382, 44, 8, "#1c4131", "#829e7533");
+      this.text(label, 42, y + 22, 14, C.ink);
+      this.button(
+        `toggle${id}`,
+        p.settings[id] ? "已开启" : "已关闭",
+        309,
+        y + 7,
+        84,
+        29,
+        () => {
+          p.settings[id] = !p.settings[id];
+          g.emit("settings");
+          g.saveNow();
+        },
+        p.settings[id] ? "selected" : "secondary",
+      );
+    });
+    this.rect(25, 429, 382, 90, 9, "#294b35", "#c8b78255");
+    this.gearIcon("potion", 61, 473, 39, "#e6c17c");
+    this.text(
+      `回春丹 · 当前 ${p.potions} 枚`,
+      96,
+      453,
+      15,
+      C.gold,
+      "left",
+      "600",
+    );
+    this.text("恢复48%气血与25体力，五息冷却", 96, 478, 10, C.muted);
+    this.button(
+      "buyPotion",
+      "80灵石 / 3枚",
+      264,
+      485,
+      130,
+      27,
+      () => g.buyPotion(),
+      "secondary",
+    );
+    this.button(
+      "exportSave",
+      "导出存档",
+      25,
+      544,
+      183,
+      37,
+      () => {
+        g.saveNow();
+        g.emit("export");
       },
       "secondary",
+    );
+    this.button(
+      "importSave",
+      "导入存档",
+      223,
+      544,
+      184,
+      37,
+      () => g.emit("import"),
+      "secondary",
+    );
+    this.button(
+      "gameHelp",
+      "操作与成长说明",
+      25,
+      603,
+      382,
+      36,
+      () => this.open("help"),
+      "secondary",
+    );
+    this.button(
+      "toHome",
+      "保存并返回标题",
+      25,
+      660,
+      382,
+      38,
+      () => {
+        this.close();
+        g.home();
+      },
+      "secondary",
+    );
+  }
+  helpScreen() {
+    this.panelBase(
+      "修行小笺",
+      "武力不会随击杀数自动升级，装备与修炼才是你的成长来源",
+    );
+    const notes = [
+      [
+        "壹 · 走位与出招",
+        "左下摇杆移动，点击地面也可前往；桌面用WASD或方向键。武器自动索敌，右侧三道主动法诀由你释放。",
+      ],
+      [
+        "贰 · 气血与体力",
+        "气血归零会暂退，已拾取物品不掉落。体力自动恢复，用于技能与闪避；回春丹同时恢复气血和体力。",
+      ],
+      [
+        "叁 · 爆装与拾取",
+        "普通妖灵有概率掉装，领主和首领必掉。靠近地面光柱拾取，打开行囊比较属性，或一键穿戴最优装备。",
+      ],
+      [
+        "肆 · 工坊三术",
+        "三件同部位同品质闲置装备合成升品质；锻造必成功；灵晶镶嵌可拆回。分解闲置装备可获得玄铁。",
+      ],
+      [
+        "伍 · 手动修行",
+        "积攒修为、灵石、灵脉核心，在修行中手动破境、提升法诀。三职业在宗门可自由转修，法诀进度独立。",
+      ],
+      [
+        "陆 · 探索与存档",
+        "按金色箭头找目标，灵灯要驻守、灵舟要护送。每五秒自动存档，菜单暂停时战斗停下；换设备先导出。",
+      ],
+    ];
+    let y = 204;
+    for (const [title, body] of notes) {
+      this.text(title, 27, y, 14, C.gold, "left", "600");
+      y = this.wrap(body, 27, y + 25, 377, 11, C.muted, 18) + 19;
+    }
+    this.text(
+      "Q / E / F 法诀 · 空格闪避 · R 回春丹",
+      216,
+      693,
+      11,
+      C.jade,
+      "center",
+    );
+    this.text(
+      "I 行囊 · M 秘境 · C 修行 · B 工坊 · P 暂停",
+      216,
+      716,
+      10,
+      C.muted,
+      "center",
     );
   }
   result() {
-    const g = this.game;
-    this.veil();
-    this.panel(30, 143, 372, 520);
-    this.pill(g.hp > 0 ? "六十息 · 试剑完成" : "胜败乃修行常事", 121, 166, 190);
+    const g = this.game,
+      p = g.profile,
+      won = g.mode === "victory",
+      first = !p.completed.includes(g.stageId);
+    this.buttons = [];
+    this.rect(0, 0, W, H, 0, "#061f1ade");
+    this.rect(23, 154, 386, 499, 15, "#153d2e", "#d8c799aa");
+    this.chip(won ? "六 境 历 练" : "道 途 尚 长", 155, 178, 122);
     this.text(
-      g.hp > 0 ? "剑起青崖" : "仙途未尽",
+      won ? "此境已清" : "暂歇再战",
       216,
-      223,
-      35,
-      C.ink,
+      240,
+      34,
+      won ? C.gold : C.ink,
       "center",
       "600",
-      serif,
     );
-    this.text(g.kills, 216, 303, 70, C.gold, "center", "500", serif);
-    this.text("此行斩妖", 216, 355, 13, C.muted, "center");
-    this.line({ x: 67, y: 386 }, { x: 365, y: 386 }, "#b3ba8b33");
-    [
-      ["最高连斩", g.bestCombo],
-      ["破境次数", g.castCount],
-      ["本命法宝", g.equipment.length],
-    ].forEach(([t, v], i) => {
-      this.text(v, 107 + i * 110, 422, 24, C.ink, "center", "600", serif);
-      this.text(t, 107 + i * 110, 453, 10, C.muted, "center");
-    });
-    this.pill(
-      g.bossSlain ? "墨魇已斩 · 仙途初成" : "墨魇未伏 · 下次更早破境",
-      66,
-      483,
-      300,
-      g.bossSlain ? C.gold : C.muted,
+    this.text(
+      `${g.region.name} · ${g.stage.name}`,
+      216,
+      283,
+      14,
+      C.muted,
+      "center",
     );
-    this.button("replay", "再 闯 一 次", 55, 539, 322, 49, () => g.start());
+    if (won) {
+      this.text(
+        `历时 ${Math.floor(g.mission.time / 60)}分${Math.floor(g.mission.time % 60)}息 · 斩妖 ${g.mission.kills}`,
+        216,
+        323,
+        13,
+        C.ink,
+        "center",
+      );
+      this.text(
+        `${first ? "首次通关奖励" : "重游奖励"}${g.mission.claimed ? "（已领取）" : ""}`,
+        216,
+        365,
+        13,
+        C.gold,
+        "center",
+      );
+      this.text(
+        `灵石 +${Math.round(g.stage.coins * (first ? 1 : 0.45))}   玄铁 +${Math.round(g.stage.ore * (first ? 1 : 0.5))}`,
+        216,
+        397,
+        15,
+        C.ink,
+        "center",
+      );
+      this.text(
+        `修为 +${Math.round(g.stage.xp * (first ? 1 : 0.5))}${first ? " · 保底品质灵器" : ""}`,
+        216,
+        428,
+        12,
+        C.muted,
+        "center",
+      );
+      this.button(
+        "nextStage",
+        g.stageId === 47 ? "领取奖励 · 重游归墟" : "领取奖励 · 前往下一境",
+        49,
+        471,
+        334,
+        45,
+        () => {
+          if (g.nextStage()) this.close();
+        },
+      );
+      this.button(
+        "keepLooting",
+        "留在此境拾取",
+        49,
+        534,
+        161,
+        37,
+        () => {
+          g.mode = "playing";
+          this.close();
+        },
+        "secondary",
+      );
+      this.button(
+        "campAfterWin",
+        "领取并归宗",
+        224,
+        534,
+        159,
+        37,
+        () => {
+          g.returnCamp();
+          this.close();
+        },
+        "secondary",
+      );
+      this.text(
+        "领取奖励时一并收取地面遗留物品",
+        216,
+        607,
+        10,
+        C.muted,
+        "center",
+      );
+    } else {
+      this.wrap(
+        "这次历练暂未完成，已拾取装备、修为和材料全部保留。试试锻造、镶嵌，或用闪避穿过攻击预警。",
+        52,
+        336,
+        330,
+        13,
+        C.muted,
+        23,
+      );
+      this.button("retryStage", "整装重试", 51, 463, 330, 44, () => {
+        g.enter(g.stageId);
+        this.close();
+      });
+      this.button(
+        "deadBag",
+        "检查装备",
+        51,
+        526,
+        157,
+        37,
+        () => this.open("bag"),
+        "secondary",
+      );
+      this.button(
+        "deadCamp",
+        "返回宗门",
+        223,
+        526,
+        158,
+        37,
+        () => {
+          g.returnCamp();
+          this.close();
+        },
+        "secondary",
+      );
+    }
+  }
+  paused() {
+    this.buttons = [];
+    this.rect(0, 0, W, H, 0, "#09241dd9");
+    this.rect(40, 256, 352, 283, 15, "#153d2e", "#d3c39888");
+    this.text("暂歇片刻", 216, 302, 29, C.gold, "center", "600");
+    this.text("战斗已暂停，进度已保存", 216, 342, 12, C.muted, "center");
+    this.button("resume", "继续历练", 75, 384, 282, 43, () =>
+      this.game.pause(),
+    );
     this.button(
-      "back",
-      "回到山门",
-      55,
-      601,
-      322,
-      36,
+      "pauseBag",
+      "整理行囊",
+      75,
+      449,
+      134,
+      34,
+      () => this.open("bag"),
+      "secondary",
+    );
+    this.button(
+      "pauseHome",
+      "返回标题",
+      224,
+      449,
+      133,
+      34,
+      () => this.game.home(),
+      "secondary",
+    );
+  }
+  dialogScreen() {
+    const d = this.dialog;
+    this.buttons = [];
+    this.rect(0, 0, W, H, 0, "#061a16df");
+    this.rect(29, 270, 374, 257, 14, "#1c4332", "#d4c39088");
+    this.text(d.title, 216, 308, 23, C.gold, "center", "600");
+    this.wrap(d.message, 52, 352, 328, 13, C.muted, 23);
+    this.button("confirmYes", "确认", 228, 454, 151, 39, () => {
+      this.dialog = null;
+      this.game.uiPaused = !!this.panel;
+      d.action();
+    });
+    this.button(
+      "confirmNo",
+      "取消",
+      52,
+      454,
+      151,
+      39,
       () => {
-        g.mode = "home";
+        this.dialog = null;
+        this.game.uiPaused = !!this.panel || !!this.itemId;
       },
       "secondary",
     );
-    this.text("最高斩妖保存在本机", 216, 695, 10, C.muted, "center");
   }
-  guide() {
-    this.veil();
-    this.panel(28, 138, 376, 533);
-    this.text("试剑小笺", 216, 185, 28, C.ink, "center", "600", serif);
-    [
-      [
-        "一 · 自动御剑",
-        "无需走位，剑气自动追向妖群。",
-        "点击战场可短暂集中剑气方向。",
-      ],
-      [
-        "二 · 斩妖得宝",
-        "八、二十二、三十七息出现法宝。",
-        "佩戴改变打法，炼化积攒破境剑意。",
-      ],
-      [
-        "三 · 一剑破境",
-        "剑意满后点击底部金色按钮。",
-        "清斩群妖、恢复气血，并提升境界。",
-      ],
-      [
-        "四 · 六十息历练",
-        "墨魇会在四十四息现身。",
-        "试试更早成型，带着破境迎战。",
-      ],
-    ].forEach((a, i) => {
-      const y = 243 + i * 84;
-      this.text(a[0], 55, y, 16, C.gold, "left", "600", serif);
-      this.text(a[1], 55, y + 28, 11, C.muted);
-      this.text(a[2], 55, y + 47, 11, C.muted);
+  notices() {
+    const g = this.game;
+    g.notices.slice(0, 2).forEach((n, i) => {
+      const width = Math.min(394, this.ctx.measureText(n.text).width + 38);
+      this.ctx.save();
+      this.ctx.globalAlpha = Math.min(1, n.life * 2);
+      this.rect(
+        216 - width / 2,
+        188 + i * 32,
+        width,
+        27,
+        7,
+        "#0b2921f2",
+        n.color + "66",
+      );
+      this.text(n.text, 216, 202 + i * 32, 11, n.color, "center");
+      this.ctx.restore();
     });
-    this.button("close", "知 道 了", 54, 607, 324, 43, () => this.closeHelp());
   }
   draw() {
-    const c = this.ctx,
-      g = this.game;
     this.buttons = [];
-    c.save();
-    c.clearRect(0, 0, W, H);
+    const g = this.game;
+    this.ctx.clearRect(0, 0, W, H);
     if (g.mode === "home") this.home();
     else {
-      this.battlefield();
+      this.worldScene();
       this.hud();
-      if (["loot", "paused", "result"].includes(g.mode)) {
-        this.buttons = [];
-        if (g.mode === "loot") this.loot();
-        if (g.mode === "paused") this.paused();
-        if (g.mode === "result") this.result();
-      }
+      this.nav();
     }
-    if (this.help) {
+    if (this.panel) {
       this.buttons = [];
-      this.guide();
+      if (this.panel === "help") this.helpScreen();
+      else if (
+        g.profile &&
+        ["bag", "map", "forge", "cultivation", "settings"].includes(this.panel)
+      )
+        this[this.panel]();
+      if (g.profile) this.nav();
     }
-    c.restore();
+    if (g.paused && !this.panel) this.paused();
+    if (["victory", "dead"].includes(g.mode) && !this.panel) this.result();
+    if (this.itemId) this.detail();
+    if (this.dialog) this.dialogScreen();
+    this.notices();
   }
-  hit(x, y) {
-    return [...this.buttons]
-      .reverse()
-      .find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
-  }
-  click(x, y) {
-    const b = this.hit(x, y);
-    if (this.help && b?.id !== "close") return;
-    if (b) {
-      if (!b.disabled) b.action();
+  pointerDown(id, x, y) {
+    if (this.hit(x, y)) {
+      this.click(x, y);
       return;
     }
-    if (this.game.mode === "playing") this.game.focusAt(x, y);
+    if (!this.game.active || this.panel || this.dialog) return;
+    if (x < 138 && y > 565 && y < 738) {
+      this.joystick = { id, dx: 0, dy: 0 };
+      this.pointerMove(id, x, y);
+    } else if (y > 177 && y < 536) {
+      const p = this.screenToWorld(x, y);
+      this.game.moveTo(p.x, p.y);
+      this.worldPointer = id;
+    }
+  }
+  pointerMove(id, x, y) {
+    if (this.joystick?.id === id) {
+      const dx = (x - 74) / 43,
+        dy = (y - 647) / 43,
+        n = Math.max(1, Math.hypot(dx, dy));
+      this.joystick.dx = dx / n;
+      this.joystick.dy = dy / n;
+      this.game.setMove(dx / n, dy / n / 0.8);
+    }
+    this.hover = this.hit(x, y)?.id || "";
+  }
+  pointerUp(id) {
+    if (this.joystick?.id === id) {
+      this.joystick = null;
+      this.game.setMove(0, 0);
+    }
+    if (this.worldPointer === id) this.worldPointer = null;
+  }
+  key(code, down) {
+    if (!down) {
+      this.keys.delete(code);
+      this.keyboardMove();
+      return;
+    }
+    if (this.keys.has(code)) return;
+    this.keys.add(code);
+    const g = this.game;
+    if (code === "Escape") {
+      if (this.dialog) {
+        this.dialog = null;
+        g.uiPaused = !!this.panel;
+      } else if (this.itemId) this.itemId = null;
+      else if (this.panel) this.close();
+      else g.pause();
+      return;
+    }
+    if (code === "Enter") {
+      if (g.mode === "home" && this.ready() && !this.panel) {
+        g.start();
+        this.close();
+      } else if (g.mode === "victory" && !this.panel) g.nextStage();
+      else if (g.paused && !this.panel) g.pause();
+      return;
+    }
+    if (code === "KeyH") {
+      this.open("help");
+      return;
+    }
+    if (!g.profile || g.mode === "home") return;
+    const shortcuts = {
+      KeyI: "bag",
+      KeyM: "map",
+      KeyC: "cultivation",
+      KeyB: "forge",
+    };
+    if (shortcuts[code]) {
+      if (this.panel === shortcuts[code]) this.close();
+      else this.open(shortcuts[code]);
+      return;
+    }
+    if (this.panel || this.dialog) return;
+    if (code === "KeyP") g.pause();
+    if (code === "Space") g.dodge();
+    if (code === "KeyQ" || code === "Digit1") g.cast(0);
+    if (code === "KeyE" || code === "Digit2") g.cast(1);
+    if (code === "KeyF" || code === "Digit3") g.cast(2);
+    if (code === "KeyR") g.usePotion();
+    this.keyboardMove();
+  }
+  keyboardMove() {
+    if (!this.game.active || this.panel) return;
+    const k = this.keys;
+    this.game.setMove(
+      +(k.has("KeyD") || k.has("ArrowRight")) -
+        +(k.has("KeyA") || k.has("ArrowLeft")),
+      +(k.has("KeyS") || k.has("ArrowDown")) -
+        +(k.has("KeyW") || k.has("ArrowUp")),
+    );
   }
 }

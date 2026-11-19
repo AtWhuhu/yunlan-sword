@@ -1,0 +1,256 @@
+import { CLASSES, REALMS, ACHIEVEMENTS } from "./content.js";
+import { SLOTS, GEM_TYPES, itemStats, makeItem } from "./equipment.js";
+const number = (v, fallback = 0, max = 1e9) =>
+  Number.isFinite(v) ? Math.max(0, Math.min(max, v)) : fallback;
+const integer = (v, fallback = 0, max = 1e9) =>
+  Math.floor(number(v, fallback, max));
+export function newProfile(classId = "sword", random = Math.random) {
+  const profile = {
+    version: 3,
+    classId: CLASSES.some((c) => c.id === classId) ? classId : "sword",
+    seq: 0,
+    realm: 0,
+    cultivation: 0,
+    coins: 120,
+    ore: 12,
+    essence: 0,
+    potions: 8,
+    unlocked: 0,
+    stage: 0,
+    completed: [],
+    inventory: [],
+    equipped: {},
+    gems: {},
+    skillLevels: { sword: [1, 1, 0], thunder: [1, 1, 0], spear: [1, 1, 0] },
+    claimed: [],
+    stats: {
+      kills: 0,
+      eliteKills: 0,
+      bossKills: 0,
+      loot: 0,
+      forges: 0,
+      merges: 0,
+      sockets: 0,
+      clears: 0,
+      deaths: 0,
+    },
+    played: 0,
+    settings: { sound: true, music: true, shake: true, pickup: true },
+    checkpoint: null,
+    createdAt: Date.now(),
+    savedAt: Date.now(),
+  };
+  for (const slot of ["weapon", "robe", "boots"]) {
+    const item = makeItem(profile, random, 0, { tier: 0, slot, level: 1 });
+    profile.inventory.push(item);
+    profile.equipped[slot] = item.uid;
+  }
+  return profile;
+}
+export function cleanProfile(raw) {
+  if (!raw || raw.version !== 3 || typeof raw !== "object") return null;
+  const p = newProfile(raw.classId, () => 0.5);
+  for (const key of [
+    "seq",
+    "cultivation",
+    "coins",
+    "ore",
+    "essence",
+    "potions",
+    "played",
+    "createdAt",
+    "savedAt",
+  ])
+    p[key] = integer(raw[key], p[key]);
+  p.realm = integer(raw.realm, 0, REALMS.length - 1);
+  p.unlocked = integer(raw.unlocked, 0, 47);
+  p.stage = Math.min(p.unlocked, integer(raw.stage, 0, 47));
+  p.completed = [
+    ...new Set(
+      (Array.isArray(raw.completed) ? raw.completed : []).filter(
+        (x) => Number.isInteger(x) && x >= 0 && x < 48,
+      ),
+    ),
+  ];
+  p.claimed = [
+    ...new Set(
+      (Array.isArray(raw.claimed) ? raw.claimed : []).filter((x) =>
+        ACHIEVEMENTS.some((a) => a.id === x),
+      ),
+    ),
+  ];
+  const ids = new Set();
+  p.inventory = (Array.isArray(raw.inventory) ? raw.inventory : [])
+    .slice(0, 120)
+    .flatMap((i) => {
+      if (
+        !i ||
+        !/^i\d+$/.test(i.uid) ||
+        ids.has(i.uid) ||
+        !SLOTS.includes(i.slot)
+      )
+        return [];
+      ids.add(i.uid);
+      p.seq = Math.max(p.seq, integer(+i.uid.slice(1)));
+      return [
+        {
+          uid: i.uid,
+          slot: i.slot,
+          tier: integer(i.tier, 0, 5),
+          level: integer(i.level, 1, 60) || 1,
+          forge: integer(i.forge, 0, 12),
+          name: typeof i.name === "string" ? i.name.slice(0, 24) : "无名灵器",
+          gems: (Array.isArray(i.gems) ? i.gems : [])
+            .filter(validGem)
+            .slice(0, 3),
+          affixes: (Array.isArray(i.affixes) ? i.affixes : [])
+            .filter(
+              (a) =>
+                a &&
+                ["atk", "hp", "def", "crit", "haste", "leech"].includes(
+                  a.stat,
+                ) &&
+                Number.isFinite(a.value),
+            )
+            .slice(0, 3)
+            .map((a) => ({
+              stat: a.stat,
+              value: number(
+                a.value,
+                0,
+                ["crit", "haste", "leech"].includes(a.stat) ? 0.2 : 2000,
+              ),
+            })),
+        },
+      ];
+    });
+  p.equipped = {};
+  for (const slot of SLOTS)
+    if (
+      p.inventory.some((i) => i.uid === raw.equipped?.[slot] && i.slot === slot)
+    )
+      p.equipped[slot] = raw.equipped[slot];
+  p.gems = {};
+  for (const [key, value] of Object.entries(raw.gems || {}))
+    if (validGem(key)) p.gems[key] = integer(value, 0, 9999);
+  for (const c of CLASSES)
+    p.skillLevels[c.id] = [0, 1, 2].map((i) =>
+      integer(raw.skillLevels?.[c.id]?.[i], i < 2 ? 1 : 0, 5),
+    );
+  for (const key of Object.keys(p.stats))
+    p.stats[key] = integer(raw.stats?.[key]);
+  p.stats.clears = p.completed.length;
+  for (const key of Object.keys(p.settings))
+    p.settings[key] = raw.settings?.[key] !== false;
+  // Checkpoint is validated separately by the world engine before use.
+  p.checkpoint =
+    raw.checkpoint && typeof raw.checkpoint === "object"
+      ? raw.checkpoint
+      : null;
+  return p;
+}
+export function validGem(key) {
+  const [type, rank] = String(key).split(":");
+  return (
+    !!GEM_TYPES[type] && Number.isInteger(+rank) && +rank >= 1 && +rank <= 5
+  );
+}
+export function characterStats(profile) {
+  const cls = CLASSES.find((c) => c.id === profile.classId),
+    r = profile.realm;
+  const s = {
+    atk: 30 + r * 13,
+    hp: 360 + r * 90,
+    def: 8 + r * 7,
+    crit: 0.055,
+    haste: 0,
+    leech: 0,
+    stamina: 100 + r * 5,
+    regen: 12,
+    speed: cls.speed + r * 2,
+  };
+  for (const uid of Object.values(profile.equipped)) {
+    const item = profile.inventory.find((i) => i.uid === uid);
+    if (!item) continue;
+    const value = itemStats(item);
+    for (const key of Object.keys(value)) s[key] += value[key];
+  }
+  s.atk = Math.round(s.atk * cls.atk);
+  s.hp = Math.round(s.hp * cls.hp);
+  s.def = Math.round(s.def);
+  s.crit = Math.min(0.6, s.crit);
+  s.haste = Math.min(0.65, s.haste);
+  s.leech = Math.min(0.14, s.leech);
+  s.power = Math.round(
+    s.atk * 4 +
+      s.hp * 0.22 +
+      s.def * 2 +
+      s.crit * 600 +
+      s.haste * 500 +
+      s.leech * 900 +
+      r * 40,
+  );
+  return s;
+}
+export function realmCost(profile) {
+  const r = profile.realm;
+  return {
+    cultivation: 280 + r * r * 260 + r * 280,
+    coins: 200 + r * r * 160 + r * 170,
+    essence: r + 1,
+  };
+}
+export function breakthrough(profile) {
+  if (profile.realm >= REALMS.length - 1)
+    return { error: "已臻渡劫，继续淬炼灵器吧" };
+  const cost = realmCost(profile);
+  if (
+    profile.cultivation < cost.cultivation ||
+    profile.coins < cost.coins ||
+    profile.essence < cost.essence
+  )
+    return { error: "修为、灵石或灵脉核心不足" };
+  profile.cultivation -= cost.cultivation;
+  profile.coins -= cost.coins;
+  profile.essence -= cost.essence;
+  profile.realm++;
+  return { realm: profile.realm };
+}
+export function skillCost(profile, index) {
+  const lv = profile.skillLevels[profile.classId][index];
+  return {
+    cultivation: (lv ? 90 + lv * lv * 65 : 160) * (index + 1),
+    coins: 60 + lv * 90,
+    essence: index === 2 && lv === 0 ? 1 : 0,
+    realm: index === 2 ? 1 : Math.max(0, lv - 1),
+  };
+}
+export function trainSkill(profile, index) {
+  if (![0, 1, 2].includes(index)) return { error: "无此法诀" };
+  if (profile.skillLevels[profile.classId][index] >= 5)
+    return { error: "法诀已满五重" };
+  const cost = skillCost(profile, index);
+  if (profile.realm < cost.realm)
+    return { error: `需达到${REALMS[cost.realm]}境` };
+  if (
+    profile.cultivation < cost.cultivation ||
+    profile.coins < cost.coins ||
+    profile.essence < cost.essence
+  )
+    return { error: "修习材料不足" };
+  profile.cultivation -= cost.cultivation;
+  profile.coins -= cost.coins;
+  profile.essence -= cost.essence;
+  profile.skillLevels[profile.classId][index]++;
+  return { level: profile.skillLevels[profile.classId][index] };
+}
+export function claimAchievement(profile, id) {
+  const a = ACHIEVEMENTS.find((a) => a.id === id);
+  if (!a || profile.claimed.includes(id) || profile.stats[a.stat] < a.goal)
+    return { error: "历程尚未达成，或已领取" };
+  profile.claimed.push(id);
+  profile.coins += a.coins;
+  profile.ore += a.ore;
+  if (a.gem) profile.gems[a.gem] = (profile.gems[a.gem] || 0) + 1;
+  return { achievement: a };
+}

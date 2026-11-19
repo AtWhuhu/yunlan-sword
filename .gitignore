@@ -2,5 +2,8 @@ node_modules/
 dist/
 wechat/game.js
 wechat/assets/
+wechat/characters/
+wechat/world/
+wechat/sound/
 .DS_Store
 *.log

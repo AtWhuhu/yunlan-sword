@@ -1,75 +1,42 @@
-import { Game, W, H, RELICS, REALMS } from "./engine.js";
+import { Game, W, H, REALMS } from "./engine.js";
 import { View } from "./render.js";
-const KEY = "yunlan-sword-slice-v1";
-let saved = {};
+import { AudioMixer } from "./audio.js";
+import { cleanProfile } from "./profile.js";
+const KEY = "yunlan-rpg-v3";
+let saved = null,
+  storageFailed = false;
 try {
-  saved = JSON.parse(localStorage.getItem(KEY) || "{}");
-} catch {}
+  saved = JSON.parse(localStorage.getItem(KEY) || "null");
+} catch {
+  storageFailed = true;
+}
 const game = new Game(saved),
   canvas = document.querySelector("#game"),
-  assets = { arena: new Image(), actors: new Image(), error: false };
-for (const [key, source] of [
-  ["arena", "arena.webp"],
-  ["actors", "actors.png"],
-]) {
-  assets[key].onerror = () => {
-    assets.error = true;
+  assets = { error: false },
+  sources = {
+    arena: "arena.webp",
+    actors: "actors.png",
+    heroes: "heroes.png",
+    props: "props.png",
+    bosses: "bosses.png",
+    terrain: "terrain.jpg",
   };
-  assets[key].src = `./assets/${source}`;
-}
-const view = new View(canvas, game, assets),
-  status = document.querySelector("#game-status");
-let ctxAudio,
-  lastTone = 0;
-function audio() {
-  if (!ctxAudio) {
-    try {
-      ctxAudio = new (window.AudioContext || window.webkitAudioContext)();
-    } catch {}
+assets.retry = () => {
+  assets.error = false;
+  for (const [key, source] of Object.entries(sources)) {
+    if (assets[key]?.width > 0) continue;
+    const img = new Image();
+    img.onerror = () => (assets.error = true);
+    img.src = `./assets/${source}`;
+    assets[key] = img;
   }
-  if (ctxAudio?.state === "suspended") ctxAudio.resume();
-}
-function tone(event) {
-  if (!game.save.sound || !ctxAudio) return;
-  const now = ctxAudio.currentTime;
-  if (event === "kill" && now - lastTone < 0.12) return;
-  if (
-    ![
-      "slash",
-      "kill",
-      "cast",
-      "equip",
-      "refine",
-      "thunder",
-      "bosskill",
-    ].includes(event)
-  )
-    return;
-  lastTone = now;
-  const o = ctxAudio.createOscillator(),
-    g = ctxAudio.createGain();
-  o.connect(g);
-  g.connect(ctxAudio.destination);
-  o.type = event === "slash" ? "triangle" : "sine";
-  let f = {
-    slash: 430,
-    kill: 840,
-    cast: 180,
-    equip: 740,
-    refine: 570,
-    thunder: 240,
-    bosskill: 240,
-  }[event];
-  o.frequency.setValueAtTime(f, now);
-  o.frequency.exponentialRampToValueAtTime(
-    event === "cast" ? 750 : f * 0.6,
-    now + 0.14,
+};
+assets.retry();
+const view = new View(canvas, game, assets),
+  audio = new AudioMixer(
+    () => new Audio(),
+    () => game.profile?.settings || {},
   );
-  g.gain.setValueAtTime(event === "cast" ? 0.07 : 0.015, now);
-  g.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
-  o.start(now);
-  o.stop(now + 0.2);
-}
 function resize() {
   const ratio = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = W * ratio;
@@ -78,114 +45,196 @@ function resize() {
 }
 resize();
 window.addEventListener("resize", resize);
-const point = (e) => {
+const point = (event) => {
   const r = canvas.getBoundingClientRect();
   return {
-    x: ((e.clientX - r.left) / r.width) * W,
-    y: ((e.clientY - r.top) / r.height) * H,
+    x: ((event.clientX - r.left) / r.width) * W,
+    y: ((event.clientY - r.top) / r.height) * H,
   };
 };
-canvas.addEventListener("pointerdown", (e) => {
-  audio();
-  const p = point(e);
-  view.click(p.x, p.y);
+canvas.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  audio.unlock();
+  audio.resume();
   canvas.focus({ preventScroll: true });
+  canvas.setPointerCapture?.(event.pointerId);
+  const p = point(event);
+  view.pointerDown(event.pointerId, p.x, p.y);
 });
-// A sustained touch is a game gesture, not a request to save the canvas image.
-canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-canvas.addEventListener("pointermove", (e) => {
-  const p = point(e),
-    hit = view.hit(p.x, p.y);
-  view.hover = hit?.id || "";
-  canvas.style.cursor = hit && !hit.disabled ? "pointer" : "default";
+canvas.addEventListener("pointermove", (event) => {
+  const p = point(event);
+  view.pointerMove(event.pointerId, p.x, p.y);
+  canvas.style.cursor = view.hover ? "pointer" : "default";
 });
-canvas.addEventListener("keydown", (e) => {
-  if (["Space", "Enter", "KeyP", "Escape", "Digit1", "Digit2"].includes(e.code))
-    e.preventDefault();
-  audio();
-  if (view.help) {
-    if (e.code === "Escape" || e.code === "Enter") view.closeHelp();
-    return;
-  }
-  if (e.code === "Space") game.cast();
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"])
+  canvas.addEventListener(name, (event) => view.pointerUp(event.pointerId));
+canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+const codes = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "KeyW",
+  "KeyA",
+  "KeyS",
+  "KeyD",
+  "KeyQ",
+  "KeyE",
+  "KeyF",
+  "KeyR",
+  "KeyI",
+  "KeyM",
+  "KeyC",
+  "KeyB",
+  "KeyP",
+  "KeyH",
+  "Space",
+  "Enter",
+  "Escape",
+  "Digit1",
+  "Digit2",
+  "Digit3",
+]);
+window.addEventListener("keydown", (event) => {
   if (
-    e.code === "Enter" &&
-    view.ready() &&
-    ["home", "result"].includes(game.mode)
+    !codes.has(event.code) ||
+    ["INPUT", "TEXTAREA"].includes(event.target.tagName)
   )
-    game.start();
-  if (e.code === "KeyP" || e.code === "Escape") game.pause();
-  if (game.mode === "loot" && e.code === "Digit1") game.takeLoot(true);
-  if (game.mode === "loot" && e.code === "Digit2") game.takeLoot(false);
+    return;
+  event.preventDefault();
+  audio.unlock();
+  audio.resume();
+  view.key(event.code, true);
 });
+window.addEventListener("keyup", (event) => {
+  if (codes.has(event.code)) {
+    event.preventDefault();
+    view.key(event.code, false);
+  }
+});
+function persist() {
+  if (!game.profile) return;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(game.toSave()));
+  } catch {
+    if (!storageFailed) game.notify("无法写入本机存档，请导出进度", "#ffba9e");
+    storageFailed = true;
+  }
+}
+function blur() {
+  view.releaseInputs();
+  if (game.mode === "playing" && !game.paused) game.pause();
+  persist();
+}
+window.addEventListener("blur", blur);
+window.addEventListener("pagehide", persist);
+window.addEventListener("beforeunload", persist);
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && game.mode === "playing") game.pause();
+  if (document.hidden) {
+    blur();
+    audio.suspend();
+  } else audio.resume();
 });
 document.querySelectorAll("[data-guide]").forEach((el) =>
   el.addEventListener("click", () => {
     view.openHelp();
     canvas.focus({ preventScroll: true });
-    canvas.scrollIntoView({ behavior: "smooth", block: "center" });
   }),
 );
-document.querySelectorAll("[data-start]").forEach((el) =>
-  el.addEventListener("click", () => {
-    audio();
-    if (!view.ready()) return;
-    game.start();
-    canvas.focus();
-    canvas.scrollIntoView({ behavior: "smooth", block: "center" });
-  }),
-);
-const gearList = document.querySelector("#relic-list");
-RELICS.forEach((r, i) => {
-  const el = document.createElement("article");
-  el.className = "relic-entry";
-  el.style.setProperty("--relic", r.color);
-  el.innerHTML = `<span class="relic-icon">${["剑", "雷", "匣"][i]}</span><div><strong>${r.name}</strong><p>${r.effect}</p></div><span class="relic-index">0${i + 1}</span>`;
-  gearList.append(el);
+const saveFile = document.querySelector("#save-file");
+saveFile.addEventListener("change", async () => {
+  const file = saveFile.files?.[0];
+  saveFile.value = "";
+  if (!file) return;
+  if (file.size > 1024 * 1024) {
+    game.notify("存档文件过大，请选择有效存档");
+    return;
+  }
+  try {
+    const profile = cleanProfile(JSON.parse(await file.text()));
+    if (!profile) throw Error();
+    view.confirm(
+      "导入存档",
+      `以${REALMS[profile.realm]}境${profile.classId === "sword" ? "剑" : profile.classId === "thunder" ? "雷" : "枪"}修替换本机进度，确认前可先取消并导出当前存档。`,
+      () => {
+        game.profile = profile;
+        game.selectedClass = profile.classId;
+        game.world = null;
+        game.refreshStats();
+        game.mode = "home";
+        view.close();
+        game.saveNow();
+        audio.scene("camp");
+        game.notify("存档导入成功，点击继续历练");
+      },
+    );
+  } catch {
+    game.notify("无法识别这个存档文件", "#ffc49f");
+  }
 });
+function exportSave() {
+  const data = JSON.stringify(game.toSave(), null, 2),
+    blob = new Blob([data], { type: "application/json" }),
+    url = URL.createObjectURL(blob),
+    link = document.createElement("a");
+  link.href = url;
+  link.download = "云岚剑记-修行存档.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  game.notify("存档已导出，请妥善保存");
+}
 let last = 0,
   uiClock = 0,
-  previousMode = "";
+  lastAnnouncement = "";
+const status = document.querySelector("#game-status"),
+  set = (id, text) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
 function frame(now) {
   const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
   last = now;
-  game.tick(dt);
+  game.update(dt);
   view.draw();
-  for (const ev of game.events.splice(0)) {
-    if (ev === "save") {
-      try {
-        localStorage.setItem(KEY, JSON.stringify(game.save));
-      } catch {}
-    }
-    tone(ev);
+  for (const event of game.events.splice(0)) {
+    if (event.type === "save") persist();
+    else if (event.type === "export") exportSave();
+    else if (event.type === "import") saveFile.click();
+    audio.event(event);
   }
   uiClock += dt;
-  if (uiClock > 0.2 || previousMode !== game.mode) {
+  if (uiClock > 0.3) {
     uiClock = 0;
-    previousMode = game.mode;
-    document.querySelector("#live-kills").textContent = game.kills;
-    document.querySelector("#live-realm").textContent = REALMS[game.realm];
-    document.querySelector("#live-relics").textContent =
-      `${game.equipment.length} / 3`;
-    document.querySelector("#best").textContent = game.save.best || "—";
-    document.querySelector("#live-state").textContent = {
-      home: "静候入山",
-      playing: "正在历练",
-      loot: "机缘已至",
-      paused: "暂歇片刻",
-      result: "历练结束",
-    }[game.mode];
-    status.textContent =
+    const p = game.profile;
+    set("live-kills", p?.stats.kills || 0);
+    set("live-realm", REALMS[p?.realm || 0]);
+    set("live-power", game.stats?.power || "—");
+    set("live-clears", `${p?.completed.length || 0} / 48`);
+    set("live-bag", `${p?.inventory.length || 0} / 120`);
+    set(
+      "live-state",
       game.mode === "home"
-        ? "山门静候，点击入山试剑开始历练"
-        : game.mode === "loot"
-          ? `获得${game.pending.name}，按 1 佩戴，按 2 炼化`
-          : game.mode === "result"
-            ? `历练结束，斩妖${game.kills}只，破境${game.castCount}次`
-            : `${Math.floor(game.elapsed)}息，斩妖${game.kills}只，剑意${Math.floor(game.energy)}，${REALMS[game.realm]}境`;
+        ? "静候入山"
+        : game.paused || view.panel
+          ? "整装备战"
+          : game.inCamp
+            ? "山门小憩"
+            : game.mode === "victory"
+              ? "此境已清"
+              : game.mode === "dead"
+                ? "暂歇再战"
+                : "正在历练",
+    );
+    const announcement =
+      game.mode === "home"
+        ? "云岚剑记，选择职业后踏入仙途"
+        : `${game.cls.name}，${REALMS[p.realm]}境，武力${game.stats.power}，${game.objective().detail}`;
+    if (announcement !== lastAnnouncement) {
+      status.textContent = announcement;
+      lastAnnouncement = announcement;
+    }
   }
   requestAnimationFrame(frame);
 }
+if (storageFailed) game.notify("存档读取失败；可在补给中导入备份", "#ffc49f");
 requestAnimationFrame(frame);

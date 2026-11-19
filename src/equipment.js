@@ -1,0 +1,273 @@
+export const SLOTS = ["weapon", "robe", "crown", "boots", "ring", "charm"];
+export const SLOT_NAMES = {
+  weapon: "武器",
+  robe: "法衣",
+  crown: "冠饰",
+  boots: "履靴",
+  ring: "灵戒",
+  charm: "护符",
+};
+export const QUALITY = [
+  { name: "凡品", color: "#d1d8cb", mult: 1 },
+  { name: "良品", color: "#8ee5a3", mult: 1.35 },
+  { name: "灵品", color: "#82bfff", mult: 1.85 },
+  { name: "玄品", color: "#d5a0fa", mult: 2.6 },
+  { name: "地品", color: "#ffc978", mult: 3.6 },
+  { name: "天品", color: "#ff9f8b", mult: 5.1 },
+];
+export const GEM_TYPES = {
+  ruby: {
+    name: "赤曜晶",
+    stat: "atk",
+    label: "攻击",
+    base: 5,
+    color: "#f3a586",
+  },
+  jade: {
+    name: "苍璧晶",
+    stat: "def",
+    label: "防御",
+    base: 4,
+    color: "#90e2b5",
+  },
+  amber: {
+    name: "暖阳晶",
+    stat: "hp",
+    label: "气血",
+    base: 35,
+    color: "#f4d38a",
+  },
+  moon: {
+    name: "月流晶",
+    stat: "crit",
+    label: "暴击",
+    base: 0.018,
+    color: "#c7bcfa",
+  },
+};
+const BASE_NAMES = {
+  weapon: ["松风剑", "碧篁刃", "霜华锋", "烬砂刃", "浮岚剑", "归墟刃"],
+  robe: ["归云袍", "青竹衣", "霜纹裳", "玄火袍", "流岚衣", "沧浪袍"],
+  crown: ["素玉冠", "竹叶簪", "凝霜冠", "赤砂冠", "流金冠", "海月冠"],
+  boots: ["踏青履", "逐叶靴", "踏霜履", "焰行靴", "乘风履", "分潮靴"],
+  ring: ["听溪戒", "翠影戒", "冰心戒", "熔金戒", "云翎戒", "渊光戒"],
+  charm: ["护山符", "木心佩", "雪魄坠", "熔心佩", "天音佩", "龙鳞坠"],
+};
+const MODS = ["atk", "hp", "def", "crit", "haste", "leech"];
+export const STAT_NAMES = {
+  atk: "攻击",
+  hp: "气血",
+  def: "防御",
+  crit: "暴击",
+  haste: "攻速",
+  leech: "吸血",
+};
+export function statText(key, value) {
+  return ["crit", "haste", "leech"].includes(key)
+    ? `${(value * 100).toFixed(1)}%`
+    : `${Math.round(value)}`;
+}
+export function makeItem(profile, random, stage = 0, options = {}) {
+  const n = random(),
+    weights = options.boss
+      ? [0.04, 0.23, 0.68, 0.94, 0.995]
+      : [0.4, 0.73, 0.92, 0.986, 0.999];
+  let tier = weights.findIndex((w) => n < w);
+  if (tier < 0) tier = 5;
+  tier = options.tier ?? tier;
+  const slot =
+    options.slot ||
+    (random() < 0.27 ? "weapon" : SLOTS[Math.floor(random() * SLOTS.length)]);
+  const level =
+    options.level || Math.max(1, stage + 1 + Math.floor(random() * 3) - 1);
+  const affixes = [];
+  for (let i = 0; i < Math.min(3, Math.floor((tier + 1) / 2)); i++) {
+    const stat = MODS[Math.floor(random() * MODS.length)];
+    const base = {
+      atk: 2 + level * 0.5,
+      hp: 17 + level * 4,
+      def: 2 + level * 0.35,
+      crit: 0.015,
+      haste: 0.022,
+      leech: 0.008,
+    }[stat];
+    affixes.push({ stat, value: +(base * (0.8 + random() * 0.4)).toFixed(4) });
+  }
+  return {
+    uid: `i${++profile.seq}`,
+    slot,
+    tier,
+    level,
+    forge: 0,
+    gems: [],
+    affixes,
+    name: BASE_NAMES[slot][Math.min(5, Math.floor(stage / 8))],
+  };
+}
+export function socketLimit(item) {
+  return Math.min(3, 1 + Math.floor(item.tier / 2));
+}
+export function itemStats(item) {
+  const out = { atk: 0, hp: 0, def: 0, crit: 0, haste: 0, leech: 0 };
+  const factor =
+    QUALITY[item.tier].mult * (1 + item.forge * 0.1 + item.forge ** 2 * 0.006);
+  const level = item.level;
+  if (item.slot === "weapon") out.atk = (10 + level * 3) * factor;
+  if (item.slot === "robe") {
+    out.hp = (50 + level * 10) * factor;
+    out.def = (3 + level * 0.8) * factor;
+  }
+  if (item.slot === "crown") {
+    out.hp = (25 + level * 6) * factor;
+    out.def = (2 + level * 0.5) * factor;
+  }
+  if (item.slot === "boots") {
+    out.def = (3 + level * 0.7) * factor;
+    out.haste = 0.012 * factor;
+  }
+  if (item.slot === "ring") {
+    out.atk = (3 + level * 0.8) * factor;
+    out.crit = 0.012 * factor;
+  }
+  if (item.slot === "charm") {
+    out.hp = (25 + level * 5) * factor;
+    out.atk = (2 + level * 0.5) * factor;
+  }
+  for (const affix of item.affixes) out[affix.stat] += affix.value;
+  for (const key of item.gems) {
+    const [type, rank] = key.split(":"),
+      gem = GEM_TYPES[type];
+    if (gem) out[gem.stat] += gem.base * 1.8 ** (+rank - 1);
+  }
+  return out;
+}
+export function forgeCost(item) {
+  return {
+    coins: Math.round((28 + item.level * 3) * (1 + item.forge * 0.65)),
+    ore: 3 + item.forge * 2 + item.tier,
+  };
+}
+export function itemPower(item) {
+  const s = itemStats(item);
+  return Math.round(
+    s.atk * 4 +
+      s.hp * 0.22 +
+      s.def * 2 +
+      s.crit * 600 +
+      s.haste * 500 +
+      s.leech * 900,
+  );
+}
+export function equipped(profile, uid) {
+  return Object.values(profile.equipped).includes(uid);
+}
+export function mergeCandidates(profile) {
+  const groups = new Map();
+  for (const item of profile.inventory)
+    if (!equipped(profile, item.uid) && item.tier < 5) {
+      const key = `${item.slot}:${item.tier}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    }
+  return [...groups.entries()].map(([key, items]) => ({
+    key,
+    items: items.sort((a, b) => itemPower(b) - itemPower(a)),
+    count: items.length,
+  }));
+}
+export function mergeEquipment(profile, uids) {
+  if (!Array.isArray(uids) || uids.length !== 3 || new Set(uids).size !== 3)
+    return { error: "需要三件不同的装备" };
+  const items = uids.map((id) => profile.inventory.find((i) => i.uid === id));
+  if (items.some((i) => !i)) return { error: "装备已不存在" };
+  const main = items[0];
+  if (
+    main.tier >= 5 ||
+    items.some(
+      (i) =>
+        i.slot !== main.slot ||
+        i.tier !== main.tier ||
+        equipped(profile, i.uid),
+    )
+  )
+    return { error: "三件须同部位同品质，且未穿戴" };
+  const cost = 35 * (main.tier + 1);
+  if (profile.coins < cost) return { error: `需要 ${cost} 灵石` };
+  // Validation precedes every mutation. Strongest input keeps its forge and gems.
+  const result = {
+    ...main,
+    uid: `i${++profile.seq}`,
+    tier: main.tier + 1,
+    level: Math.max(...items.map((i) => i.level)),
+    gems: [...main.gems],
+    affixes: main.affixes.map((a) => ({ ...a })),
+  };
+  for (const item of items.slice(1))
+    for (const gem of item.gems)
+      profile.gems[gem] = (profile.gems[gem] || 0) + 1;
+  profile.inventory = profile.inventory.filter((i) => !uids.includes(i.uid));
+  profile.inventory.push(result);
+  profile.coins -= cost;
+  profile.stats.merges++;
+  return { item: result };
+}
+export function forgeEquipment(profile, uid) {
+  const item = profile.inventory.find((i) => i.uid === uid);
+  if (!item) return { error: "请先选择装备" };
+  if (item.forge >= 12) return { error: "已达锻造上限 +12" };
+  const cost = forgeCost(item);
+  if (profile.coins < cost.coins || profile.ore < cost.ore)
+    return { error: `需要 ${cost.coins} 灵石、${cost.ore} 玄铁` };
+  profile.coins -= cost.coins;
+  profile.ore -= cost.ore;
+  item.forge++;
+  profile.stats.forges++;
+  return { item };
+}
+export function socketEquipment(profile, uid, key) {
+  const item = profile.inventory.find((i) => i.uid === uid),
+    [type, rank] = String(key).split(":");
+  if (!item || !GEM_TYPES[type] || +rank < 1 || +rank > 5)
+    return { error: "请选择装备与灵晶" };
+  if (item.gems.length >= socketLimit(item))
+    return { error: "孔位已满，可先拆卸灵晶" };
+  if (!(profile.gems[key] > 0)) return { error: "这枚灵晶已经用完" };
+  profile.gems[key]--;
+  item.gems.push(key);
+  profile.stats.sockets++;
+  return { item };
+}
+export function unsocketEquipment(profile, uid, index) {
+  const item = profile.inventory.find((i) => i.uid === uid);
+  if (!item || !item.gems[index]) return { error: "此处没有灵晶" };
+  if (profile.coins < 15) return { error: "拆卸需要 15 灵石" };
+  const [key] = item.gems.splice(index, 1);
+  profile.gems[key] = (profile.gems[key] || 0) + 1;
+  profile.coins -= 15;
+  return { item };
+}
+export function mergeGem(profile, key) {
+  const [type, rank] = String(key).split(":");
+  if (
+    !GEM_TYPES[type] ||
+    !Number.isInteger(+rank) ||
+    +rank < 1 ||
+    +rank >= 5 ||
+    !(profile.gems[key] >= 3)
+  )
+    return { error: "需要三枚同类同阶灵晶，最高五阶" };
+  const next = `${type}:${+rank + 1}`;
+  profile.gems[key] -= 3;
+  profile.gems[next] = (profile.gems[next] || 0) + 1;
+  return { key: next };
+}
+export function salvageEquipment(profile, uid) {
+  const item = profile.inventory.find((i) => i.uid === uid);
+  if (!item || equipped(profile, uid)) return { error: "穿戴中的装备不能分解" };
+  for (const key of item.gems) profile.gems[key] = (profile.gems[key] || 0) + 1;
+  profile.inventory = profile.inventory.filter((i) => i.uid !== uid);
+  const ore = 2 + item.tier * 3 + Math.floor(item.forge / 2);
+  profile.ore += ore;
+  profile.coins += 7 + item.level * 2;
+  return { ore };
+}

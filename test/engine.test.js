@@ -1,246 +1,437 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game, RELICS, REALMS, cleanSave } from "../src/engine.js";
-import { View } from "../src/render.js";
+import { Game, CLASSES, STAGES } from "../src/engine.js";
+import {
+  newProfile,
+  cleanProfile,
+  characterStats,
+  realmCost,
+  breakthrough,
+  trainSkill,
+  skillCost,
+  claimAchievement,
+} from "../src/profile.js";
+import {
+  makeItem,
+  itemStats,
+  itemPower,
+  forgeCost,
+  forgeEquipment,
+  mergeEquipment,
+  socketEquipment,
+  unsocketEquipment,
+  mergeGem,
+  salvageEquipment,
+} from "../src/equipment.js";
+import { seeded, WORLD_LIMIT, canStand } from "../src/world.js";
 import { project, unproject } from "../src/space.js";
-
-function seeded(seed = 7391) {
-  return () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
-}
-function advance(game, until, onLoot = () => {}) {
-  for (let i = 0; i < 12000 && !until(); i++) {
-    if (game.mode === "loot") onLoot();
-    game.tick(1 / 60);
-  }
-  assert.ok(until(), "simulation reached its target state");
-}
-function trainingTarget(game, hp = 500, x = 330) {
-  game.spawn();
-  const e = game.enemies.at(-1);
-  Object.assign(e, { x, y: 0, speed: 0, hp, maxHP: hp });
-  return e;
-}
-test("a malformed local save cannot poison game counters or preferences", () => {
-  assert.deepEqual(cleanSave(null), {
-    best: 0,
-    runs: 0,
-    total: 0,
-    sound: true,
-    shake: true,
-  });
-  assert.deepEqual(
-    cleanSave({
-      best: Infinity,
-      runs: -4,
-      total: 1.9,
-      sound: false,
-      shake: false,
-    }),
-    { best: 0, runs: 0, total: 1, sound: false, shake: false },
-  );
-  assert.equal(cleanSave({ best: 1e99 }).best, 99999);
-});
-test("ground projection round-trips touches and spawns surround the player", () => {
-  for (const point of [
-    { x: -230, y: 150 },
-    { x: 160, y: -270 },
-    { x: 0, y: 0 },
-  ]) {
-    const screen = project(point.x, point.y),
-      result = unproject(screen.x, screen.y);
-    assert.ok(Math.abs(result.x - point.x) < 1e-8);
-    assert.ok(Math.abs(result.y - point.y) < 1e-8);
-  }
-  const g = new Game({}, seeded());
+const game = (role = "sword", stage = 0) => {
+  const p = newProfile(role, seeded(91));
+  p.unlocked = stage;
+  const g = new Game(p, seeded(391));
   g.start();
-  assert.ok(g.enemies.some((e) => e.x < 0) && g.enemies.some((e) => e.x > 0));
-  assert.ok(g.enemies.some((e) => e.y < 0) && g.enemies.some((e) => e.y > 0));
-  const p = project(-120, 150);
-  g.focusAt(p.x, p.y);
-  assert.ok(
-    Math.abs(g.focus.x + 120) < 1e-8 && Math.abs(g.focus.y - 150) < 1e-8,
-  );
-});
-test("sword hit tests rotate with the attack and return from any direction", () => {
-  for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2, 2.3]) {
-    const g = new Game({}, seeded());
-    g.start();
-    g.enemies = [];
-    const target = trainingTarget(g, 500, Math.cos(angle) * 250);
-    target.y = Math.sin(angle) * 250;
-    g.spawnClock = Infinity;
-    g.attackClock = Infinity;
-    g.equipment = ["return"];
-    g.attack();
-    for (let i = 0; i < 135; i++) g.tick(1 / 60);
-    assert.equal(target.hp, 430, `outbound and return hit at angle ${angle}`);
-  }
-});
-test("first loot interrupts combat; refining is consumed once and cannot also equip", () => {
-  const g = new Game({}, seeded());
-  g.start();
-  assert.equal(g.enemies.length, 12);
-  advance(g, () => g.mode === "loot");
-  assert.equal(g.pending.id, "split");
-  assert.ok(
-    g.kills > 0,
-    "the opening actually kills enemies before first loot",
-  );
-  const time = g.elapsed,
-    energy = g.energy,
-    kills = g.kills;
-  for (let i = 0; i < 600; i++) g.tick(1 / 60);
-  assert.equal(g.elapsed, time);
-  assert.equal(g.kills, kills);
-  assert.equal(g.takeLoot(false), true);
-  assert.equal(g.energy, Math.min(100, energy + 48));
-  assert.equal(g.damageBonus, 0.18);
-  assert.equal(g.takeLoot(true), false);
-  assert.deepEqual(g.equipment, []);
-});
-test("equipped relics change projectiles, chain lightning and returning hits", () => {
-  const g = new Game({}, seeded());
-  g.start();
+  if (stage) g.enter(stage);
+  return g;
+};
+function tick(g, seconds) {
+  for (let i = 0; i < Math.ceil(seconds * 20); i++) g.update(0.05);
+}
+function sterile(g) {
   g.enemies = [];
-  const target = trainingTarget(g);
-  g.attack();
-  assert.equal(g.waves.length, 1);
-  g.waves = [];
-  g.equipment = ["split"];
-  g.attack();
-  assert.equal(g.waves.length, 3);
-  assert.equal(new Set(g.waves.map((w) => w.angle)).size, 3);
-  for (let i = 0; i < 5; i++) trainingTarget(g, 500, 340 + i * 20);
-  g.equipment = ["thunder"];
-  g.attack();
-  assert.equal(g.effects.filter((e) => e.type === "lightning").length, 5);
-  assert.equal(g.enemies.filter((e) => e.hp === 471).length, 5);
-  g.enemies = [target];
-  target.hp = 500;
-  g.equipment = ["return"];
-  g.waves = [];
-  g.attackClock = Infinity;
   g.spawnClock = Infinity;
-  g.attack();
-  let returned = false;
-  for (let i = 0; i < 135; i++) {
-    g.tick(1 / 60);
-    returned ||= g.waves.some((w) => w.returning);
-  }
-  assert.ok(returned);
-  assert.equal(target.hp, 430, "outbound and return each hit once");
-});
-test("breakthrough spends energy, clears ordinary enemies, heals and raises realm", () => {
-  const g = new Game({}, seeded());
-  g.start();
-  assert.equal(g.cast(), false);
-  g.hp = 50;
-  g.energy = 100;
-  assert.equal(g.cast(), true);
-  assert.equal(g.realm, 1);
-  assert.equal(g.hp, 68);
-  assert.ok(g.enemies.every((e) => e.dead));
-  assert.equal(g.kills, 12);
-  assert.ok(
-    g.energy < 100,
-    "ordinary clear does not immediately refill the entire meter",
-  );
-  assert.equal(g.cast(), false);
-  g.pause();
-  g.energy = 100;
-  assert.equal(g.cast(), false);
-});
-test("pause freezes gameplay and restarting does not carry over run rewards", () => {
-  const g = new Game({}, seeded());
-  g.start();
-  g.tick(0.05);
-  g.pause();
-  const time = g.elapsed,
-    x = g.enemies[0].x;
-  for (let i = 0; i < 120; i++) g.tick(1 / 60);
-  assert.equal(g.elapsed, time);
-  assert.equal(g.enemies[0].x, x);
-  g.pause();
-  g.tick(0.05);
-  assert.ok(g.elapsed > time);
-  g.equipment.push("split");
-  g.realm = 3;
-  g.kills = 7;
-  g.finish();
-  g.finish();
-  assert.equal(g.save.runs, 1);
-  assert.equal(g.save.total, 7);
-  g.start();
-  assert.equal(g.kills, 0);
-  assert.equal(g.realm, 0);
-  assert.deepEqual(g.equipment, []);
-  assert.equal(g.save.best, 7);
-});
-for (const choice of [true, false]) {
-  test(`complete 60-second run with ${choice ? "all relics equipped" : "all relics refined"}`, () => {
-    const g = new Game({}, seeded(372));
-    g.start();
-    let drops = 0;
-    advance(
-      g,
-      () => g.mode === "result",
-      () => {
-        assert.equal(g.pending.id, RELICS[drops].id);
-        g.takeLoot(choice);
-        drops++;
-      },
-    );
-    assert.equal(g.elapsed, 60);
-    assert.equal(drops, 3);
-    assert.ok(g.bossSpawned);
-    assert.ok(g.kills > 100);
-    assert.equal(g.save.runs, 1);
-    assert.equal(g.save.best, g.kills);
-    assert.equal(g.equipment.length, choice ? 3 : 0);
-    assert.equal(g.refined, choice ? 0 : 3);
-    assert.ok(g.hp > 0);
-    assert.ok(g.realm < REALMS.length);
-  });
+  g.attackClock = Infinity;
 }
-test("help is modal and restores only a battle it paused itself", () => {
-  const g = new Game({}, seeded());
-  const gradient = { addColorStop() {} };
-  const ctx = new Proxy(
-    {},
-    {
-      get: (obj, key) =>
-        key in obj
-          ? obj[key]
-          : key.startsWith("create")
-            ? () => gradient
-            : () => {},
-      set: (obj, key, value) => ((obj[key] = value), true),
-    },
-  );
-  const view = new View({ getContext: () => ctx }, g, null);
-  view.openHelp();
-  view.draw();
-  assert.deepEqual(
-    view.buttons.map((b) => b.id),
-    ["close"],
-  );
-  view.click(100, 680);
-  assert.equal(g.mode, "home");
-  view.closeHelp();
-  g.start();
-  view.openHelp();
-  assert.equal(g.mode, "paused");
-  view.closeHelp();
+
+test("new profiles, legacy saves and malformed data have bounded finite values", () => {
+  assert.equal(cleanProfile({ best: 99, runs: 4 }), null);
+  assert.equal(cleanProfile(null), null);
+  const p = newProfile("thunder", seeded(1));
+  p.coins = Infinity;
+  p.realm = 100;
+  p.ore = -2;
+  p.completed = [1, 1, 100, -4];
+  p.settings.music = false;
+  p.inventory.push({ ...p.inventory[0] });
+  p.equipped.weapon = "missing";
+  p.gems = { "ruby:1": -4, "evil:2": 999 };
+  const clean = cleanProfile(p);
+  assert.equal(clean.classId, "thunder");
+  assert.equal(clean.realm, 7);
+  assert.equal(clean.ore, 0);
+  assert.equal(clean.settings.music, false);
+  assert.deepEqual(clean.completed, [1]);
+  assert.equal(clean.inventory.length, 3);
+  assert.equal(clean.equipped.weapon, undefined);
+  assert.deepEqual(clean.gems, { "ruby:1": 0 });
+  assert.ok(Object.values(characterStats(clean)).every(Number.isFinite));
+});
+test("world projection round-trips camera-relative touch coordinates", () => {
+  for (const camera of [
+    { x: 0, y: 0 },
+    { x: -822, y: 627 },
+  ])
+    for (const p of [
+      { x: -850, y: 900 },
+      { x: 123, y: -934 },
+    ]) {
+      const screen = project(p.x, p.y, 0, camera),
+        world = unproject(screen.x, screen.y, camera);
+      assert.ok(
+        Math.abs(world.x - p.x) < 1e-8 && Math.abs(world.y - p.y) < 1e-8,
+      );
+    }
+});
+test("manual movement moves the player and camera, respects props and map boundaries", () => {
+  const g = game();
+  sterile(g);
+  const y = g.player.y;
+  g.setMove(0, -1);
+  tick(g, 2);
+  assert.ok(g.player.y < y - 300);
+  assert.ok(g.camera.y < y - 250);
+  g.world.props = [{ x: 0, y: g.player.y - 45, radius: 24 }];
+  const before = g.player.y;
+  tick(g, 1);
+  assert.ok(g.player.y > before - 20, "a solid prop stops movement");
+  g.world.props = [];
+  g.player.x = WORLD_LIMIT - 2;
+  g.setMove(1, 0);
+  tick(g, 2);
+  assert.ok(g.player.x <= WORLD_LIMIT);
+  assert.equal(canStand(g.world, WORLD_LIMIT + 1, 0), false);
+});
+test("there is no sixty-second ending or automatic kill-based level-up", () => {
+  const g = game();
+  sterile(g);
+  const realm = g.profile.realm;
+  tick(g, 120);
   assert.equal(g.mode, "playing");
+  assert.ok(g.mission.time > 119);
+  assert.equal(g.profile.realm, realm);
+  g.profile.stats.kills = 99999;
+  g.profile.cultivation = 99999;
+  tick(g, 1);
+  assert.equal(g.profile.realm, realm);
+});
+test("menus and manual pause freeze combat, movement, stamina and mission clocks", () => {
+  const g = game();
+  g.setMove(1, 0);
+  g.uiPaused = true;
+  const state = JSON.stringify(g.checkpoint());
+  tick(g, 5);
+  assert.equal(JSON.stringify(g.checkpoint()), state);
+  g.uiPaused = false;
   g.pause();
-  view.openHelp();
-  view.closeHelp();
-  assert.equal(g.mode, "paused");
-  g.mode = "loot";
-  g.pending = RELICS[0];
-  view.draw();
-  assert.deepEqual(
-    view.buttons.map((b) => b.id),
-    ["equip", "refine"],
+  const at = g.mission.time;
+  tick(g, 3);
+  assert.equal(g.mission.time, at);
+  g.pause();
+  tick(g, 0.3);
+  assert.ok(g.mission.time > at);
+});
+test("probability loot remains on the ground until approached, then is consumed exactly once", () => {
+  const g = game();
+  sterile(g);
+  const count = g.profile.inventory.length;
+  const item = makeItem(g.profile, seeded(99), 0, { tier: 2, slot: "weapon" });
+  g.drop(200, 500, "item", { item });
+  const drop = g.drops[0];
+  drop.age = 1;
+  g.collectNearby();
+  assert.equal(g.profile.inventory.length, count);
+  g.player.x = 200;
+  g.player.y = 500;
+  g.collectNearby();
+  assert.equal(g.profile.inventory.length, count + 1);
+  assert.equal(g.pickup(drop), false);
+  assert.equal(g.profile.stats.loot, 1);
+  const tiers = new Set();
+  let itemDrops = 0;
+  for (let i = 0; i < 200; i++) {
+    const e = g.spawn({ x: 0, y: 0 });
+    g.kill(e);
+    g.enemies = [];
+    const items = g.drops.filter((d) => d.kind === "item");
+    itemDrops += items.length;
+    for (const d of items) tiers.add(d.item.tier);
+    g.drops = [];
+  }
+  assert.ok(itemDrops > 12 && itemDrops < 65);
+  assert.ok(tiers.size >= 2);
+});
+test("a full bag does not destroy a ground item", () => {
+  const g = game();
+  while (g.profile.inventory.length < 120)
+    g.profile.inventory.push(makeItem(g.profile, seeded(g.profile.seq + 9)));
+  g.drop(g.player.x, g.player.y, "item", {
+    item: makeItem(g.profile, seeded(2)),
+  });
+  const d = g.drops[0];
+  assert.equal(g.pickup(d), false);
+  assert.equal(g.drops[0], d);
+  assert.equal(g.profile.inventory.length, 120);
+});
+test("equipping changes actual combat statistics, not only a display score", () => {
+  const g = game();
+  const before = { ...g.stats },
+    item = makeItem(g.profile, seeded(1), 4, {
+      tier: 4,
+      slot: "weapon",
+      level: 7,
+    });
+  g.profile.inventory.push(item);
+  g.equip(item.uid);
+  assert.ok(g.stats.atk > before.atk * 2);
+  assert.ok(g.stats.power > before.power);
+  assert.equal(g.profile.equipped.weapon, item.uid);
+});
+test("forge validates before mutation and deducts the exact price once", () => {
+  const p = newProfile(),
+    item = p.inventory[0],
+    cost = forgeCost(item),
+    before = itemPower(item),
+    coins = p.coins;
+  assert.equal(forgeEquipment(p, item.uid).item.forge, 1);
+  assert.equal(p.coins, coins - cost.coins);
+  assert.equal(p.ore, 12 - cost.ore);
+  assert.ok(itemPower(item) > before);
+  p.coins = 0;
+  const snapshot = JSON.stringify(p);
+  assert.ok(forgeEquipment(p, item.uid).error);
+  assert.equal(JSON.stringify(p), snapshot);
+  item.forge = 12;
+  assert.ok(forgeEquipment(p, item.uid).error);
+});
+test("merge rejects reused, equipped or mismatched inputs and returns consumed gems", () => {
+  const p = newProfile(),
+    random = seeded(10);
+  p.coins = 999;
+  const a = makeItem(p, random, 0, { tier: 1, slot: "ring", level: 1 }),
+    b = makeItem(p, random, 0, { tier: 1, slot: "ring", level: 3 }),
+    c = makeItem(p, random, 0, { tier: 1, slot: "ring", level: 5 });
+  p.inventory.push(a, b, c);
+  a.forge = 3;
+  a.gems = ["ruby:1"];
+  b.gems = ["jade:1"];
+  c.gems = ["moon:1"];
+  const before = JSON.stringify(p);
+  assert.ok(mergeEquipment(p, [a.uid, a.uid, c.uid]).error);
+  assert.equal(JSON.stringify(p), before);
+  const result = mergeEquipment(p, [a.uid, b.uid, c.uid]);
+  assert.equal(result.item.tier, 2);
+  assert.equal(result.item.level, 5);
+  assert.equal(result.item.forge, 3);
+  assert.deepEqual(result.item.gems, ["ruby:1"]);
+  assert.equal(p.gems["jade:1"], 1);
+  assert.equal(p.gems["moon:1"], 1);
+  assert.equal(p.coins, 929);
+  const after = JSON.stringify(p);
+  assert.ok(mergeEquipment(p, [a.uid, b.uid, c.uid]).error);
+  assert.equal(JSON.stringify(p), after);
+  assert.ok(
+    mergeEquipment(p, [p.inventory[0].uid, result.item.uid, p.inventory[1].uid])
+      .error,
   );
+});
+test("socket, unsocket, gem merge and salvage conserve gems and currency", () => {
+  const p = newProfile(),
+    item = p.inventory[0];
+  p.gems["ruby:1"] = 4;
+  const attack = itemStats(item).atk;
+  assert.ok(socketEquipment(p, item.uid, "ruby:1").item);
+  assert.equal(p.gems["ruby:1"], 3);
+  assert.equal(itemStats(item).atk, attack + 5);
+  const snapshot = JSON.stringify(p);
+  assert.ok(socketEquipment(p, item.uid, "ruby:1").error);
+  assert.equal(JSON.stringify(p), snapshot);
+  assert.ok(mergeGem(p, "ruby:1").key);
+  assert.equal(p.gems["ruby:1"], 0);
+  assert.equal(p.gems["ruby:2"], 1);
+  const coins = p.coins;
+  assert.ok(unsocketEquipment(p, item.uid, 0).item);
+  assert.equal(p.coins, coins - 15);
+  assert.equal(p.gems["ruby:1"], 1);
+  assert.ok(unsocketEquipment(p, item.uid, 0).error);
+  const spare = makeItem(p, seeded(2), 1, { slot: "ring", tier: 2 });
+  spare.gems = ["ruby:2"];
+  p.inventory.push(spare);
+  assert.ok(salvageEquipment(p, spare.uid).ore);
+  assert.equal(p.gems["ruby:2"], 2);
+  assert.ok(salvageEquipment(p, item.uid).error);
+});
+test("breakthrough and skill training are explicit transactions with realm gates", () => {
+  const p = newProfile(),
+    stats = characterStats(p),
+    before = JSON.stringify(p);
+  assert.ok(breakthrough(p).error);
+  assert.equal(JSON.stringify(p), before);
+  const cost = realmCost(p);
+  p.cultivation = cost.cultivation;
+  p.coins = cost.coins;
+  p.essence = cost.essence;
+  assert.equal(breakthrough(p).realm, 1);
+  assert.equal(p.cultivation, 0);
+  assert.equal(p.coins, 0);
+  assert.equal(p.essence, 0);
+  assert.ok(characterStats(p).hp > stats.hp);
+  const train = skillCost(p, 2);
+  p.cultivation = train.cultivation;
+  p.coins = train.coins;
+  p.essence = 1;
+  assert.equal(trainSkill(p, 2).level, 1);
+  assert.equal(p.essence, 0);
+  assert.ok(trainSkill(p, 2).error);
+});
+test("all nine class skills deal real damage, consume stamina and respect cooldown", () => {
+  for (const cls of CLASSES)
+    for (let i = 0; i < 3; i++) {
+      const g = game(cls.id);
+      sterile(g);
+      g.profile.skillLevels[cls.id] = [1, 1, 1];
+      const e = g.spawn({ x: 0, y: g.player.y - 80 });
+      e.hp = e.maxHP = 100000;
+      e.speed = 0;
+      e.damage = 0;
+      const stamina = g.player.stamina;
+      assert.equal(g.cast(i), true, `${cls.id} skill ${i}`);
+      assert.equal(g.player.stamina, stamina - cls.skills[i].cost);
+      assert.equal(g.cast(i), false);
+      tick(g, 2.3);
+      assert.ok(e.hp < e.maxHP, `${cls.id} skill ${i} damages a target`);
+      assert.ok(g.cooldowns[i] > 0);
+    }
+});
+test("dodge and healing consume resources, and attacks cannot hurt during invulnerability", () => {
+  const g = game();
+  sterile(g);
+  const hp = g.player.hp;
+  g.player.invincible = 0;
+  assert.equal(g.dodge(), true);
+  g.hurt(100);
+  assert.equal(g.player.hp, hp);
+  tick(g, 0.6);
+  g.hurt(100);
+  assert.ok(g.player.hp < hp);
+  const potions = g.profile.potions;
+  assert.equal(g.usePotion(), true);
+  assert.equal(g.profile.potions, potions - 1);
+  assert.equal(g.usePotion(), false);
+  assert.equal(g.profile.potions, potions - 1);
+});
+test("six bosses have different telegraphed patterns and a second phase", () => {
+  const signatures = new Set();
+  for (let region = 0; region < 6; region++) {
+    const g = game("sword", region * 8 + 7);
+    sterile(g);
+    const boss = g.spawn({ boss: true, x: 0, y: g.player.y - 200 });
+    g.bossAbility(boss);
+    signatures.add(
+      `${g.hazards.map((h) => h.kind).join()}/${g.projectiles.map((s) => s.kind).join()}`,
+    );
+    boss.hp = boss.maxHP * 0.4;
+    g.updateEnemies(0.05);
+    assert.equal(boss.phase, 2);
+    assert.ok(g.hazards.length || g.projectiles.length);
+  }
+  assert.equal(signatures.size, 6);
+});
+test("all 48 stages have reachable objective mechanisms and enforce sequential unlocks", () => {
+  assert.equal(STAGES.length, 48);
+  assert.equal(new Set(STAGES.map((s) => s.region)).size, 6);
+  assert.equal(new Set(STAGES.map((s) => s.type)).size, 8);
+  const locked = game();
+  assert.equal(locked.enter(1), false);
+  for (const stage of STAGES) {
+    const g = game("sword", stage.id);
+    sterile(g);
+    if (stage.type === "hunt") {
+      g.mission.kills = stage.target;
+      g.updateMission(0.05);
+    }
+    if (stage.type === "survive") {
+      g.mission.time = stage.target;
+      g.updateMission(0.05);
+    }
+    if (stage.type === "boss") {
+      g.player.x = 0;
+      g.player.y = -510;
+      g.updateMission(0.05);
+      const boss = g.enemies.find((e) => e.boss);
+      assert.ok(boss);
+      g.kill(boss);
+      g.updateMission(0.05);
+    }
+    if (stage.type === "altar")
+      for (const o of g.world.objects) {
+        g.player.x = o.x;
+        g.player.y = o.y;
+        for (let t = 0; t < 482; t++) g.updateMission(0.05);
+      }
+    if (["cache", "rift", "elite"].includes(stage.type))
+      for (const o of g.world.objects) {
+        g.player.x = o.x;
+        g.player.y = o.y;
+        for (let t = 0; t < 485; t++) {
+          g.updateMission(0.05);
+          for (const e of g.enemies.filter((e) => e.hp > 0)) g.kill(e);
+          g.enemies = [];
+        }
+      }
+    if (stage.type === "escort") {
+      const o = g.world.objects[0];
+      for (let t = 0; t < 2400 && !g.mission.finished; t++) {
+        g.player.x = o.x;
+        g.player.y = o.y;
+        g.updateMission(0.05);
+      }
+    }
+    assert.equal(g.mode, "victory", `${stage.id} ${stage.type} completes`);
+    assert.equal(g.claimVictory(), true);
+    const after = JSON.stringify(g.profile);
+    assert.equal(g.claimVictory(), false);
+    assert.equal(JSON.stringify(g.profile), after);
+    assert.equal(g.profile.unlocked, Math.min(47, stage.id + 1));
+  }
+});
+test("checkpoint restores player, loot and partial objective progress without duplicate rewards", () => {
+  const g = game("spear", 1);
+  sterile(g);
+  g.player.x = -370;
+  g.player.y = 530;
+  g.world.objects[0].progress = 13;
+  g.drop(-370, 535, "item", {
+    item: makeItem(g.profile, seeded(39), 1, { tier: 3 }),
+  });
+  const saved = JSON.parse(JSON.stringify(g.toSave()));
+  const restored = new Game(saved, seeded(4));
+  restored.start();
+  assert.equal(restored.profile.classId, "spear");
+  assert.equal(restored.player.x, -370);
+  assert.equal(restored.world.objects[0].progress, 13);
+  assert.equal(restored.drops.length, 1);
+  assert.equal(restored.drops[0].item.tier, 3);
+  restored.world.objects.forEach((o) => (o.done = true));
+  restored.updateMission(0.05);
+  restored.claimVictory();
+  const claimed = JSON.parse(JSON.stringify(restored.toSave())),
+    again = new Game(claimed);
+  again.start();
+  const coins = again.profile.coins;
+  assert.equal(again.claimVictory(), false);
+  assert.equal(again.profile.coins, coins);
+});
+test("achievement rewards cannot be claimed twice and class progress survives a camp switch", () => {
+  const g = game();
+  const p = g.profile;
+  p.stats.forges = 1;
+  const coins = p.coins;
+  assert.ok(claimAchievement(p, "firstForge").achievement);
+  assert.equal(p.coins, coins + 90);
+  assert.ok(claimAchievement(p, "firstForge").error);
+  assert.equal(g.changeClass("spear"), false);
+  g.returnCamp();
+  p.skillLevels.sword[0] = 3;
+  assert.equal(g.changeClass("thunder"), true);
+  assert.equal(p.skillLevels.sword[0], 3);
+  assert.equal(g.profile.classId, "thunder");
 });

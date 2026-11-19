@@ -1,36 +1,36 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import vm from "node:vm";
-
-test("built WeChat entry boots, accepts touches and pauses without browser globals", async () => {
+test("WeChat bundle boots with asset subpackages, multitouch and local saving without DOM globals", async () => {
   const code = await readFile(
-    new URL("../wechat/game.js", import.meta.url),
-    "utf8",
-  );
-  // No window, document, Image or localStorage in this runtime.
-  let nextFrame,
-    touchStart,
-    onHide,
-    now = 0;
-  const text = [];
-  const gradient = { addColorStop() {} };
-  const ctx = new Proxy(
-    {},
-    {
-      get: (obj, key) =>
-        key in obj
-          ? obj[key]
-          : key.startsWith("create")
-            ? () => gradient
-            : key === "fillText"
-              ? (value) => {
-                  text.push(value);
-                }
+      new URL("../wechat/game.js", import.meta.url),
+      "utf8",
+    ),
+    texts = [],
+    images = [],
+    packages = [],
+    saves = [],
+    handlers = {};
+  const gradient = { addColorStop() {} },
+    ctx = new Proxy(
+      {
+        globalAlpha: 1,
+        measureText: (s) => ({ width: String(s).length * 7 }),
+        fillText: (s) => texts.push(String(s)),
+      },
+      {
+        get: (obj, key) =>
+          key in obj
+            ? obj[key]
+            : String(key).startsWith("create")
+              ? () => gradient
               : () => {},
-      set: (obj, key, value) => ((obj[key] = value), true),
-    },
-  );
+        set: (obj, key, value) => ((obj[key] = value), true),
+      },
+    );
+  let nextFrame,
+    now = 0;
   vm.runInNewContext(code, {
     wx: {
       createCanvas: () => ({ getContext: () => ctx }),
@@ -39,36 +39,83 @@ test("built WeChat entry boots, accepts touches and pauses without browser globa
         windowHeight: 844,
         pixelRatio: 3,
       }),
-      getStorageSync: () => ({ best: 7 }),
-      setStorageSync() {},
-      createImage: () => ({ width: 1024, height: 640 }),
-      onTouchStart(fn) {
-        touchStart = fn;
+      getStorageSync: () => null,
+      setStorageSync(key, value) {
+        saves.push({ key, value: JSON.parse(JSON.stringify(value)) });
       },
-      onHide(fn) {
-        onHide = fn;
+      loadSubpackage({ name, success }) {
+        packages.push(name);
+        success();
       },
+      createImage() {
+        const img = { width: 1024, height: 1024 };
+        images.push(img);
+        return img;
+      },
+      createInnerAudioContext: () => ({ play() {}, pause() {}, seek() {} }),
+      onTouchStart: (fn) => (handlers.start = fn),
+      onTouchMove: (fn) => (handlers.move = fn),
+      onTouchEnd: (fn) => (handlers.end = fn),
+      onTouchCancel: (fn) => (handlers.cancel = fn),
+      onHide: (fn) => (handlers.hide = fn),
+      onShow: (fn) => (handlers.show = fn),
     },
-    requestAnimationFrame(fn) {
-      nextFrame = fn;
-    },
+    requestAnimationFrame: (fn) => (nextFrame = fn),
   });
-  function frame() {
-    now += 16.67;
-    nextFrame(now);
-  }
-  frame();
-  assert.ok(text.includes("云岚剑记"));
-  assert.equal(typeof touchStart, "function");
-  // Apply the same portrait letterboxing as a 390 x 844 device.
+  const frame = (count = 1) => {
+    for (let i = 0; i < count; i++) {
+      now += 50;
+      nextFrame(now);
+    }
+  };
   const scale = 390 / 432,
-    offsetY = (844 - 800 * scale) / 2;
-  touchStart({
-    touches: [{ clientX: 216 * scale, clientY: 680 * scale + offsetY }],
-  });
+    offsetY = (844 - 800 * scale) / 2,
+    point = (identifier, x, y) => ({
+      identifier,
+      clientX: x * scale,
+      clientY: y * scale + offsetY,
+    });
   frame();
-  assert.ok(text.includes("气血"), "mapped touch started a battle");
-  onHide();
+  assert.ok(texts.includes("云岚剑记"));
+  assert.deepEqual(packages, ["characters", "world", "sound"]);
+  assert.equal(images.length, 6);
+  assert.ok(images.every((i) => i.src.includes("/assets/")));
+  handlers.start({ changedTouches: [point(2, 216, 655)] });
   frame();
-  assert.ok(text.includes("暂歇片刻"), "backgrounding paused the battle");
+  assert.ok(texts.includes("武力 335"));
+  assert.ok(saves.some((s) => s.key === "yunlan-rpg-v3"));
+  handlers.start({ changedTouches: [point(1, 74, 647)] });
+  handlers.move({ changedTouches: [point(1, 115, 647)] });
+  frame(20);
+  handlers.start({ changedTouches: [point(2, 272, 677)] });
+  handlers.end({ changedTouches: [point(2, 272, 677)] });
+  frame(20);
+  handlers.cancel({ changedTouches: [point(1, 115, 647)] });
+  handlers.hide();
+  frame();
+  assert.ok(texts.includes("暂歇片刻"));
+  const checkpoint = saves.at(-1).value.checkpoint;
+  assert.ok(
+    checkpoint.player.x > 90,
+    "the held joystick moved the hero despite another skill touch",
+  );
+  assert.ok(checkpoint.player.stamina < 100, "the skill spent real stamina");
+});
+test("WeChat main bundle and generated asset packages stay within size budgets", async () => {
+  const config = JSON.parse(
+    await readFile(new URL("../wechat/game.json", import.meta.url), "utf8"),
+  );
+  assert.equal(config.subpackages.length, 3);
+  const main = await stat(new URL("../wechat/game.js", import.meta.url));
+  assert.ok(main.size < 4 * 1024 * 1024);
+  let total = main.size;
+  for (const p of config.subpackages) {
+    const root = new URL(`../wechat/${p.root}assets/`, import.meta.url);
+    let bytes = 0;
+    for (const file of await readdir(root))
+      bytes += (await stat(new URL(file, root))).size;
+    assert.ok(bytes < 4 * 1024 * 1024);
+    total += bytes;
+  }
+  assert.ok(total < 30 * 1024 * 1024);
 });

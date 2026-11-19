@@ -1,9 +1,25 @@
 import { build } from "esbuild";
-import { mkdir, copyFile, cp, rm } from "node:fs/promises";
+import {
+  mkdir,
+  copyFile,
+  cp,
+  rm,
+  readdir,
+  writeFile,
+  stat,
+} from "node:fs/promises";
 // Only generated browser output is removed; source assets and local saves are untouched.
 await rm("dist", { recursive: true, force: true });
 await mkdir("dist", { recursive: true });
-await mkdir("wechat/assets", { recursive: true });
+await rm("wechat/assets", { recursive: true, force: true });
+for (const name of ["characters", "world", "sound"]) {
+  await rm(`wechat/${name}`, { recursive: true, force: true });
+  await mkdir(`wechat/${name}/assets`, { recursive: true });
+  await writeFile(
+    `wechat/${name}/game.js`,
+    "// Asset-only WeChat subpackage.\n",
+  );
+}
 await build({
   entryPoints: ["src/web.js"],
   bundle: true,
@@ -24,8 +40,35 @@ for (const file of ["index.html", "style.css", "manifest.webmanifest"])
   await copyFile(file, "dist/" + file);
 await cp("assets", "dist/assets", {
   recursive: true,
-  filter: (file) => !file.endsWith("hero.png") && !file.endsWith("arena.jpg"),
+  filter: (file) =>
+    !file.endsWith("hero.png") &&
+    !file.endsWith("hero.webp") &&
+    !file.endsWith("arena.jpg") &&
+    !file.endsWith("terrain.png"),
 });
-for (const file of ["arena.jpg", "actors.png"])
-  await copyFile(`assets/${file}`, `wechat/assets/${file}`);
+for (const file of (await readdir("assets")).filter(
+  (name) =>
+    [
+      "arena.jpg",
+      "actors.png",
+      "heroes.png",
+      "props.png",
+      "bosses.png",
+      "terrain.jpg",
+    ].includes(name) || name.endsWith(".mp3"),
+))
+  await copyFile(
+    `assets/${file}`,
+    `wechat/${file.endsWith(".mp3") ? "sound" : ["actors.png", "heroes.png", "bosses.png"].includes(file) ? "characters" : "world"}/assets/${file}`,
+  );
+for (const name of ["characters", "world", "sound"]) {
+  let size = 0;
+  for (const file of await readdir(`wechat/${name}/assets`))
+    size += (await stat(`wechat/${name}/assets/${file}`)).size;
+  if (size >= 4 * 1024 * 1024)
+    throw Error(
+      `WeChat ${name} subpackage exceeds the conservative 4 MiB package budget`,
+    );
+  console.log(`WeChat ${name} assets: ${(size / 1024 / 1024).toFixed(2)} MiB`);
+}
 console.log("Built browser version in dist/ and WeChat mini game in wechat/");
