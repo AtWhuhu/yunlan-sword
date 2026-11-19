@@ -163,11 +163,13 @@ function frame(now) {
       result: "历练结束",
     }[game.mode];
     status.textContent =
-      game.mode === "loot"
-        ? `获得${game.pending.name}，按 1 佩戴，按 2 炼化`
-        : game.mode === "result"
-          ? `历练结束，斩妖${game.kills}只，破境${game.castCount}次`
-          : `${Math.floor(game.elapsed)}息，斩妖${game.kills}只，剑意${Math.floor(game.energy)}，${REALMS[game.realm]}境`;
+      game.mode === "home"
+        ? "山门静候，点击入山试剑开始历练"
+        : game.mode === "loot"
+          ? `获得${game.pending.name}，按 1 佩戴，按 2 炼化`
+          : game.mode === "result"
+            ? `历练结束，斩妖${game.kills}只，破境${game.castCount}次`
+            : `${Math.floor(game.elapsed)}息，斩妖${game.kills}只，剑意${Math.floor(game.energy)}，${REALMS[game.realm]}境`;
   }
   requestAnimationFrame(frame);
 }
