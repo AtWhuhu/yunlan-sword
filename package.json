@@ -1,0 +1,15 @@
+{
+  "name": "yunlan-sword",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "云岚剑记 — 原创Q版爆装横推修仙战斗切片，支持浏览器与微信小游戏",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "npm run build && node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

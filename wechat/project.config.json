@@ -1,0 +1,8 @@
+{
+  "description": "云岚剑记：原创修仙战斗切片",
+  "projectname": "yunlan-sword",
+  "appid": "touristappid",
+  "compileType": "game",
+  "setting": { "es6": true, "minified": true },
+  "libVersion": "3.7.0"
+}

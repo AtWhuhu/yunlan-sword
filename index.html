@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#edf1e8" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="description"
+      content="云岚剑记：原创Q版修仙割草，斩妖爆法宝，一剑破境。六十息战斗试玩。"
+    />
+    <title>云岚剑记 · 一剑横山海</title>
+    <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./assets/icon-192.png" />
+    <link
+      rel="manifest"
+      href="./manifest.webmanifest"
+      crossorigin="use-credentials"
+    />
+    <link
+      rel="preload"
+      href="./assets/yunlan-sans.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="云岚剑记首页"
+        ><span class="brand-mark">岚</span
+        ><span>云岚剑记<small>一剑横山海</small></span></a
+      >
+      <nav>
+        <span class="nav-current">秘境历练</span><a href="#relics">法宝图录</a
+        ><button data-guide>修行小笺</button>
+      </nav>
+      <span class="edition"><i></i> 六十息 · 战斗试玩</span>
+    </header>
+    <main class="layout">
+      <aside class="left-panel">
+        <div class="eyebrow">云 深 不 知 处</div>
+        <h1>剑起青崖<br />问道云间<span>。</span></h1>
+        <p class="intro">不必苦练走位<br />这一回，一剑便斩一片</p>
+        <section class="chapter-card">
+          <div class="chapter-art"></div>
+          <div class="chapter-body">
+            <div class="section-label">当前秘境 <span>卷一</span></div>
+            <h2>青崖试剑</h2>
+            <p>山门之外，墨妖渐起<br />携一柄青锋，试一试身手</p>
+            <div class="chapter-tags">
+              <span>群妖横推</span><span>法宝机缘</span>
+            </div>
+          </div>
+        </section>
+        <div class="record">
+          <span>本机最高斩妖</span><strong id="best">—</strong><span>只</span>
+        </div>
+        <p class="quiet-note">无需登录 · 记录保存在当前设备</p>
+        <a
+          class="feedback-link"
+          href="https://app.devin.ai/sessions/a00189b7f18d4ed6a05bf026737b58ff"
+          target="_blank"
+          rel="noreferrer"
+          >留一笺试玩感受 <span>↗</span></a
+        >
+      </aside>
+      <section class="game-column" aria-label="游戏区域">
+        <div class="game-frame">
+          <canvas
+            id="game"
+            width="432"
+            height="800"
+            tabindex="0"
+            aria-label="云岚剑记，按回车开始，空格破境，P暂停，获得法宝时按1佩戴或2炼化"
+          ></canvas
+          ><noscript><p>请启用 JavaScript 开始试玩</p></noscript>
+        </div>
+        <div class="game-under">
+          <span><i></i><b id="live-state">静候入山</b></span
+          ><button data-guide>玩法说明 <span>↗</span></button>
+        </div>
+        <p id="game-status" class="sr-only" aria-live="polite"></p>
+      </section>
+      <aside class="right-panel">
+        <section class="trial-info">
+          <div class="section-label">此行修行 <span>历练札记</span></div>
+          <div class="trial-heading">
+            <span class="tiny-seal">剑</span>
+            <div>
+              <h2>六十息，试锋芒</h2>
+              <p>斩妖 · 得宝 · 破境</p>
+            </div>
+          </div>
+          <div class="live-stats">
+            <div><strong id="live-kills">0</strong><span>已斩妖灵</span></div>
+            <div>
+              <strong id="live-realm">炼气</strong><span>当前境界</span>
+            </div>
+            <div>
+              <strong id="live-relics">0 / 3</strong><span>本命法宝</span>
+            </div>
+          </div>
+        </section>
+        <section id="relics" class="relics">
+          <div class="section-label">此间灵宝 <span>可拾取</span></div>
+          <div id="relic-list"></div>
+          <p class="relic-note">佩戴，变换剑招<br />或炼化入体，提前一剑破境</p>
+        </section>
+        <section class="controls">
+          <div class="section-label">入门只需三步</div>
+          <ol>
+            <li>
+              <span>壹</span>
+              <div>
+                <strong>放手斩群妖</strong>
+                <p>御剑自动出招，无需走位</p>
+              </div>
+            </li>
+            <li>
+              <span>贰</span>
+              <div>
+                <strong>灵宝择机缘</strong>
+                <p>佩戴新法宝，或炼化换爆发</p>
+              </div>
+            </li>
+            <li>
+              <span>叁</span>
+              <div>
+                <strong>满剑意，点破境</strong>
+                <p>横扫妖群，踏入下一境界</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+        <div class="keyboard-hint">
+          <kbd>空格</kbd> 破境 <span>·</span> <kbd>P</kbd> 暂停
+        </div>
+      </aside>
+    </main>
+    <footer>
+      <span>云岚剑记</span><span>原创修仙战斗切片 · 非正式发行版本</span
+      ><span>愿君此去，一剑长明</span>
+    </footer>
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
