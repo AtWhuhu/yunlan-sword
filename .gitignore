@@ -1,0 +1,6 @@
+node_modules/
+dist/
+wechat/game.js
+wechat/assets/
+.DS_Store
+*.log
