@@ -2,6 +2,7 @@ import { Game, W, H, REALMS } from "./engine.js";
 import { View } from "./render.js";
 import { AudioMixer } from "./audio.js";
 import { cleanProfile } from "./profile.js";
+import { bindImportPicker } from "./file-import.js";
 const KEY = "yunlan-rpg-v3";
 let saved = null,
   storageFailed = false;
@@ -142,6 +143,7 @@ document.querySelectorAll("[data-guide]").forEach((el) =>
   }),
 );
 const saveFile = document.querySelector("#save-file");
+const importPicker = bindImportPicker(canvas, saveFile, () => game.events);
 saveFile.addEventListener("change", async () => {
   const file = saveFile.files?.[0];
   saveFile.value = "";
@@ -194,7 +196,7 @@ function frame(now) {
   for (const event of game.events.splice(0)) {
     if (event.type === "save") persist();
     else if (event.type === "export") exportSave();
-    else if (event.type === "import") saveFile.click();
+    else if (event.type === "import") importPicker.request();
     audio.event(event);
   }
   uiClock += dt;
