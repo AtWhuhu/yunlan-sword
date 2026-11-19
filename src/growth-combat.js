@@ -228,13 +228,20 @@ export function growthKill(g, enemy) {
     );
   }
   if (g.growth?.burst && !(g.growthBurstClock > 0)) {
-    g.growthBurstClock = 4;
+    g.growthBurstClock = Math.max(1, 4 - (g.growth.burstReduction || 0));
     g.effect("spin", enemy.x, enemy.y, {
       r: 130,
       color: "#ffb180",
       life: 0.5,
       max: 0.5,
     });
-    g.radialDamage(enemy.x, enemy.y, 130, g.stats.atk * 0.9, 0, true);
+    g.radialDamage(
+      enemy.x,
+      enemy.y,
+      130,
+      g.stats.atk * (0.9 + (g.growth.burstAmp || 0)),
+      0,
+      true,
+    );
   }
 }

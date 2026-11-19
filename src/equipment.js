@@ -1,3 +1,4 @@
+import { GEAR_SETS } from "./late-content.js";
 export const SLOTS = ["weapon", "robe", "crown", "boots", "ring", "charm"];
 export const SLOT_NAMES = {
   weapon: "武器",
@@ -121,6 +122,13 @@ export function makeItem(profile, random, stage = 0, options = {}) {
   }
   return {
     uid: `i${++profile.seq}`,
+    setId:
+      tier >= 2 &&
+      Math.max(-1, ...(profile.completed || [])) >= 14 &&
+      (options.boss || random() < 0.3)
+        ? Object.keys(GEAR_SETS)[Math.min(2, Math.floor(random() * 3))]
+        : null,
+    refined: false,
     slot,
     tier,
     level,
@@ -191,8 +199,12 @@ export function equipped(profile, uid) {
 export function mergeCandidates(profile) {
   const groups = new Map();
   for (const item of profile.inventory)
-    if (!equipped(profile, item.uid) && item.tier < 5) {
-      const key = `${item.slot}:${item.tier}`;
+    if (
+      !equipped(profile, item.uid) &&
+      item.tier < 5 &&
+      profile.progression?.reroll?.uid !== item.uid
+    ) {
+      const key = `${item.slot}:${item.tier}:${item.setId || "plain"}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(item);
     }
@@ -214,10 +226,13 @@ export function mergeEquipment(profile, uids) {
       (i) =>
         i.slot !== main.slot ||
         i.tier !== main.tier ||
+        i.setId !== main.setId ||
+        profile.progression?.reroll?.uid === i.uid ||
+        (i !== main && i.refined) ||
         equipped(profile, i.uid),
     )
   )
-    return { error: "三件须同部位同品质，且未穿戴" };
+    return { error: "三件须同部位同品质同套系；待定洗炼或已精炼副料不能合成" };
   const cost = 35 * (main.tier + 1);
   if (profile.coins < cost) return { error: `需要 ${cost} 灵石` };
   // Validation precedes every mutation. Strongest input keeps its forge and gems.
@@ -265,7 +280,12 @@ export function quickMergeEquipment(profile, apply = false) {
       .map((g) => ({
         ...g,
         items: g.items.filter(
-          (i) => i.tier <= 2 && i.forge === 0 && !i.gems.length,
+          (i) =>
+            i.tier <= 2 &&
+            i.forge === 0 &&
+            !i.gems.length &&
+            !i.setId &&
+            !i.refined,
         ),
       }))
       .find(
@@ -327,6 +347,8 @@ export function mergeGem(profile, key) {
 export function salvageEquipment(profile, uid) {
   const item = profile.inventory.find((i) => i.uid === uid);
   if (!item || equipped(profile, uid)) return { error: "穿戴中的装备不能分解" };
+  if (profile.progression?.reroll?.uid === uid)
+    return { error: "请先处理这件灵器的待定洗炼" };
   for (const key of item.gems) profile.gems[key] = (profile.gems[key] || 0) + 1;
   profile.inventory = profile.inventory.filter((i) => i.uid !== uid);
   const ore = 2 + item.tier * 3 + Math.floor(item.forge / 2);
@@ -341,7 +363,10 @@ export function bulkSalvageEquipment(profile, maxTier = 1, apply = false) {
       i.tier <= maxTier &&
       !equipped(profile, i.uid) &&
       i.forge === 0 &&
-      !i.gems.length,
+      !i.gems.length &&
+      !i.setId &&
+      !i.refined &&
+      profile.progression?.reroll?.uid !== i.uid,
   );
   const ore = items.reduce((n, i) => n + 2 + i.tier * 3, 0),
     coins = items.reduce((n, i) => n + 7 + i.level * 2, 0);

@@ -18,6 +18,20 @@ import {
 } from "./farming.js";
 import { updateFarming } from "./farming-combat.js";
 import {
+  advanceProgression,
+  grantProgression,
+  withProgression,
+  recordProgressionKill,
+} from "./progression.js";
+import {
+  newChallenge,
+  cleanChallenge,
+  claimChallenge,
+  challengeName,
+  recordChallengeStart,
+} from "./trials.js";
+import { updateChallenge } from "./trials-combat.js";
+import {
   grow as performGrowth,
   growthBonuses,
   growthUnlocked,
@@ -107,7 +121,7 @@ export class Game {
   refreshStats(heal = false) {
     const old = this.stats?.hp || 0;
     this.stats = characterStats(this.profile);
-    this.growth = growthBonuses(this.profile);
+    this.growth = withProgression(this.profile, growthBonuses(this.profile));
     if (this.player) {
       this.player.hp =
         this.mode === "dead"
@@ -173,6 +187,20 @@ export class Game {
     }
     const checkpoint = this.profile.checkpoint;
     if (
+      checkpoint?.mission?.challenge &&
+      checkpoint.worldVersion !== WORLD_VERSION
+    ) {
+      this.enter(
+        Math.min(
+          this.profile.unlocked,
+          checkpoint.mission.challenge.returnStage || 0,
+        ),
+        { camp: true, freeEntry: true },
+      );
+      this.notify("试炼场景更新，请重新入境；已领记录保留");
+      return;
+    }
+    if (
       checkpoint &&
       Number.isInteger(checkpoint.stageId) &&
       checkpoint.stageId >= 0 &&
@@ -214,8 +242,14 @@ export class Game {
       checkpoint = null,
       farming = false,
       freeEntry = false,
+      challenge = null,
     } = {},
   ) {
+    if (
+      challenge &&
+      (!cleanChallenge(challenge, this.profile) || camp || farming)
+    )
+      return false;
     if (
       !this.profile ||
       !Number.isInteger(stageId) ||
@@ -331,6 +365,13 @@ export class Game {
       rewarded: false,
     };
     if (farming) this.world.objects = [];
+    if (challenge) {
+      this.world.objects = [];
+      this.world.props = [];
+      this.mission.challenge = challenge;
+      recordChallengeStart(this.profile, challenge);
+      this.trialHazardClock = 8;
+    }
     this.player = {
       ...this.world.layout.spawn,
       hp: this.stats.hp,
@@ -342,9 +383,13 @@ export class Game {
       shield: 0,
       step: 0,
     };
+    if (challenge) {
+      this.player.x = 0;
+      this.player.y = 0;
+    }
     if (checkpoint) this.restore(checkpoint);
     this.camera = { x: this.player.x, y: this.player.y };
-    if (!camp && !checkpoint)
+    if (!camp && !checkpoint && !challenge)
       for (let i = 0; i < 5; i++)
         this.spawn({
           x: this.player.x + (i - 2) * 49,
@@ -356,13 +401,19 @@ export class Game {
       this.notify(
         camp
           ? "云岚宗 · 靠近灵泉可恢复气血"
-          : `${this.region.name} · ${this.stage.name}`,
+          : challenge
+            ? `${challengeName(challenge)} · 击鼓后三波`
+            : `${this.region.name} · ${this.stage.name}`,
       );
     this.emit("scene", { music: camp ? "camp" : this.region.music });
     this.saveNow();
     return true;
   }
   restore(cp) {
+    if (cp.mission?.challenge) {
+      this.world.props = [];
+      this.world.objects = [];
+    }
     const p = cp.player || {};
     this.player.x = clamp(
       finite(p.x),
@@ -404,6 +455,27 @@ export class Game {
       cp.mission?.paid === true &&
       this.profile.completed.includes(this.stageId);
     this.mission.farm = cp.mission?.farm === true || !!this.farmRun;
+    if (cp.mission?.challenge) {
+      const c = cleanChallenge(cp.mission.challenge, this.profile);
+      if (!c) {
+        this.inCamp = true;
+        this.world = makeWorld(this.stageId, true);
+        this.mission.finished = false;
+        this.mission.claimed = true;
+        this.mission.paid = false;
+        this.enemies = [];
+        this.drops = [];
+        return;
+      }
+      this.mission.challenge = c;
+      this.world.objects = [];
+      this.world.props = [];
+      this.mission.farm = false;
+      this.mission.paid = false;
+      this.mission.finished = c.finished;
+      this.mission.claimed = c.claimed;
+      if (c.finished) this.mode = "victory";
+    }
     if (this.mission.farm) {
       this.world.objects = [];
       if (!this.farmRun) this.paused = true;
@@ -662,6 +734,7 @@ export class Game {
       abilityClock: boss ? 2.5 : elite ? 4 : 2 + this.random(),
       goalId: options.goalId || null,
       guardFor: options.guardFor || null,
+      trial: !!this.mission.challenge,
     };
     if (
       !canStand(this.world, e.x, e.y) ||
@@ -1192,7 +1265,9 @@ export class Game {
     this.comboClock = 2;
     this.maxCombo = Math.max(this.combo, this.maxCombo);
     this.profile.stats.kills++;
-    awardKillGrowth(this.profile, e);
+    if (this.mission.challenge)
+      recordProgressionKill(this.profile, e, this.stageId, false);
+    else awardKillGrowth(this.profile, e, this.stageId);
     const trait = this.profile.inventory.find(
       (i) => i.uid === this.profile.equipped.weapon,
     )?.trait;
@@ -1224,6 +1299,26 @@ export class Game {
     this.mission.kills++;
     if (e.huntCaptain)
       this.mission.commanders = (this.mission.commanders || 0) + 1;
+    if (this.mission.challenge) {
+      if (e.elite) {
+        this.profile.stats.eliteKills++;
+        this.mission.elites++;
+      }
+      if (e.boss) {
+        this.profile.stats.bossKills++;
+        this.emit("bossDown");
+        this.shake = 0.5;
+      }
+      this.corpses.push({ ...e, life: 0.42 });
+      this.burst(
+        e.x,
+        e.y,
+        e.boss ? "#ffdf9d" : "#9dd3b9",
+        e.boss ? 45 : 10,
+        e.boss ? 2 : 1,
+      );
+      return;
+    }
     const coins = 1 + Math.floor(this.random() * 3) + this.stage.region;
     if (this.farmRun) earnFarmCoins(this.profile, coins);
     else this.profile.coins += coins;
@@ -1319,6 +1414,8 @@ export class Game {
           !this.mission.farm &&
           item.tier < p.settings.salvageFloor &&
           item.forge === 0 &&
+          !item.setId &&
+          !item.refined &&
           !item.gems.length;
       if (automatic) {
         const ore = 2 + item.tier * 3;
@@ -1438,6 +1535,29 @@ export class Game {
     this.notify(result.error || `养成已更新 · 武力 ${this.stats.power}`);
     return result;
   }
+  advance(action, id, uid) {
+    const hp = this.player?.hp,
+      result = advanceProgression(this.profile, action, id, uid, this.random);
+    if (!result.error) {
+      this.refreshStats();
+      if (this.player) this.player.hp = Math.min(hp, this.stats.hp);
+      this.emit("craft");
+      this.saveNow();
+    }
+    this.notify(result.error || `进阶已更新 · 武力 ${this.stats.power}`);
+    return result;
+  }
+  beginTrial(kind, id) {
+    const c = newChallenge(this.profile, kind, id);
+    if (c.error) {
+      this.notify(c.error);
+      return c;
+    }
+    c.returnStage = this.mission?.challenge?.returnStage ?? this.stageId;
+    if (!this.enter(0, { freeEntry: true, challenge: c }))
+      return { error: "先收取当前战场的遗留灵器" };
+    return { ok: true };
+  }
   claimStory(id) {
     const result = performStory(this.profile, id);
     if (!result.error) {
@@ -1495,12 +1615,15 @@ export class Game {
     let changes = 0;
     const before = this.stats.power;
     for (const slot of SLOTS) {
-      const best = this.profile.inventory
-          .filter((i) => i.slot === slot)
-          .sort((a, b) => itemPower(b) - itemPower(a))[0],
-        current = this.profile.inventory.find(
+      const current = this.profile.inventory.find(
           (i) => i.uid === this.profile.equipped[slot],
-        );
+        ),
+        best = this.profile.inventory
+          .filter(
+            (i) =>
+              i.slot === slot && (!current?.setId || i.setId === current.setId),
+          )
+          .sort((a, b) => itemPower(b) - itemPower(a))[0];
       if (best && (!current || itemPower(best) > itemPower(current))) {
         this.profile.equipped[slot] = best.uid;
         changes++;
@@ -1510,7 +1633,7 @@ export class Game {
     this.notify(
       changes
         ? `一键穿戴 · 武力 +${this.stats.power - before}`
-        : "当前已是最优穿戴",
+        : "保留当前套系 · 已是最佳面板",
     );
     this.saveNow();
     return changes;
@@ -1543,6 +1666,17 @@ export class Game {
   }
   claimVictory() {
     if (!this.mission.finished || this.mission.claimed) return false;
+    if (this.mission.challenge) {
+      const result = claimChallenge(this.profile, this.mission.challenge);
+      if (result.error) {
+        this.notify(result.error);
+        return false;
+      }
+      this.mission.claimed = true;
+      this.refreshStats();
+      this.saveNow();
+      return true;
+    }
     const p = this.profile,
       first = !p.completed.includes(this.stageId),
       reward = this.stage;
@@ -1560,6 +1694,10 @@ export class Game {
       if (this.stageId === 2) p.growth.eggs++;
       p.unlocked = Math.min(47, Math.max(p.unlocked, this.stageId + 1));
       p.stats.clears = p.completed.length;
+      grantProgression(p);
+      if (p.completed.length >= 9)
+        p.progression.feathers += 3 + this.stage.region;
+      if (p.completed.length >= 11) p.progression.ink += 2;
       const gift = makeItem(p, this.random, this.stageId, {
         tier:
           this.stage.type === "boss"
@@ -1586,6 +1724,13 @@ export class Game {
     return true;
   }
   nextStage() {
+    if (this.mission?.challenge) {
+      const c = this.mission.challenge;
+      this.claimVictory();
+      return c.kind === "tower" && this.mission.claimed
+        ? this.beginTrial("tower", Math.min(30, c.id + 1)).ok === true
+        : false;
+    }
     this.claimVictory();
     this.collectNearby(true);
     if (
@@ -1611,7 +1756,10 @@ export class Game {
         return false;
       }
     }
-    return this.enter(this.profile.stage || 0, { camp: true });
+    return this.enter(
+      this.mission?.challenge?.returnStage ?? this.profile.stage ?? 0,
+      { camp: true },
+    );
   }
   cacheStatus(o) {
     const guards = this.enemies.filter((e) => e.hp > 0 && e.goalId === o.id);
@@ -1636,6 +1784,21 @@ export class Game {
     };
   }
   objective() {
+    if (this.mission?.challenge) {
+      const c = this.mission.challenge;
+      return {
+        title: challengeName(c),
+        detail: c.finished
+          ? c.rewarded
+            ? "试炼已清 · 材料已领取"
+            : "重修已清 · 不重复产出材料"
+          : c.wave
+            ? `第${c.wave}/3波 · 余${this.enemies.filter((e) => e.hp > 0).length}名 · 斩尽开下一波`
+            : `击鼓倒计时 ${Math.ceil(c.clock)}息 · 三波试炼`,
+        ratio: c.finished ? 1 : Math.max(0, c.wave - 1) / 3,
+        target: c.finished ? null : this.nearest(Infinity),
+      };
+    }
     if (this.mission?.farm) {
       const run = this.farmRun;
       return {
@@ -1754,6 +1917,10 @@ export class Game {
     this.saveNow();
   }
   updateMission(dt) {
+    if (this.mission.challenge) {
+      updateChallenge(this, dt);
+      return;
+    }
     if (this.mission.farm) {
       if (this.farmRun) this.mission.time += dt;
       return;
@@ -2185,7 +2352,8 @@ export class Game {
     this.enemies = this.enemies.filter(
       (e) =>
         e.hp > 0 &&
-        (e.boss ||
+        (e.trial ||
+          e.boss ||
           e.elite ||
           e.goalId ||
           e.guardFor ||
@@ -2396,6 +2564,7 @@ export class Game {
     this.ambientClock -= dt;
     if (
       this.ambientClock <= 0 &&
+      !this.mission.challenge &&
       this.stage.region > 0 &&
       !this.mission.finished
     ) {
@@ -2407,6 +2576,7 @@ export class Game {
     }
     if (
       this.spawnClock <= 0 &&
+      !this.mission.challenge &&
       this.enemies.length < 54 &&
       !this.mission.finished
     ) {

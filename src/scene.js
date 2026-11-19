@@ -1,6 +1,8 @@
 import { Painter, C } from "./ui.js";
 import { drawPet } from "./pet-art.js";
 import { ARTIFACTS } from "./growth.js";
+import { mountedFlight, drawFlight } from "./flight-art.js";
+import { TITLES } from "./late-content.js";
 import { W, H, REALMS, CLASSES } from "./content.js";
 import { QUALITY, GEM_TYPES } from "./equipment.js";
 import { project, unproject, GROUND } from "./space.js";
@@ -293,6 +295,20 @@ export class Scene extends Painter {
       ? Math.abs(Math.sin(g.player.step)) * 5
       : Math.sin(g.visualTime * 2) * 1.2;
     this.shadow(p.x, p.y + 2, 22, 0.4);
+    if (mountedFlight(g.profile))
+      drawFlight(
+        this,
+        g.profile.progression.flight,
+        p.x,
+        p.y - 5,
+        Math.atan2(
+          Math.sin(g.facing) * GROUND.sy,
+          Math.cos(g.facing) * GROUND.sx,
+        ),
+        0.9,
+        g.visualTime,
+        !!moving,
+      );
     this.ellipse(p.x, p.y, 29, 14, "#a2e5bf12", "#d6f2c48c");
     if (g.player.shield > 0)
       this.ellipse(p.x, p.y - 40, 39, 53, "#ffe2a91a", "#f4d696a9", 2);
@@ -313,7 +329,7 @@ export class Scene extends Painter {
       256,
       320,
       p.x,
-      p.y - 2 - bob,
+      p.y - 2 - bob - (mountedFlight(g.profile) ? 8 : 0),
       104,
       pose === 3 ? Math.cos(g.facing) >= 0 : Math.cos(g.facing) < 0,
       alpha,
@@ -331,6 +347,8 @@ export class Scene extends Painter {
         );
       }
     this.bar(p.x - 20, p.y + 10, 40, 4, g.player.hp / g.stats.hp);
+    const title = TITLES.find((t) => t.id === g.profile.progression?.title);
+    if (title) this.text(title.name, p.x, p.y - 94, 9, "#efdba0", "center");
   }
   enemy(e) {
     const g = this.game,
@@ -970,7 +988,10 @@ export class Scene extends Painter {
     if (!g.inCamp)
       this.hotspot("questinfo", 12, 116, 408, 57, () => {
         if (g.mission.finished) g.mode = "victory";
-        else this.open("map");
+        else if (g.mission.challenge) {
+          this.lateTab = "trials";
+          this.open("progression");
+        } else this.open("map");
       });
     this.minimap();
     if (g.mission.finished)
@@ -987,7 +1008,17 @@ export class Scene extends Painter {
         "secondary",
       );
     if (!g.inCamp && !g.mission.finished) {
-      this.text(g.world.layout.rule, 24, 192, 11, C.gold, "left", "600");
+      this.text(
+        g.mission.challenge
+          ? "宗门演武庭 · 限次材料，无普通掉落"
+          : g.world.layout.rule,
+        24,
+        192,
+        11,
+        C.gold,
+        "left",
+        "600",
+      );
       if (o.target)
         this.button(
           "navigate",

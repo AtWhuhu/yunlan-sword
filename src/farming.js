@@ -1,6 +1,7 @@
 import { STAGES } from "./content.js";
 import { makeItem, GEM_TYPES } from "./equipment.js";
 import { growthLevel, growthUnlocked } from "./growth.js";
+import { recordProgressionKill } from "./progression.js";
 import { seeded } from "./world.js";
 
 const integer = (value, fallback = 0, min = 0, max = 1e9) =>
@@ -225,6 +226,8 @@ export function canAutoSell(p, item, floor) {
     item.tier <= floor &&
     item.tier < 5 &&
     item.forge === 0 &&
+    !item.setId &&
+    !item.refined &&
     Array.isArray(item.gems) &&
     item.gems.length === 0 &&
     !Object.values(p.equipped).includes(item.uid)
@@ -248,7 +251,8 @@ export function receiveFarmItem(p, run, item) {
   p.stats.loot++;
   return true;
 }
-export function awardKillGrowth(p, enemy) {
+export function awardKillGrowth(p, enemy, stageId = p.stage || 0) {
+  recordProgressionKill(p, enemy, stageId);
   if (growthUnlocked(p, "pets")) {
     if (p.stats.kills % 8 === 0) p.growth.petFood++;
     if (enemy.elite) p.growth.petSigils += 2;
@@ -329,7 +333,7 @@ export function settleOffline(p, now = Date.now()) {
     p.stats.kills++;
     p.cultivation += elite ? 20 : 1;
     if (elite) p.stats.eliteKills++;
-    awardKillGrowth(p, enemy);
+    awardKillGrowth(p, enemy, stage.id);
     if (item) receiveFarmItem(p, run, item);
     if (elite || random() < 0.17) p.ore += elite ? 3 : 1;
     if (random() < 0.025) {

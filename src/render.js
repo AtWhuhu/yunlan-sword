@@ -30,6 +30,9 @@ import {
 import { realmCost, skillCost } from "./profile.js";
 import { clamp } from "./world.js";
 import { drawGrowth } from "./growth-view.js";
+import { GEAR_SETS } from "./late-content.js";
+import { drawTrialResult } from "./trials-view.js";
+import { drawProgression } from "./progression-view.js";
 import { drawStory } from "./story-view.js";
 import { storyReady } from "./story.js";
 import { drawFarming } from "./farming-view.js";
@@ -397,7 +400,7 @@ export class View extends Scene {
         i === 5 ? C.gold : C.muted,
       );
     });
-    this.button("equipBest", "穿戴最优", 22, 333, 92, 34, () => g.equipBest());
+    this.button("equipBest", "保套择装", 22, 333, 92, 34, () => g.equipBest());
     this.button(
       "vault",
       `宝库(${p.vault.length})`,
@@ -791,6 +794,14 @@ export class View extends Scene {
       C.muted,
     );
     this.line({ x: 39, y: 184 }, { x: 393, y: 184 }, C.line);
+    if (item.setId || item.refined)
+      this.text(
+        `${GEAR_SETS[item.setId]?.name || "无套系"}${item.refined ? " · 已精炼" : ""} · 自动整理保留`,
+        104,
+        175,
+        10,
+        C.gold,
+      );
     const stats = itemStats(item),
       worn = p.inventory.find((i) => i.uid === p.equipped[item.slot]),
       compare = worn ? itemStats(worn) : null;
@@ -1324,14 +1335,17 @@ export class View extends Scene {
     );
     this.tabs(
       [
-        ["realm", "境界与职业"],
-        ["skills", "职业法诀"],
-        ["journey", "修行历程"],
+        ["realm", "境界"],
+        ["skills", "法诀"],
+        ["journey", "历程"],
         ["growth", "养成阁"],
+        ["progression", "进阶阁"],
       ],
       this.cultivationTab,
       (id) =>
-        id === "growth" ? this.open("growth") : (this.cultivationTab = id),
+        ["growth", "progression"].includes(id)
+          ? this.open(id)
+          : (this.cultivationTab = id),
     );
     if (this.cultivationTab === "skills") {
       g.cls.skills.forEach((skill, i) => {
@@ -1811,6 +1825,10 @@ export class View extends Scene {
     );
   }
   result() {
+    if (this.game.mission?.challenge) {
+      drawTrialResult(this);
+      return;
+    }
     const g = this.game,
       p = g.profile,
       won = g.mode === "victory",
@@ -2072,6 +2090,7 @@ export class View extends Scene {
           "forge",
           "cultivation",
           "growth",
+          "progression",
           "story",
           "farming",
           "settings",
@@ -2121,6 +2140,9 @@ export class View extends Scene {
   }
   growth() {
     drawGrowth(this);
+  }
+  progression() {
+    drawProgression(this);
   }
   story() {
     drawStory(this);

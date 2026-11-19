@@ -1,7 +1,13 @@
 import { CLASSES, REALMS, ACHIEVEMENTS } from "./content.js";
 import { SLOTS, GEM_TYPES, itemStats, makeItem } from "./equipment.js";
+import { GEAR_SETS } from "./late-content.js";
 import { newGrowth, cleanGrowth, growthBonuses } from "./growth.js";
 import { newFarming, cleanFarming } from "./farming.js";
+import {
+  newProgression,
+  cleanProgression,
+  withProgression,
+} from "./progression.js";
 const number = (v, fallback = 0, max = 1e9) =>
   Number.isFinite(v) ? Math.max(0, Math.min(max, v)) : fallback;
 const integer = (v, fallback = 0, max = 1e9) =>
@@ -29,6 +35,10 @@ function cleanItems(list, limit, ids) {
             : null,
         level: integer(i.level, 1, 60) || 1,
         forge: integer(i.forge, 0, 12),
+        setId: Object.prototype.hasOwnProperty.call(GEAR_SETS, i.setId)
+          ? i.setId
+          : null,
+        refined: i.refined === true,
         name: typeof i.name === "string" ? i.name.slice(0, 24) : "无名灵器",
         gems: (Array.isArray(i.gems) ? i.gems : [])
           .filter(validGem)
@@ -73,6 +83,7 @@ export function newProfile(classId = "sword", random = Math.random) {
     gems: {},
     growth: newGrowth(),
     farming: newFarming(),
+    progression: newProgression(),
     skillLevels: { sword: [1, 1, 0], thunder: [1, 1, 0], spear: [1, 1, 0] },
     claimed: [],
     stats: {
@@ -165,6 +176,7 @@ export function cleanProfile(raw) {
         : raw.settings?.[key] !== false;
   p.growth = cleanGrowth(raw.growth, p);
   p.farming = cleanFarming(raw.farming, p);
+  p.progression = cleanProgression(raw.progression, p);
   // Checkpoint is validated separately by the world engine before use.
   p.checkpoint =
     raw.checkpoint && typeof raw.checkpoint === "object"
@@ -198,7 +210,7 @@ export function characterStats(profile) {
     const value = itemStats(item);
     for (const key of Object.keys(value)) s[key] += value[key];
   }
-  const growth = growthBonuses(profile);
+  const growth = withProgression(profile, growthBonuses(profile));
   for (const key of [
     "atk",
     "hp",
@@ -227,7 +239,11 @@ export function characterStats(profile) {
       r * 40 +
       growth.regen * 16 +
       growth.speed * 2 +
-      s.skillHaste * 600,
+      s.skillHaste * 600 +
+      (growth.chain || 0) * 90 +
+      (growth.burst ? 120 : 0) +
+      (growth.ward || 0) * 800 +
+      (growth.healKill || 0) * 8000,
   );
   return s;
 }
