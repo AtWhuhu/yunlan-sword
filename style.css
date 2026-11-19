@@ -1,6 +1,6 @@
 @font-face {
   font-family: "Yunlan Sans";
-  src: url("./assets/yunlan-sans.woff2") format("woff2");
+  src: url("./assets/yunlan-sans.woff2?v=3") format("woff2");
   font-display: swap;
 }
 :root {

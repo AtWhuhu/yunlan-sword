@@ -86,4 +86,4 @@ git diff --check
 
 没有导入参考游戏的代码、角色、名称、画面、界面或文案。角色、首领、环境图集和纹理由本项目生成并处理；图标、武器轨迹、粒子、光效和界面由 Canvas 绘制。2.5D 是固定俯视地面压缩投影，不是可旋转全 3D。
 
-全部音乐与音效由 `scripts/compose_music.py` 原创旋律和合成器生成，无外部采样；重新生成需要 Python 3、numpy 与 ffmpeg，正常构建不需要。中文字体为 Noto Sans SC 本地子集，SIL OFL 1.1 许可见 `assets/FONT-LICENSE.txt`，未覆盖新字时使用系统中文字体回退。商标检索、发行资质与素材权利审查尚不等于完成。
+全部音乐与音效由 `scripts/compose_music.py` 原创旋律和合成器生成，无外部采样；重新生成需要 Python 3、numpy 与 ffmpeg，正常构建不需要。中文字体为 Noto Sans SC 本地子集，SIL OFL 1.1 许可见 `assets/FONT-LICENSE.txt`。修改中文文案后，用 `python scripts/subset_font.py /path/to/NotoSansSC.ttf` 更新字库（需要 fonttools 与 brotli）；测试会校验当前全部界面中文字形覆盖，不能依赖设备恰好有中文回退字体。商标检索、发行资质与素材权利审查尚不等于完成。
