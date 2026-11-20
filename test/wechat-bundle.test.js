@@ -78,7 +78,7 @@ test("WeChat bundle boots with asset subpackages, multitouch and local saving wi
   frame();
   assert.ok(texts.includes("云岚剑记"));
   assert.deepEqual(packages, ["characters", "world", "sound"]);
-  assert.equal(images.length, 9);
+  assert.equal(images.length, 11);
   for (const name of [
     "cloudwake-hub.webp",
     "cloudwake-icons.webp",
@@ -91,13 +91,13 @@ test("WeChat bundle boots with asset subpackages, multitouch and local saving wi
   assert.ok(texts.some((s) => /^武力 \d+$/.test(s)));
   assert.ok(!texts.some((s) => /Q ·|E ·|空格 ·/.test(s)));
   assert.ok(saves.some((s) => s.key === "yunlan-rpg-v3"));
-  handlers.start({ changedTouches: [point(1, 74, 647)] });
-  handlers.move({ changedTouches: [point(1, 115, 647)] });
+  handlers.start({ changedTouches: [point(1, 60, 413)] });
+  handlers.move({ changedTouches: [point(1, 101, 413)] });
   frame(20);
-  handlers.start({ changedTouches: [point(2, 272, 677)] });
-  handlers.end({ changedTouches: [point(2, 272, 677)] });
+  handlers.start({ changedTouches: [point(2, 274, 440)] });
+  handlers.end({ changedTouches: [point(2, 274, 440)] });
   frame(20);
-  handlers.cancel({ changedTouches: [point(1, 115, 647)] });
+  handlers.cancel({ changedTouches: [point(1, 101, 413)] });
   handlers.hide();
   frame();
   assert.ok(texts.includes("暂歇片刻"));

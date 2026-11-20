@@ -1,5 +1,6 @@
 import { FLIGHTS } from "./late-content.js";
 import { progressionUnlocked } from "./progression.js";
+import { drawGrowthItem } from "./system-art.js";
 export function mountedFlight(p) {
   const q = p.progression;
   return q?.riding &&
@@ -22,6 +23,10 @@ export function drawFlight(
   const spec = FLIGHTS[id];
   if (!spec) return;
   const c = v.ctx;
+  if(v.assets.cloudwakeGrowth?.width){
+    c.save();c.translate(x,y+Math.sin(time*3)*2);c.rotate(angle);
+    drawGrowthItem(v,{leaf:0,ember:1,stone:2}[id],0,0,110*scale);c.restore();return;
+  }
   c.save();
   c.translate(x, y + Math.sin(time * 3) * 2);
   c.rotate(angle);

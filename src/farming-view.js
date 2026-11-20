@@ -19,7 +19,7 @@ export function drawFarming(v) {
   if (run) {
     const preview =
       run.kind === "offline" ? offlinePreview(run) : { elapsed: run.elapsed };
-    v.rect(24, 200, 384, 340, 12, "#234b37", C.gold + "66");
+    v.rect(24, 200, 384, 340, 12, "#2a304b", C.gold + "66");
     v.text(
       `${REGIONS[STAGES[run.stageId].region].name} · ${run.kind === "offline" ? "离线巡猎" : "在线挂机"}`,
       216,
@@ -111,7 +111,7 @@ export function drawFarming(v) {
       g.saveNow();
     },
   );
-  v.rect(24, 247, 384, 66, 9, "#234b37", C.gold + "44");
+  v.rect(24, 247, 384, 66, 9, "#2a304b", C.gold + "44");
   v.text(`${REGIONS[v.farmRegion].name}猎场`, 40, 273, 17, C.gold);
   v.text(
     fields.length
@@ -211,7 +211,7 @@ export function drawFarming(v) {
     !!quote.error,
   );
   const last = p.farming.last;
-  v.rect(24, 651, 384, 64, 8, "#163b2e", "#97b28b44");
+  v.rect(24, 651, 384, 64, 8, "#1e263b", "#938fb244");
   if (last) {
     const net = last.earned - last.spent;
     v.text(

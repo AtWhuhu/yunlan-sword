@@ -23,7 +23,7 @@ export function drawStory(v) {
     const y = 270 + node.step * 143,
       status = storyStatus(p, node),
       stage = STAGES[node.stage];
-    v.rect(24, y, 384, 134, 9, "#1b4433", "#97b28b44");
+    v.rect(24, y, 384, 134, 9, "#232b44", "#938fb244");
     v.text(node.title, 38, y + 22, 15, C.ink);
     v.text(
       status === "claimed"

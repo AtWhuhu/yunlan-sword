@@ -59,11 +59,13 @@ for (const file of (await readdir("assets")).filter(
   (name) =>
     [
       "arena.jpg",
-      "actors.png",
-      "heroes.png",
-      "props.png",
+      "cloudwake-actors.webp",
+      "cloudwake-combat-heroes.webp",
+      "cloudwake-props.webp",
       "bosses.png",
-      "terrain.jpg",
+      "cloudwake-ground.webp",
+      "cloudwake-rooms.webp",
+      "cloudwake-growth.webp",
       "cloudwake-hub.webp",
       "cloudwake-icons.webp",
       "cloudwake-heroes.webp",
@@ -71,7 +73,7 @@ for (const file of (await readdir("assets")).filter(
 ))
   await copyFile(
     `assets/${file}`,
-    `wechat/${file.endsWith(".mp3") ? "sound" : ["actors.png", "heroes.png", "bosses.png", "cloudwake-heroes.webp"].includes(file) ? "characters" : "world"}/assets/${file}`,
+    `wechat/${file.endsWith(".mp3") ? "sound" : ["cloudwake-actors.webp", "cloudwake-combat-heroes.webp", "cloudwake-growth.webp", "bosses.png", "cloudwake-heroes.webp"].includes(file) ? "characters" : "world"}/assets/${file}`,
   );
 for (const name of ["characters", "world", "sound"]) {
   let size = 0;

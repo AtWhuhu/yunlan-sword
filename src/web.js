@@ -1,6 +1,7 @@
 import { Game, W, H, REALMS } from "./engine.js";
 import { View } from "./render.js";
 import { AudioMixer } from "./audio.js";
+import { createPortraitMotion } from "./portrait-motion.js";
 import { cleanProfile } from "./profile.js";
 import { bindImportPicker } from "./file-import.js";
 const KEY = "yunlan-rpg-v3";
@@ -16,11 +17,13 @@ const game = new Game(saved),
   assets = { error: false },
   sources = {
     arena: "arena.webp",
-    actors: "actors.png",
-    heroes: "heroes.png",
-    props: "props.png",
+    actors: "cloudwake-actors.webp",
+    heroes: "cloudwake-combat-heroes.webp",
+    props: "cloudwake-props.webp",
     bosses: "bosses.png",
-    terrain: "terrain.jpg",
+    terrain: "cloudwake-ground.webp",
+    cloudwakeRooms: "cloudwake-rooms.webp",
+    cloudwakeGrowth: "cloudwake-growth.webp",
     cloudwakeHub: "cloudwake-hub.webp",
     cloudwakeIcons: "cloudwake-icons.webp",
     cloudwakeHeroes: "cloudwake-heroes.webp",
@@ -36,6 +39,7 @@ assets.retry = () => {
   }
 };
 assets.retry();
+assets.portraitMotion=createPortraitMotion(()=>document.createElement("canvas"));
 const view = new View(canvas, game, assets),
   audio = new AudioMixer(
     () => new Audio(),

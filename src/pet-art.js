@@ -1,8 +1,10 @@
 import { PETS } from "./growth.js";
+import { drawGrowthItem } from "./system-art.js";
 
 export function drawPet(view, id, x, y, scale = 1, phase = 0) {
   const spec = PETS[id];
   if (!spec) return;
+  if(drawGrowthItem(view, {ember:3,moss:4,mist:5}[id], x, y-12*scale+Math.sin(phase*4)*scale, 60*scale))return;
   const c = view.ctx,
     bob = Math.sin(phase * 6) * 1.5;
   c.save();

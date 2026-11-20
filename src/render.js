@@ -36,6 +36,9 @@ import { drawStory } from "./story-view.js";
 import { storyReady } from "./story.js";
 import { drawFarming } from "./farming-view.js";
 import { farmingRules, repeatEntryFee } from "./farming.js";
+import { drawHubBackdrop } from "./atmosphere.js";
+import { drawSystemScene, systemRoom } from "./system-art.js";
+import { BATTLE_CONTROLS } from "./battle-view.js";
 import {
   drawCloudwakeHome,
   drawCloudwakeBag,
@@ -56,6 +59,7 @@ export class View extends Scene {
     this.selectedRecipe = null;
     this.mapRegion = game.profile ? Math.floor(game.profile.unlocked / 8) : 0;
     this.keys = new Set();
+    this.battleGearOpen = true;
   }
   ready() {
     return ["arena", "actors", "heroes", "props", "bosses", "terrain"].every(
@@ -99,72 +103,26 @@ export class View extends Scene {
     this.game.moveTarget = null;
   }
   backdrop() {
-    const c = this.ctx;
-    c.fillStyle = "#123b31";
-    c.fillRect(0, 0, W, H);
-    if (this.assets.arena?.width)
-      c.drawImage(this.assets.arena, -28, 0, W + 56, H);
-    const shade = c.createLinearGradient(0, 0, 0, H);
-    shade.addColorStop(0, "#082d2b9c");
-    shade.addColorStop(0.42, "#0a2b2433");
-    shade.addColorStop(1, "#05251de6");
-    c.fillStyle = shade;
-    c.fillRect(0, 0, W, H);
+    drawHubBackdrop(this);
   }
   home() {
     return drawCloudwakeHome(this);
   }
   nav() {
-    if (this.game.mode === "home" || this.panel === "bag")
-      return drawCloudwakeNav(this);
-    this.rect(0, 738, W, 62, 0, "#0c2925", "#91ae8555");
-    const tabs = [
-      ["map", "秘境", "charm"],
-      ["bag", "行囊", "robe"],
-      ["cultivation", "修行", "orbit"],
-      ["forge", "工坊", "weapon"],
-      ["settings", "补给", "potion"],
-    ];
-    tabs.forEach(([id, label, icon], i) => {
-      const x = (i * W) / 5,
-        selected = this.panel === id;
-      if (selected) this.rect(x + 7, 744, W / 5 - 14, 49, 9, "#335c4c");
-      this.gearIcon(icon, x + W / 10, 758, 20, selected ? C.gold : "#bad0b9");
-      this.text(
-        label,
-        x + W / 10,
-        782,
-        11,
-        selected ? C.gold : C.muted,
-        "center",
-      );
-      this.hotspot(`nav${id}`, x, 738, W / 5, 62, () => {
-        if (this.panel === id) this.close();
-        else this.open(id);
-      });
-    });
-    const p = this.game.profile;
-    if (
-      p.inventory.some((i) => {
-        const current = p.inventory.find((a) => a.uid === p.equipped[i.slot]);
-        return !current || itemPower(i) > itemPower(current);
-      })
-    )
-      this.circle(147, 750, 3.5, C.gold);
-    if (
-      ACHIEVEMENTS.some(
-        (a) => !p.claimed.includes(a.id) && p.stats[a.stat] >= a.goal,
-      )
-    )
-      this.circle(233, 750, 3.5, C.gold);
+    return drawCloudwakeNav(this);
   }
   panelBase(title, subtitle) {
     const c = this.ctx;
     this.backdrop();
-    c.fillStyle = "#0c2923e8";
+    c.fillStyle = "#171f36b8";
     c.fillRect(0, 0, W, 738);
-    this.text("云 岚 仙 籍", 22, 28, 11, C.muted);
-    this.text(title, 22, 65, 28, C.gold, "left", "600");
+    drawSystemScene(this, systemRoom(this), 0, 0, W, 185, 0.45);
+    const veil=c.createLinearGradient(0,0,0,185);
+    veil.addColorStop(0,"#11182a38");veil.addColorStop(1,"#151e36f2");
+    c.fillStyle=veil;c.fillRect(0,0,W,185);
+    this.text("云 岚 仙 籍  /  山 海 行 记", 22, 28, 10, C.muted);
+    this.heading(title, 22, 65, 28);
+    this.line({ x: 24, y: 82 }, { x: 138, y: 82 }, "#e0d6ed66");
     this.wrap(subtitle, 23, 103, 342, 11, C.muted, 18);
     const p = this.game.profile;
     if (p) {
@@ -219,14 +177,14 @@ export class View extends Scene {
     );
   }
   gearTile(item, x, y, w = 56, h = 66, action = null, selected = false) {
-    const color = item ? QUALITY[item.tier].color : "#739581";
+    const color = item ? QUALITY[item.tier].color : "#787c95";
     this.rect(
       x,
       y,
       w,
       h,
       7,
-      selected ? "#386449" : "#183b30",
+      selected ? "#3e4364" : "#20283b",
       selected ? C.gold : color + "88",
     );
     this.gearIcon(item?.slot || "charm", x + w / 2, y + h * 0.4, 27, color);
@@ -307,7 +265,7 @@ export class View extends Scene {
     items.slice(this.page * 7, this.page * 7 + 7).forEach((item, i) => {
       const y = 279 + i * 54,
         color = QUALITY[item.tier].color;
-      this.rect(24, y, 384, 48, 8, "#1c4033", color + "55");
+      this.rect(24, y, 384, 48, 8, "#242b40", color + "55");
       this.gearIcon(item.slot, 49, y + 24, 30, color);
       this.text(item.name + " +" + item.forge, 75, y + 17, 12, color);
       this.text(
@@ -482,9 +440,9 @@ export class View extends Scene {
       return;
     }
     this.buttons = [];
-    this.rect(0, 0, W, H, 0, "#041c17d9");
+    this.rect(0, 0, W, H, 0, "#0b101cd9");
     const color = QUALITY[item.tier].color;
-    this.rect(18, 84, 396, 638, 15, "#143a2e", color + "99");
+    this.rect(18, 84, 396, 638, 15, "#1d253a", color + "99");
     this.gearIcon(item.slot, 64, 136, 49, color);
     this.text(
       `${item.name} +${item.forge}`,
@@ -572,8 +530,8 @@ export class View extends Scene {
       const key = item.gems[i],
         gem = key && GEM_TYPES[key.split(":")[0]],
         x = 84 + i * 128;
-      this.circle(x, gy, 20, "#09271f", gem?.color || "#6b8e74");
-      this.gearIcon("gem", x, gy, 23, gem?.color || "#587a63");
+      this.circle(x, gy, 20, "#111727", gem?.color || "#6e718e");
+      this.gearIcon("gem", x, gy, 23, gem?.color || "#5c5f7a");
       this.text(
         gem ? `${gem.name} ${key.split(":")[1]}阶` : "空孔位",
         x,
@@ -731,20 +689,22 @@ export class View extends Scene {
       cost = forgeCost(item),
       after = itemStats({ ...item, forge: Math.min(12, item.forge + 1) }),
       before = itemStats(item);
-    this.rect(23, 333, 386, 174, 12, "#204b36", color + "66");
-    this.gearIcon(item.slot, 78, 402, 61, color);
+    drawSystemScene(this, 1, 23, 329, 386, 202, 0.03);
+    this.rect(163, 344, 234, 165, 10, "#18223cde", color + "66");
+    this.ellipse(89, 489, 48, 12, "#1a203d66", "#e6c9d375");
+    this.gearIcon(item.slot, 86, 433, 93, color);
     this.text(
       `${item.name} +${item.forge}`,
-      130,
+      175,
       359,
-      19,
+      16,
       color,
       "left",
       "600",
     );
     this.text(
       `下阶锻造 +${Math.min(12, item.forge + 1)} · 必定成功`,
-      130,
+      175,
       386,
       11,
       C.gold,
@@ -754,7 +714,7 @@ export class View extends Scene {
       if (before[key] > 0) {
         this.text(
           `${STAT_NAMES[key]}  ${Math.round(before[key])} → ${Math.round(after[key])}`,
-          132,
+          176,
           y,
           12,
           C.ink,
@@ -903,8 +863,8 @@ export class View extends Scene {
       const key = item.gems[i],
         gem = key && GEM_TYPES[key.split(":")[0]],
         x = 82 + i * 133;
-      this.rect(x - 43, 357, 86, 64, 8, "#173d2e", gem?.color || "#789b74");
-      this.gearIcon("gem", x, 378, 26, gem?.color || "#678a71");
+      this.rect(x - 43, 357, 86, 64, 8, "#1f263d", gem?.color || "#77759b");
+      this.gearIcon("gem", x, 378, 26, gem?.color || "#6b6e8a");
       this.text(
         gem ? `${gem.name} ${key.split(":")[1]}阶` : "空孔位",
         x,
@@ -935,7 +895,7 @@ export class View extends Scene {
         188,
         47,
         7,
-        key === this.selectedGem ? "#365c45" : "#193b31",
+        key === this.selectedGem ? "#3b405c" : "#21293b",
         gem.color + "66",
       );
       this.gearIcon("gem", x + 22, y + 23, 22, gem.color);
@@ -996,7 +956,7 @@ export class View extends Scene {
       const [type, rank] = key.split(":"),
         gem = GEM_TYPES[type],
         y = 285 + i * 64;
-      this.rect(24, y, 384, 56, 8, "#1c4031", gem.color + "55");
+      this.rect(24, y, 384, 56, 8, "#232a40", gem.color + "55");
       this.gearIcon("gem", 52, y + 28, 30, gem.color);
       this.text(
         `${gem.name} · ${rank}阶 ×${p.gems[key]}`,
@@ -1061,7 +1021,7 @@ export class View extends Scene {
         const lv = p.skillLevels[p.classId][i],
           cost = skillCost(p, i),
           y = 246 + i * 155;
-        this.rect(24, y, 384, 143, 10, "#1b4433", "#97b28b55");
+        this.rect(24, y, 384, 143, 10, "#232b44", "#938fb255");
         this.gearIcon(skill.icon, 56, y + 33, 34, g.cls.color);
         this.text(
           `${skill.name} · ${lv ? `${lv}重` : "未领悟"}`,
@@ -1113,7 +1073,7 @@ export class View extends Scene {
         const y = 244 + i * 73,
           claimed = p.claimed.includes(a.id),
           achieved = p.stats[a.stat] >= a.goal;
-        this.rect(24, y, 384, 65, 8, "#1b4031", "#a2b88c33");
+        this.rect(24, y, 384, 65, 8, "#232940", "#9a94b833");
         this.text(
           a.name,
           39,
@@ -1153,7 +1113,7 @@ export class View extends Scene {
       return;
     }
     const cost = realmCost(p);
-    this.rect(24, 247, 384, 242, 12, "#204b36", "#b3c29466");
+    this.rect(24, 247, 384, 242, 12, "#282e4b", "#b3c29466");
     this.text("当 前 境 界", 216, 272, 11, C.muted, "center");
     this.text(REALMS[p.realm], 216, 319, 42, C.gold, "center", "600");
     this.text(
@@ -1215,7 +1175,7 @@ export class View extends Scene {
         122,
         115,
         9,
-        p.classId === cls.id ? "#345c44" : "#193c30",
+        p.classId === cls.id ? "#3a3e5c" : "#21283c",
         cls.color + "77",
       );
       this.atlas("heroes", cls.hero, 4, 256, 320, x + 34, 640, 85);
@@ -1268,7 +1228,7 @@ export class View extends Scene {
       );
     });
     const region = REGIONS[this.mapRegion];
-    this.rect(23, 291, 386, 87, 10, "#294d3d", region.color + "88");
+    this.rect(23, 291, 386, 87, 10, "#30364d", region.color + "88");
     this.atlas("bosses", this.mapRegion, 3, 320, 320, 365, 378, 91, true, 0.8);
     this.text(region.name, 41, 317, 23, region.color, "left", "600");
     this.text(region.subtitle, 42, 348, 12, C.muted);
@@ -1305,15 +1265,15 @@ export class View extends Scene {
           188,
           65,
           9,
-          active ? "#345c44" : locked ? "#18382e" : "#234b37",
-          locked ? "#57765b55" : done ? "#8fd6a366" : "#dfc59299",
+          active ? "#3a3e5c" : locked ? "#202638" : "#2a304b",
+          locked ? "#585a7655" : done ? "#969cd666" : "#dfc59299",
         );
         this.text(
           stage.title,
           x + 12,
           y + 19,
           13,
-          locked ? "#79947d" : done ? C.jade : C.gold,
+          locked ? "#7a7c94" : done ? C.jade : C.gold,
           "left",
           "600",
         );
@@ -1322,14 +1282,14 @@ export class View extends Scene {
           x + 12,
           y + 41,
           10,
-          locked ? "#68866f" : C.muted,
+          locked ? "#6a6d86" : C.muted,
         );
         this.text(
           locked ? "锁" : active ? "当前" : done ? "重游 ›" : "启程 ›",
           x + 174,
           y + 55,
           9,
-          locked ? "#68866f" : C.gold,
+          locked ? "#6a6d86" : C.gold,
           "right",
         );
         if (done)
@@ -1388,7 +1348,7 @@ export class View extends Scene {
       ["pickup", "靠近自动拾取"],
     ].forEach(([id, label], i) => {
       const y = 202 + i * 53;
-      this.rect(25, y, 382, 44, 8, "#1c4131", "#829e7533");
+      this.rect(25, y, 382, 44, 8, "#232a41", "#7d7a9e33");
       this.text(label, 42, y + 22, 14, C.ink);
       this.button(
         `toggle${id}`,
@@ -1405,7 +1365,7 @@ export class View extends Scene {
         p.settings[id] ? "selected" : "secondary",
       );
     });
-    this.rect(25, 429, 382, 90, 9, "#294b35", "#c8b78255");
+    this.rect(25, 429, 382, 90, 9, "#2d314b", "#c8b78255");
     this.gearIcon("potion", 61, 473, 39, "#e6c17c");
     this.text(
       `回春丹 · 当前 ${p.potions} 枚`,
@@ -1543,8 +1503,8 @@ export class View extends Scene {
       won = g.mode === "victory",
       first = g.mission.firstClear ?? !p.completed.includes(g.stageId);
     this.buttons = [];
-    this.rect(0, 0, W, H, 0, "#061f1ade");
-    this.rect(23, 154, 386, 499, 15, "#153d2e", "#d8c799aa");
+    this.rect(0, 0, W, H, 0, "#0d131fde");
+    this.rect(23, 154, 386, 499, 15, "#1e253d", "#d8c799aa");
     this.chip(won ? "六 境 历 练" : "道 途 尚 长", 155, 178, 122);
     this.text(
       won ? "此境已清" : "暂歇再战",
@@ -1702,8 +1662,8 @@ export class View extends Scene {
   }
   paused() {
     this.buttons = [];
-    this.rect(0, 0, W, H, 0, "#09241dd9");
-    this.rect(40, 256, 352, 283, 15, "#153d2e", "#d3c39888");
+    this.rect(0, 0, W, H, 0, "#101624d9");
+    this.rect(40, 256, 352, 283, 15, "#1e253d", "#d3c39888");
     this.text("暂歇片刻", 216, 302, 29, C.gold, "center", "600");
     this.text("战斗已暂停，进度已保存", 216, 342, 12, C.muted, "center");
     this.button("resume", "继续历练", 75, 384, 282, 43, () =>
@@ -1733,8 +1693,8 @@ export class View extends Scene {
   dialogScreen() {
     const d = this.dialog;
     this.buttons = [];
-    this.rect(0, 0, W, H, 0, "#061a16df");
-    this.rect(29, 270, 374, 257, 14, "#1c4332", "#d4c39088");
+    this.rect(0, 0, W, H, 0, "#0c101adf");
+    this.rect(29, 270, 374, 257, 14, "#242a43", "#d4c39088");
     this.text(d.title, 216, 308, 23, C.gold, "center", "600");
     this.wrap(d.message, 52, 352, 328, 13, C.muted, 23);
     this.button("confirmYes", "确认", 228, 454, 151, 39, () => {
@@ -1768,7 +1728,7 @@ export class View extends Scene {
         width,
         27,
         7,
-        "#0b2921f2",
+        "#131929f2",
         n.color + "66",
       );
       this.text(n.text, 216, 202 + i * 32, 11, n.color, "center");
@@ -1820,10 +1780,11 @@ export class View extends Scene {
       return;
     }
     if (!this.game.active || this.panel || this.dialog) return;
-    if (x < 138 && y > 565 && y < 738) {
+    const [jx,jy,jr] = BATTLE_CONTROLS.joy;
+    if (x < jx+jr+18 && x > jx-jr-18 && y > jy-jr-18 && y < jy+jr+22) {
       this.joystick = { id, dx: 0, dy: 0 };
       this.pointerMove(id, x, y);
-    } else if (y > 177 && y < 536) {
+    } else if (y > 177 && y < (this.battleGearOpen ? 483 : 634)) {
       const p = this.screenToWorld(x, y);
       this.game.moveTo(p.x, p.y);
       this.worldPointer = id;
@@ -1831,8 +1792,9 @@ export class View extends Scene {
   }
   pointerMove(id, x, y) {
     if (this.joystick?.id === id) {
-      const dx = (x - 74) / 43,
-        dy = (y - 647) / 43,
+      const [jx,jy,jr] = BATTLE_CONTROLS.joy;
+      const dx = (x - jx) / jr,
+        dy = (y - jy) / jr,
         n = Math.max(1, Math.hypot(dx, dy));
       this.joystick.dx = dx / n;
       this.joystick.dy = dy / n;

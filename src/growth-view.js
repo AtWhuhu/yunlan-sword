@@ -12,6 +12,7 @@ import {
 import { GEM_TYPES } from "./equipment.js";
 import { C } from "./ui.js";
 import { drawPet } from "./pet-art.js";
+import { drawSystemScene, drawGrowthItem } from "./system-art.js";
 
 const names = {
   coins: "灵石",
@@ -70,7 +71,7 @@ export function drawGrowth(v) {
     Object.entries(GEM_TYPES).forEach(([id, spec], i) => {
       const y = 248 + i * 84,
         n = sets[id] || 0;
-      v.rect(24, y, 384, 76, 9, "#1b4433", "#97b28b44");
+      v.rect(24, y, 384, 76, 9, "#232b44", "#938fb244");
       v.circle(48, y + 28, 11, spec.color);
       v.text(`${spec.name} · 已镶嵌${n}枚`, 70, y + 20, 14, C.ink);
       v.text(
@@ -132,6 +133,8 @@ export function drawGrowth(v) {
     const id = v.petChoice,
       spec = PETS[id],
       owned = s.pets[id];
+    drawSystemScene(v, 2, 24, 294, 384, 145, 0.06);
+    v.rect(72, 301, 288, 25, 12, "#18243bd4", "#d2c8e344");
     v.text(
       `灵卵 ${s.eggs} · 灵饵 ${s.petFood} · 灵契碎片 ${s.petSigils}`,
       216,
@@ -218,6 +221,8 @@ export function drawGrowth(v) {
     const id = v.artifactChoice,
       spec = ARTIFACTS[id],
       owned = s.artifacts[id];
+    drawSystemScene(v, 3, 24, 289, 384, 151, 0.12);
+    v.rect(96, 301, 240, 25, 12, "#18243bd4", "#d2c8e344");
     v.text(
       `器纹砂 ${s.artifactDust} · ${owned ? owned.level + "级" : "未唤醒"}`,
       216,
@@ -226,13 +231,7 @@ export function drawGrowth(v) {
       C.gold,
       "center",
     );
-    v.gearIcon(
-      id === "seal" ? "meteor" : id === "mirror" ? "frost" : "orbit",
-      216,
-      388,
-      92,
-      spec.color,
-    );
+    drawGrowthItem(v, {seal:6,mirror:7,bell:8}[id],216,378,137);
     v.text(spec.name, 216, 451, 23, spec.color, "center");
     v.wrap(spec.desc, 45, 484, 342, 13, C.muted, 23);
     if (!owned)
@@ -288,7 +287,7 @@ export function drawGrowth(v) {
       MIND_NODES.filter((n) => n.path === path).forEach((node, row) => {
         const y = 280 + row * 105,
           rank = s.nodes[node.id] || 0;
-        v.rect(x, y, 122, 97, 8, "#1b4433", "#97b28b44");
+        v.rect(x, y, 122, 97, 8, "#232b44", "#938fb244");
         v.button(
           `mind${node.id}`,
           `${node.name} ${rank}/3`,

@@ -10,9 +10,9 @@ import {
 import { growthLevel } from "./growth.js";
 import { STORY_CHAPTERS, STORY_NODES, storyStatus } from "./story.js";
 import { clamp } from "./world.js";
+import { drawHubBackdrop } from "./atmosphere.js";
 
-// The first art pass is deliberately limited to the home and inventory screens.
-// Other panels retain their current presentation until this direction is approved.
+// Shared original art direction, approved for the full interface.
 const P = {
   ink: "#f3eff8",
   muted: "#b0b2cb",
@@ -174,6 +174,7 @@ function artIcon(v, slot, x, y, size = 40, alpha = 1) {
 }
 function hero(v, x, y, height, alpha = 1, cls = v.game.cls) {
   if (v.assets.cloudwakeHeroes?.width) {
+    if(v.assets.portraitMotion?.draw(v.ctx,v.assets.cloudwakeHeroes,Math.floor(cls.hero/4),x,y,height,v.game.visualTime||0,alpha))return;
     v.atlas(
       "cloudwakeHeroes",
       Math.floor(cls.hero / 4),
@@ -200,13 +201,7 @@ function imageCover(v, image, x, y, w, h) {
   );
 }
 function homeBackdrop(v) {
-  const c = v.ctx;
-  v.rect(0, 0, W, H, 0, "#434465");
-  imageCover(v, v.assets.cloudwakeHub, 0, 0, W, H);
-  c.fillStyle = gradient(v, 0, 0, 196, "#111a35dc", "#18203900");
-  c.fillRect(0, 0, W, 196);
-  c.fillStyle = gradient(v, 0, 459, 341, "#17203b00", "#151d35");
-  c.fillRect(0, 459, W, 341);
+  drawHubBackdrop(v);
 }
 function currency(v, p, x, y) {
   v.rect(x, y, 112, 28, 14, "#1a223ac9", "#c1bfd447");
@@ -250,11 +245,10 @@ export function drawCloudwakeHome(v) {
     heading(v, ch, 36, 231 + i * 22, 17, "#f6ebee", "center"),
   );
   v.text("宗门", 36, 318, 10, "#e5d9e8", "center");
-  const clock = Date.now() / 1000,
-    bob = Math.sin(clock * 1.6) * 1.4;
+  const clock = g.visualTime || 0;
   v.ellipse(230, 503, 53, 14, "#20233b42");
   v.ellipse(230, 501, 38, 8, "#ecddf01a", "#ebe1ef55");
-  hero(v, 231, 508 + bob, 310);
+  hero(v, 231, 508, 310);
   for (let i = 0; i < 8; i++) {
     const t = clock * 0.15 + i * 2.399;
     const a = 0.18 + (Math.sin(clock + i) + 1) * 0.12;

@@ -1,6 +1,7 @@
 import { Game, W, H } from "./engine.js";
 import { View } from "./render.js";
 import { AudioMixer } from "./audio.js";
+import { createPortraitMotion } from "./portrait-motion.js";
 import { cleanProfile } from "./profile.js";
 const KEY = "yunlan-rpg-v3",
   canvas = wx.createCanvas(),
@@ -19,16 +20,19 @@ const game = new Game(saved),
   assets = { error: false },
   sources = {
     arena: "world/assets/arena.jpg",
-    actors: "characters/assets/actors.png",
-    heroes: "characters/assets/heroes.png",
-    props: "world/assets/props.png",
+    actors: "characters/assets/cloudwake-actors.webp",
+    heroes: "characters/assets/cloudwake-combat-heroes.webp",
+    props: "world/assets/cloudwake-props.webp",
     bosses: "characters/assets/bosses.png",
-    terrain: "world/assets/terrain.jpg",
+    terrain: "world/assets/cloudwake-ground.webp",
+    cloudwakeRooms: "world/assets/cloudwake-rooms.webp",
+    cloudwakeGrowth: "characters/assets/cloudwake-growth.webp",
     cloudwakeHub: "world/assets/cloudwake-hub.webp",
     cloudwakeIcons: "world/assets/cloudwake-icons.webp",
     cloudwakeHeroes: "characters/assets/cloudwake-heroes.webp",
   };
 const loadedPackages = new Set();
+assets.portraitMotion=createPortraitMotion(()=>wx.createOffscreenCanvas?.({type:"2d",width:384,height:768}));
 try {
   assets.headingFont =
     wx.loadFont?.("typography/cloudwake-serif.woff2") || null;

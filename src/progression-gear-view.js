@@ -241,7 +241,7 @@ export function drawMeridians(v) {
       x = 24 + n.col * 130,
       y = 329 + n.row * 100,
       cost = progressionCost(p, "meridian", n.id);
-    v.rect(x, y, 124, 92, 8, "#1b4433", rank ? "#d5c49077" : "#97b28b44");
+    v.rect(x, y, 124, 92, 8, "#232b44", rank ? "#d5c49077" : "#938fb244");
     v.text(
       `${n.name} ${rank}/${n.max}`,
       x + 62,

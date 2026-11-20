@@ -1,10 +1,10 @@
 export const C = {
-  ink: "#f5ecd5",
-  muted: "#a9bdb1",
-  jade: "#9be4c3",
-  gold: "#e8c78c",
-  panel: "#102f2bee",
-  line: "#93b19a45",
+  ink: "#f3eff8",
+  muted: "#b0b2cb",
+  jade: "#b9b6ef",
+  gold: "#efb09b",
+  panel: "#202a43f2",
+  line: "#aeb3d23b",
   red: "#f4aa96",
 };
 const FONT = '"PingFang SC", "Microsoft YaHei", "Yunlan Sans", sans-serif';
@@ -95,6 +95,14 @@ export class Painter {
     c.fillStyle = color;
     c.fillText(String(value), x, y);
   }
+  heading(value, x, y, size = 26, color = C.ink) {
+    const c = this.ctx;
+    c.save();
+    const family = this.assets.headingFont ? JSON.stringify(this.assets.headingFont) : '"Cloudwake Serif"';
+    c.font = `600 ${size}px ${family}, "Songti SC", "Yunlan Sans", serif`;
+    c.textAlign = "left"; c.textBaseline = "middle"; c.fillStyle = color;
+    c.fillText(String(value), x, y); c.restore();
+  }
   wrap(value, x, y, maxWidth, size = 13, color = C.muted, lineHeight = 21) {
     let line = "",
       yy = y;
@@ -120,18 +128,18 @@ export class Painter {
     grad.addColorStop(
       0,
       disabled
-        ? "#40584d"
+        ? "#434a62"
         : primary
-          ? "#ebd8a8"
+          ? "#efb09b"
           : selected
-            ? "#397b65"
-            : "#284d42",
+            ? "#625981"
+            : "#414a66",
     );
     grad.addColorStop(
       1,
-      disabled ? "#2a4239" : primary ? "#bd995e" : "#173c33",
+      disabled ? "#2a324c" : primary ? "#bf766e" : "#28344e",
     );
-    this.rect(x, y + 3, w, h, 8, "#061d1a88");
+    this.rect(x, y + 3, w, h, 8, "#0d131d88");
     this.rect(
       x,
       y,
@@ -139,7 +147,7 @@ export class Painter {
       h,
       8,
       grad,
-      primary ? "#f3dda3" : selected ? C.jade : "#94b59a55",
+      primary ? "#ffe1c4a8" : selected ? C.jade : "#b5bdd15c",
     );
     this.rect(x + 3, y + 3, w - 6, h - 6, 6, null, "#fff2c512");
     if (this.hover === id && !disabled) this.rect(x, y, w, h, 8, "#ffffff11");
@@ -148,7 +156,7 @@ export class Painter {
       x + w / 2,
       y + h / 2,
       h < 32 ? 11 : 14,
-      disabled ? "#a8b3a4" : primary ? "#393323" : C.ink,
+      disabled ? "#989bb2" : primary ? "#382a38" : C.ink,
       "center",
       "600",
     );
@@ -157,7 +165,7 @@ export class Painter {
   hotspot(id, x, y, w, h, action, disabled = false) {
     this.buttons.push({ id, x, y, w, h, action, disabled });
   }
-  bar(x, y, w, h, value, color = C.jade, bg = "#061d1cc9") {
+  bar(x, y, w, h, value, color = C.jade, bg = "#0e141dc9") {
     this.rect(x, y, w, h, h / 2, bg);
     const n = Math.max(0, Math.min(1, value));
     if (n > 0)
@@ -171,7 +179,7 @@ export class Painter {
       );
   }
   chip(value, x, y, w, color = C.gold) {
-    this.rect(x, y, w, 23, 5, "#173f35", color + "66");
+    this.rect(x, y, w, 23, 5, "#222b3f", color + "66");
     this.text(value, x + w / 2, y + 12, 10, color, "center");
   }
   atlas(
@@ -209,13 +217,21 @@ export class Painter {
     c.restore();
   }
   gearIcon(slot, x, y, size = 32, color = C.gold) {
+    const atlas = this.assets.cloudwakeIcons;
+    const index = {weapon:0,sword:0,robe:1,crown:2,boots:3,ring:4,charm:5,coins:6,
+      crystal:7,flight:8,pet:9,mind:10,forge:11,story:12,potion:13,map:14,orbit:15}[slot];
+    if(atlas?.width && index !== undefined) {
+      const n = size * 1.30;
+      this.ctx.drawImage(atlas,(index%4)*256,Math.floor(index/4)*256,256,256,x-n/2,y-n/2,n,n);
+      return;
+    }
     const c = this.ctx;
     c.save();
     c.translate(x, y);
     c.scale(size / 36, size / 36);
     c.lineWidth = 1.7;
     c.strokeStyle = color;
-    c.fillStyle = "#bcd2c01c";
+    c.fillStyle = "#bdbfd21c";
     c.lineJoin = "round";
     c.beginPath();
     if (slot === "weapon" || slot === "sword") {

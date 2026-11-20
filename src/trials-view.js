@@ -54,7 +54,7 @@ export function drawTrials(v) {
     Object.entries(DAILY_TRIALS).forEach(([id, s], i) => {
       const y = 326 + i * 96,
         error = trialError(p, "daily", id);
-      v.rect(24, y, 384, 88, 9, "#194331", s.color + "66");
+      v.rect(24, y, 384, 88, 9, "#212943", s.color + "66");
       v.text(s.name, 38, y + 24, 17, s.color);
       v.text(
         id === "flight"
@@ -158,8 +158,8 @@ export function drawTrialResult(v) {
     c = g.mission.challenge,
     won = g.mode === "victory";
   v.buttons = [];
-  v.rect(0, 0, 432, 800, 0, "#061f1ade");
-  v.rect(23, 154, 386, 499, 15, "#153d2e", "#d8c799aa");
+  v.rect(0, 0, 432, 800, 0, "#0d131fde");
+  v.rect(23, 154, 386, 499, 15, "#1e253d", "#d8c799aa");
   v.text(won ? "试炼已清" : "暂歇再试", 216, 229, 32, C.gold, "center");
   v.text(challengeName(c), 216, 280, 17, C.ink, "center");
   v.text(

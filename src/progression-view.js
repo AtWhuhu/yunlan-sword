@@ -13,6 +13,7 @@ import { drawFlight } from "./flight-art.js";
 import { C } from "./ui.js";
 import { drawGearProgression, drawMeridians } from "./progression-gear-view.js";
 import { drawTrials } from "./trials-view.js";
+import { drawSystemScene, drawGrowthItem } from "./system-art.js";
 const names = { coins: "灵石", ore: "玄铁", feathers: "岚羽", ink: "识篆墨" };
 const costText = (p, action, id) => {
   const c = progressionCost(p, action, id);
@@ -87,28 +88,32 @@ export function drawProgression(v) {
     const id = v.flightChoice,
       spec = FLIGHTS[id],
       lv = q.flights[id] || 0;
+    drawSystemScene(v, 0, 23, 291, 386, 184, 0.08);
+    v.rect(86, 300, 260, 24, 12, "#18243bd9", "#d2c8e355");
     v.text(
       `岚羽 ${q.feathers} · 每十二次斩妖／首次历练补给`,
       216,
-      310,
-      12,
+      312,
+      10,
       C.gold,
       "center",
     );
-    drawFlight(v, id, 216, 382, -0.13, 1.65, g.visualTime, true);
+    v.ellipse(216, 453, 60, 10, "#141d3655", "#e8d6ed66");
+    drawGrowthItem(v, {leaf:0,ember:1,stone:2}[id], 216, 395 + Math.sin(g.visualTime)*2, 143);
     v.text(
       `${spec.name} · ${lv ? `${lv}阶` : "尚未唤醒"}`,
       216,
-      432,
+      493,
       22,
       spec.color,
       "center",
     );
-    v.text(spec.desc, 216, 463, 12, C.muted, "center");
+    v.text(spec.desc, 216, 517, 12, C.muted, "center");
+    v.rect(26, 535, 380, 51, 9, "#222d48e6", "#c4bddc5c");
     v.text(
       `装备：攻击+${spec.atk * (lv || 1)} · 气血+${spec.hp * (lv || 1)} · 防御+${spec.def * (lv || 1)}`,
       216,
-      493,
+      550,
       12,
       C.ink,
       "center",
@@ -116,18 +121,18 @@ export function drawProgression(v) {
     v.text(
       `御剑：移速+${spec.speed + (lv || 1) * 3} · ${q.flight === id ? "已装备" : "待装备"}`,
       216,
-      519,
+      574,
       12,
       C.gold,
       "center",
     );
     const action = lv ? "flightLevel" : "awaken";
-    v.text(costText(p, action, id), 216, 553, 11, C.muted, "center");
+    v.text(costText(p, action, id), 216, 609, 11, C.muted, "center");
     v.button(
       "flightTrain",
       lv ? (lv === 10 ? "已满十阶" : "温养飞剑") : "唤醒飞剑",
       28,
-      576,
+      632,
       180,
       40,
       () => g.advance(action, id),
@@ -138,7 +143,7 @@ export function drawProgression(v) {
       "flightEquip",
       q.flight === id ? "当前飞剑" : "装备此剑",
       222,
-      576,
+      632,
       180,
       40,
       () => g.advance("equipFlight", id),
@@ -149,7 +154,7 @@ export function drawProgression(v) {
       "flightRide",
       q.riding ? "收剑步行" : "御剑而行",
       28,
-      635,
+      685,
       374,
       40,
       () => g.advance("ride"),
@@ -159,8 +164,8 @@ export function drawProgression(v) {
     v.text(
       "低空御剑仍遵守道路碰撞，不穿越山壁或鸿沟",
       216,
-      709,
-      11,
+      733,
+      9,
       C.muted,
       "center",
     );
@@ -181,7 +186,7 @@ export function drawProgression(v) {
       const y = 296 + i * 63,
         ready = titleAvailable(p, t.id),
         equipped = q.title === t.id;
-      v.rect(24, y, 384, 58, 8, "#1b4433", "#97b28b44");
+      v.rect(24, y, 384, 58, 8, "#232b44", "#938fb244");
       v.text(t.name, 36, y + 19, 14, ready ? C.gold : C.muted);
       v.text(bonusText(t.bonuses), 179, y + 19, 10, C.ink);
       v.text(
@@ -230,8 +235,8 @@ export function drawProgression(v) {
         y = 334 + i * 57,
         threshold = researchThresholds(key)[c.stars],
         ready = !!progressionCost(p, "research", key);
-      v.rect(24, y, 384, 52, 8, "#1b4433", "#97b28b44");
-      v.circle(47, y + 25, 13, c.kills ? "#80b29a" : "#355f52");
+      v.rect(24, y, 384, 52, 8, "#232b44", "#938fb244");
+      v.circle(47, y + 25, 13, c.kills ? "#8991b2" : "#3f485f");
       v.text(
         kind === "boss" ? "王" : kind === "elite" ? "精" : String(i + 1),
         47,

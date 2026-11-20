@@ -1,4 +1,5 @@
 import { Painter, C } from "./ui.js";
+import { drawBattleHud, BATTLE_CONTROLS } from "./battle-view.js";
 import { drawPet } from "./pet-art.js";
 import { ARTIFACTS } from "./growth.js";
 import { mountedFlight, drawFlight } from "./flight-art.js";
@@ -113,15 +114,15 @@ export class Scene extends Painter {
         layout.road,
         160,
         [
-          "#aaa68caa",
-          "#99a977aa",
-          "#b4c8d4bb",
-          "#b49671aa",
-          "#bcb48faa",
-          "#b0bab1aa",
+          "#adb3c77a",
+          "#a6b8bf7a",
+          "#c0c8dc88",
+          "#baabbc7a",
+          "#c9bfdb7a",
+          "#b2becd7a",
         ][g.stage.region],
       );
-      road(layout.road, 3, "#ece1b755");
+      road(layout.road, 3, "#e5def155");
     }
     for (const o of g.world.objects)
       if (o.type !== "escort") {
@@ -150,14 +151,24 @@ export class Scene extends Painter {
       c.fillStyle = "#e4854eaa";
       c.fill();
     }
-    c.strokeStyle = "#243e4dbb";
-    c.lineWidth = 75;
-    c.strokeRect(
-      -layout.width / 2 - 36,
-      -layout.height / 2 - 36,
-      layout.width + 72,
-      layout.height + 72,
-    );
+    // The former 75-unit dark border looked like opaque rectangular corruption
+    // whenever the camera followed a player into a map corner. Keep the actual
+    // play bounds, but dissolve the out-of-bounds terrain into pale cloud banks.
+    const left=-layout.width/2,right=layout.width/2,
+      top=-layout.height/2,bottom=layout.height/2;
+    const mist=(x1,y1,x2,y2,x,y,w,h)=>{
+      const grad=c.createLinearGradient(x1,y1,x2,y2);
+      grad.addColorStop(0,"#bdc7e300");
+      grad.addColorStop(.4,"#bdc7e359");
+      grad.addColorStop(1,"#cbd3ecee");
+      c.fillStyle=grad;c.fillRect(x,y,w,h);
+    };
+    mist(left+8,0,left-180,0,left-4000,top-4000,4008,layout.height+8000);
+    mist(right-8,0,right+180,0,right-8,top-4000,4008,layout.height+8000);
+    mist(0,top+8,0,top-180,left-4000,top-4000,layout.width+8000,4008);
+    mist(0,bottom-8,0,bottom+180,left-4000,bottom-8,layout.width+8000,4008);
+    c.strokeStyle="#e3e3f357";c.lineWidth=2;
+    c.strokeRect(left,top,layout.width,layout.height);
     c.restore();
     for (let i = 0; i < 12; i++) {
       const x =
@@ -797,7 +808,7 @@ export class Scene extends Painter {
       c = this.ctx;
     c.save();
     c.beginPath();
-    c.rect(0, 104, W, 634);
+    c.rect(0, 104, W, (this.battleGearOpen === false ? 634 : 483) - 104);
     c.clip();
     if (g.profile.settings.shake && g.shake > 0)
       c.translate(
@@ -849,13 +860,13 @@ export class Scene extends Painter {
       c = this.ctx,
       l = g.world.layout,
       x = 309,
-      y = 181,
+      y = 117,
       w = 108,
       h = 108;
     const scale = Math.min((w - 10) / l.width, (h - 10) / l.height);
     const px = (v) => x + w / 2 + v * scale,
       py = (v) => y + h / 2 + v * scale;
-    this.rect(x, y, w, h, 8, "#a2b59c", "#d6d9b4");
+    this.rect(x, y, w, h, 8, "#9ca4bb", "#d3d1e4");
     c.save();
     c.beginPath();
     c.rect(x + 3, y + 3, w - 6, h - 6);
@@ -922,178 +933,7 @@ export class Scene extends Painter {
     this.hotspot("minimap", x, y, w, h, () => this.open("map"));
   }
   hud() {
-    const g = this.game,
-      s = g.stats,
-      p = g.profile,
-      c = this.ctx;
-    const grad = c.createLinearGradient(0, 0, 0, 109);
-    grad.addColorStop(0, "#0b2522");
-    grad.addColorStop(1, "#153b31");
-    this.rect(0, 0, W, 108, 0, grad);
-    this.atlas("heroes", g.cls.hero, 4, 256, 320, 30, 66, 59);
-    this.text(
-      `${g.cls.name} · ${REALMS[p.realm]}`,
-      60,
-      23,
-      14,
-      C.ink,
-      "left",
-      "600",
-    );
-    this.text(`武力 ${s.power}`, 60, 45, 13, C.gold, "left", "600");
-    this.bar(59, 61, 189, 12, g.player.hp / s.hp, "#b6d091");
-    this.text(
-      `${Math.ceil(g.player.hp)} / ${s.hp}`,
-      154,
-      67,
-      9,
-      "#173128",
-      "center",
-      "600",
-    );
-    this.bar(59, 78, 145, 9, g.player.stamina / s.stamina, "#87cdd6");
-    this.text(
-      `体力 ${Math.floor(g.player.stamina)}`,
-      251,
-      83,
-      9,
-      "#c6eaf0",
-      "right",
-      "600",
-    );
-    this.text(`灵石 ${p.coins}`, 265, 25, 11, C.gold);
-    this.text(`玄铁 ${p.ore}`, 265, 45, 11, C.muted);
-    this.text(`修为 ${Math.floor(p.cultivation)}`, 265, 65, 11, C.muted);
-    this.button("pause", "Ⅱ", 376, 16, 39, 35, () => g.pause(), "secondary");
-    this.button(
-      "recall",
-      "归宗",
-      342,
-      76,
-      72,
-      24,
-      () =>
-        this.confirm(
-          "返回宗门",
-          "保留已拾取的装备与材料，当前历练需重试。",
-          () => g.returnCamp(),
-        ),
-      "secondary",
-    );
-    const o = g.objective();
-    this.rect(12, 116, 408, 57, 9, "#0d2b25df", "#bbca9b55");
-    this.text(o.title, 25, 133, 13, C.gold, "left", "600");
-    this.text(o.detail, 25, 153, 10, C.ink);
-    this.bar(24, 166, 384, 3, o.ratio);
-    if (!g.inCamp)
-      this.hotspot("questinfo", 12, 116, 408, 57, () => {
-        if (g.mission.finished) g.mode = "victory";
-        else if (g.mission.challenge) {
-          this.lateTab = "trials";
-          this.open("progression");
-        } else this.open("map");
-      });
-    this.minimap();
-    if (g.mission.finished)
-      this.button(
-        "reopenVictory",
-        "查看历练捷报 ›",
-        20,
-        205,
-        176,
-        31,
-        () => {
-          g.mode = "victory";
-        },
-        "secondary",
-      );
-    if (!g.inCamp && !g.mission.finished) {
-      this.text(
-        g.mission.challenge
-          ? "宗门演武庭 · 限次材料，无普通掉落"
-          : g.world.layout.rule,
-        24,
-        192,
-        11,
-        C.gold,
-        "left",
-        "600",
-      );
-      if (o.target)
-        this.button(
-          "navigate",
-          g.moveTarget ? "正在引路 · 摇杆可取消" : "前往当前目标 ›",
-          20,
-          205,
-          176,
-          31,
-          () => {
-            const waypoint = o.waypoint || o.target;
-            g.moveTo(waypoint.x, waypoint.y);
-          },
-          "secondary",
-        );
-      else this.text("法诀清群 · 闪避躲红圈", 24, 216, 11, C.jade);
-    }
-    if (g.drops.length)
-      this.button(
-        "gather",
-        `聚拢附近掉落 · ${g.drops.length}`,
-        20,
-        247,
-        176,
-        29,
-        () => g.gather(),
-        "secondary",
-      );
-    if (g.combo >= 6) {
-      this.text(`${g.combo}`, 24, 307, 30, "#ffe4b3", "left", "700");
-      this.text("连斩", 27, 330, 11, C.gold);
-    }
-    const waypoint = o.waypoint || o.target;
-    if (waypoint && range(waypoint, g.player) > 120) {
-      const direction =
-        g.moveTarget && g.moveRoute?.length ? g.moveRoute[0] : waypoint;
-      const target = this.pos(direction.x, direction.y),
-        hero = this.pos(g.player.x, g.player.y),
-        a = Math.atan2(target.y - hero.y, target.x - hero.x),
-        x = clamp(target.x, 39, 393),
-        y = clamp(target.y, 325, 535);
-      c.save();
-      c.translate(x, y);
-      c.rotate(a);
-      c.beginPath();
-      c.moveTo(12, 0);
-      c.lineTo(-6, -7);
-      c.lineTo(-3, 0);
-      c.lineTo(-6, 7);
-      c.closePath();
-      c.fillStyle = C.gold;
-      c.fill();
-      c.restore();
-      this.text(
-        `${waypoint !== o.target ? "守卫" : "目标"}约${Math.ceil(range(waypoint, g.player) / 40)}步`,
-        x,
-        y + 20,
-        9,
-        C.gold,
-        "center",
-      );
-    }
-    const boss = g.enemies.find((e) => e.boss);
-    if (boss) {
-      this.rect(68, 270, 296, 40, 7, "#20302deb", "#cba87b88");
-      this.text(
-        `${g.region.boss}${boss.phase === 2 ? " · 激荡" : ""}`,
-        216,
-        282,
-        11,
-        C.gold,
-        "center",
-      );
-      this.bar(82, 295, 268, 7, boss.hp / boss.maxHP, "#dca383");
-    }
-    this.controls();
+    return drawBattleHud(this);
   }
   skillButton(
     id,
@@ -1109,15 +949,15 @@ export class Scene extends Painter {
   ) {
     const c = this.ctx,
       g = this.game;
-    this.circle(x, y + 3, r, "#061c18a6");
+    this.circle(x, y + 3, r, "#0d1429a6");
     const fill = c.createRadialGradient(x - 6, y - 8, 1, x, y, r);
-    fill.addColorStop(0, "#476d58e6");
-    fill.addColorStop(1, "#153b30f2");
-    this.circle(x, y, r, fill, disabled ? "#587365" : "#e3d0a28f", 2);
-    this.circle(x, y, r - 4, null, "#b4d1b133");
+    fill.addColorStop(0, "#546083e6");
+    fill.addColorStop(1, "#24304cf2");
+    this.circle(x, y, r, fill, disabled ? "#727b94" : "#ded3e58f", 2);
+    this.circle(x, y, r - 4, null, "#c4bfdf33");
     this.gearIcon(icon, x, y - 2, r * 0.8, disabled ? "#809c88" : g.cls.color);
     if (cooldown > 0) {
-      this.circle(x, y, r - 1, "#071e22b8");
+      this.circle(x, y, r - 1, "#151d36b8");
       this.text(
         cooldown.toFixed(cooldown < 10 ? 1 : 0),
         x,
@@ -1141,135 +981,40 @@ export class Scene extends Painter {
     );
   }
   controls() {
-    const g = this.game,
-      c = this.ctx;
-    const fade = c.createLinearGradient(0, 549, 0, 740);
-    if (g.farmRun || g.profile.farming.pending?.kind === "offline")
-      this.button(
-        "farmQuick",
-        g.farmRun ? "停止挂机" : "离线结算",
-        23,
-        207,
-        104,
-        30,
-        () => {
-          if (g.farmRun) g.stopFarming();
-          this.open("farming");
-        },
-        "secondary",
-      );
-    fade.addColorStop(0, "#09251f00");
-    fade.addColorStop(1, "#0a2826c9");
-    c.fillStyle = fade;
-    c.fillRect(0, 549, W, 191);
-    const joy = this.joystick;
-    this.circle(74, 647, 50, "#0a2d276e", "#d7ebc533", 2);
-    this.circle(74, 647, 36, null, "#e4efd31a");
-    this.circle(
-      74 + (joy?.dx || 0) * 28,
-      647 + (joy?.dy || 0) * 28,
-      21,
-      "#c1d9b15e",
-      "#d0e9bd88",
-    );
-    this.text("移动", 74, 712, 10, C.muted, "center");
-    if (g.profile.growth.artifact) {
-      const spec = ARTIFACTS[g.profile.growth.artifact];
-      this.skillButton(
-        "artifact",
-        spec.name,
-        "orbit",
-        76,
-        548,
-        25,
-        () => g.castArtifact(),
-        g.artifactCooldown,
-        g.inCamp,
-        this.touch ? "独立冷却" : "T · 法宝",
-      );
+    const g=this.game,c=this.ctx,l=BATTLE_CONTROLS;
+    const fade=c.createLinearGradient(0,360,0,483);
+    fade.addColorStop(0,"#17223b00");fade.addColorStop(1,"#17223b50");
+    c.fillStyle=fade;c.fillRect(0,360,W,123);
+    const [jx,jy,jr]=l.joy,joy=this.joystick;
+    this.circle(jx,jy,jr,"#1b29496e","#d7d9ef77",2);
+    this.circle(jx,jy,jr-13,null,"#e4dff32a");
+    this.circle(jx+(joy?.dx||0)*23,jy+(joy?.dy||0)*23,18,"#c1c5e577","#d0d4edaa");
+    this.text("移动",jx,jy+jr+13,9,C.muted,"center");
+    if(g.profile.growth.artifact) {
+      const spec=ARTIFACTS[g.profile.growth.artifact];
+      this.skillButton("artifact",spec.name,"orbit",...l.artifact,()=>g.castArtifact(),
+        g.artifactCooldown,g.inCamp,this.touch?"法宝":"T · 法宝");
     }
-    this.skillButton(
-      "dodge",
-      `闪避 ${g.dodgeCharges}/2`,
-      "dodge",
-      183,
-      677,
-      26,
-      () => g.dodge(),
-      g.dodgeCharges ? g.dodgeCooldown : 4.5 - g.dodgeRecharge,
-      g.dodgeCharges <= 0,
-      this.touch ? "独立充能" : "空格 · 充能",
-    );
-    this.skillButton(
-      "potion",
-      `回春丹 ${g.profile.potions}`,
-      "potion",
-      179,
-      592,
-      23,
-      () => g.usePotion(),
-      g.potionCooldown,
-      !g.profile.potions,
-      this.touch ? "恢复气血" : "R",
-    );
-    for (let i = 0; i < 3; i++) {
-      const skill = g.cls.skills[i],
-        pos = [
-          [272, 677, 31],
-          [360, 635, 33],
-          [287, 560, 29],
-        ][i],
-        level = g.profile.skillLevels[g.profile.classId][i];
-      this.skillButton(
-        `skill${i}`,
-        level ? skill.name : `${skill.name}·未悟`,
-        skill.icon,
-        ...pos,
-        () => g.cast(i),
-        g.cooldowns[i],
-        !level || g.player.stamina < skill.cost,
-        level
-          ? `${this.touch ? "" : ["Q", "E", "F"][i] + " · "}${skill.cost}体力`
-          : "筑基·修行领悟",
-      );
+    this.skillButton("dodge",`闪避 ${g.dodgeCharges}/2`,"dodge",...l.dodge,()=>g.dodge(),
+      g.dodgeCharges?g.dodgeCooldown:4.5-g.dodgeRecharge,g.dodgeCharges<=0,this.touch?"独立充能":"空格");
+    this.skillButton("potion",`回春丹 ${g.profile.potions}`,"potion",...l.potion,()=>g.usePotion(),
+      g.potionCooldown,!g.profile.potions,this.touch?"恢复":"R");
+    for(let i=0;i<3;i++) {
+      const skill=g.cls.skills[i],level=g.profile.skillLevels[g.profile.classId][i];
+      this.skillButton(`skill${i}`,level?skill.name:`${skill.name}·未悟`,skill.icon,...l.skills[i],
+        ()=>g.cast(i),g.cooldowns[i],!level||g.player.stamina<skill.cost,
+        level?`${this.touch?"": ["Q","E","F"][i]+" · "}${skill.cost}体力`:"筑基·领悟");
     }
-    if (g.inCamp) {
-      const near = g.world.objects.find((o) => range(o, g.player) < 145);
-      if (near)
-        this.button(
-          "interact",
-          near.type === "forge"
-            ? "打开工坊"
-            : near.type === "spring"
-              ? "灵泉修行"
-              : "选择历练",
-          144,
-          472,
-          144,
-          35,
-          () =>
-            this.open(
-              near.type === "forge"
-                ? "forge"
-                : near.type === "spring"
-                  ? "cultivation"
-                  : "map",
-            ),
-        );
+    if(g.inCamp) {
+      const near=g.world.objects.find(o=>range(o,g.player)<145);
+      if(near)this.button("interact",near.type==="forge"?"打开工坊":near.type==="spring"?"灵泉修行":"选择历练",
+        143,281,146,30,()=>this.open(near.type==="forge"?"forge":near.type==="spring"?"cultivation":"map"));
     }
-    if (
-      !g.profile.settings.pickup &&
-      g.drops.some((d) => range(d, g.player) < 100)
-    )
-      this.button(
-        "pickup",
-        "拾取附近物品",
-        141,
-        509,
-        150,
-        30,
-        () => g.collectNearby(),
-        "secondary",
-      );
+    if(!g.profile.settings.pickup && g.drops.some(d=>range(d,g.player)<100))
+      this.button("pickup","拾取附近",132,318,102,27,()=>g.collectNearby(),"secondary");
+    if(g.farmRun||g.profile.farming.pending?.kind==="offline")
+      this.button("farmQuick",g.farmRun?"停止挂机":"离线结算",311,272,106,26,()=>{
+        if(g.farmRun)g.stopFarming();this.open("farming");
+      },"secondary");
   }
 }
