@@ -171,13 +171,15 @@ npm start
 
 ## 微信开发者工具
 
-`npm run build` 后，以「小游戏」导入 **`wechat/`**。`project.config.json` 已配置本项目注册的 AppID `wxac20664382f81d98`；导入和上传需使用有该项目权限的微信帐号。其它帐号复用源码时应更换自己的小游戏 AppID。
+`npm run build` 后，以「小游戏」导入 **`wechat/`**。`project.config.json` 已配置当前试玩号 AppID `wxac20664382f81d98`；用创建试玩号的微信登录开发者工具，编译后点「预览」，再用微信扫码进行真机预览。已构建的微信工程无需运行 npm。其它帐号复用源码时应更换自己的小游戏 AppID。
 
 资源按 `characters/`、`world/`、`sound/` 三个普通分包组织，由 `wx.loadSubpackage` 加载；主包只放引擎、入口与标题字体。微信使用 `assets/wechat/` 的无损 PNG 转换及真实 TrueType 字体，浏览器继续使用原 WebP／WOFF2，避免使用小游戏上传白名单未列出的资源格式。PNG 解码像素与原画一致；正常构建直接复制已提交资源，不需要 Python。重制原画后可用 `scripts/build_wechat_art.py` 重新导出，字体源为 Google Fonts 的 OFL Noto Serif SC TrueType 版本，许可证随微信包附带。
 
 构建检查主包小于 4 MiB、总包小于 30 MiB；不对普通分包套用已取消的单包4 MiB限制。见[代码包与上传文件白名单](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/code-package.html)与[分包加载](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/subPackage/useSubPackage.html)。
 
 ### 官方 CI 上传与真机预览
+
+当前帐号为小游戏试玩号，没有代码上传密钥，本轮使用开发者工具扫码预览，不走 CI 上传。下面的可选 CI 流程仅供将来有上传权限和代码上传密钥的帐号使用。
 
 上传工具与游戏依赖分离，不会让普通网页安装额外下载 CI 工具：
 
