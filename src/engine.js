@@ -1,6 +1,7 @@
 import { W, H, CLASSES, REALMS, REGIONS, STAGES } from "./content.js";
 import { confineCamera } from "./space.js";
 import { celebrateUpgrade } from "./upgrade-effects.js";
+import { COMBAT_BALANCE_VERSION, enemyVitality, equipmentDropChance } from "./combat-balance.js";
 import { initAwareness, awarenessIntent, provokeEnemy } from "./aggro.js";
 import { claimStory as performStory, storyReady } from "./story.js";
 import {
@@ -546,6 +547,11 @@ export class Game {
         slow: 0,
       }));
     for (const e of this.enemies) {
+      if((cp.combatVersion||1)<COMBAT_BALANCE_VERSION && !e.trial) {
+        const ratio=enemyVitality(this.stage,e)/enemyVitality(this.stage,e,true);
+        const fraction=clamp(e.hp/e.maxHP,0,1);
+        e.maxHP=clamp(e.maxHP*ratio,1,1e7);e.hp=Math.max(.01,e.maxHP*fraction);
+      }
       if (!canStand(this.world, e.x, e.y)) unstuckBody(this.world, e);
       initAwareness(e);
       if (!canStand(this.world, e.home.x, e.home.y))
@@ -607,6 +613,7 @@ export class Game {
     if (!this.world) return this.profile?.checkpoint || null;
     return {
       worldVersion: WORLD_VERSION,
+      combatVersion: COMBAT_BALANCE_VERSION,
       stageId: this.stageId,
       camp: this.inCamp,
       dead: this.mode === "dead",
@@ -691,14 +698,7 @@ export class Game {
         (options.x === undefined && options.y === undefined);
     const angle = this.random() * TAU,
       radius = 320 + this.random() * 130;
-    const hp = boss
-      ? Math.round(
-          (5800 + s * 330) *
-            (1 + region * 0.36) *
-            3.5 *
-            (region === 0 ? 0.55 : region === 1 ? 0.8 : 1),
-        )
-      : Math.round((44 + s * 8) * (1 + region * 0.2) * (elite ? 24 : 1));
+    const hp = enemyVitality(this.stage,{boss,elite});
     const skin =
       options.skin ??
       Math.floor(this.random() * (this.mission.time > 12 ? 4 : 3));
@@ -778,13 +778,16 @@ export class Game {
   }
   nearest(max = 450, point = this.player) {
     let best = null,
-      dist = max;
+      dist = max, priority = -1;
     for (const e of this.enemies)
       if (e.hp > 0 && e.aggro !== "return") {
+        if(e.boss && this.enemies.some(g=>g.hp>0&&g.guardFor===e.id))continue;
         const d = range(e, point);
-        if (d < dist) {
+        const rank=e.guardFor?1:0;
+        if (d < max && (rank>priority || (rank===priority && d<dist))) {
           best = e;
           dist = d;
+          priority=rank;
         }
       }
     return best;
@@ -824,7 +827,12 @@ export class Game {
       ...options,
     });
   }
-  floating(text, x, y, color = "#fff5d0", large = false) {
+  floating(text, x, y, color = "#fff5d0", large = false, channel = null, priority = 0) {
+    const dx=(this.random()-.5)*20;
+    if(channel==="skill") {
+      if(this.texts.some(t=>t.channel==="skill"&&t.life>.65&&t.priority>priority))return;
+      this.texts=this.texts.filter(t=>t.channel!=="skill");
+    }
     this.texts.push({
       text: String(text),
       x,
@@ -834,7 +842,7 @@ export class Game {
       max: 0.9,
       color,
       large,
-      dx: (this.random() - 0.5) * 20,
+      dx,channel,priority,
     });
   }
   shoot(angle, options = {}) {
@@ -964,7 +972,7 @@ export class Game {
     this.attackAnim = 0.55;
     this.facing = angle;
     this.lastAttackKind = "skill";
-    this.floating(skill.name, p.x, p.y - 28, this.cls.color, true);
+    this.floating(skill.name, p.x, p.y, this.cls.color, true,"skill",index);
     this.emit("skill", { style: this.profile.classId, index });
     this.shake = 0.13;
     if (skill.id === "cleave")
@@ -1081,7 +1089,7 @@ export class Game {
     if (!this.castVisual || this.visualTime-this.castVisual.at>.18 || index>=this.castVisual.index) {
       for(const f of this.effects)if(f.type==="castEcho")f.life=0;
       this.effect("castEcho", p.x, p.y, { style:this.profile.classId, hero:this.cls.hero,
-        index, angle, life:1.05, max:1.05 });
+        index, spell:skill.id, tx:target.x, ty:target.y, angle, life:1.05, max:1.05 });
       this.castVisual={at:this.visualTime,index,angle};
     }
     this.colourCast(effectCounts,Math.min(5,level));
@@ -1377,18 +1385,11 @@ export class Game {
       e.boss ? 2 : 1,
     );
     const roll = this.random();
-    if (e.boss || e.elite || roll < 0.105) {
+    if (roll < equipmentDropChance(e)) {
       const item = makeItem(this.profile, this.random, this.stageId, {
         boss: e.boss || e.elite,
       });
       this.drop(e.x, e.y, "item", { item });
-      if (e.boss)
-        for (let i = 0; i < 2; i++)
-          this.drop(e.x + (i * 2 - 1) * 40, e.y + 25, "item", {
-            item: makeItem(this.profile, this.random, this.stageId, {
-              boss: true,
-            }),
-          });
     }
     if (e.elite || this.random() < 0.17)
       this.drop(e.x + 16, e.y + 10, "ore", { amount: e.elite ? 3 : 1 });

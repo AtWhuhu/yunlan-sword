@@ -97,12 +97,12 @@ export class Painter {
     c.fillStyle = color;
     c.fillText(String(value), x, y);
   }
-  heading(value, x, y, size = 26, color = C.ink) {
+  heading(value, x, y, size = 26, color = C.ink, align = "left") {
     const c = this.ctx;
     c.save();
     const family = this.assets.headingFont ? JSON.stringify(this.assets.headingFont) : '"Cloudwake Serif"';
     c.font = `600 ${size}px ${family}, "Songti SC", "Yunlan Sans", serif`;
-    c.textAlign = "left"; c.textBaseline = "middle"; c.fillStyle = color;
+    c.textAlign = align; c.textBaseline = "middle"; c.fillStyle = color;
     c.fillText(String(value), x, y); c.restore();
   }
   wrap(value, x, y, maxWidth, size = 13, color = C.muted, lineHeight = 21) {

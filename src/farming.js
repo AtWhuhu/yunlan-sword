@@ -1,4 +1,5 @@
 import { STAGES } from "./content.js";
+import { equipmentDropChance } from "./combat-balance.js";
 import { makeItem, GEM_TYPES } from "./equipment.js";
 import { growthLevel, growthUnlocked } from "./growth.js";
 import { recordProgressionKill } from "./progression.js";
@@ -314,7 +315,7 @@ export function settleOffline(p, now = Date.now()) {
     }
     const coins = 1 + Math.floor(random() * 3) + stage.region;
     const item =
-      elite || random() < 0.105
+      random() < equipmentDropChance(enemy)
         ? makeItem(p, random, stage.id, { boss: elite })
         : null;
     if (

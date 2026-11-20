@@ -1,5 +1,5 @@
 import { Scene } from "./scene.js";
-import { drawUpgrade } from "./upgrade-effects.js";
+import { drawUpgrade, upgradeActive } from "./upgrade-effects.js";
 import { C } from "./ui.js";
 import {
   W,
@@ -701,6 +701,7 @@ export class View extends Scene {
       after = itemStats({ ...item, forge: Math.min(12, item.forge + 1) }),
       before = itemStats(item);
     drawSystemScene(this, 1, 23, 329, 386, 202, 0.03);
+    if(!upgradeActive(g)) {
     this.rect(163, 344, 234, 165, 10, "#18223cde", color + "66");
     this.ellipse(89, 489, 48, 12, "#1a203d66", "#e6c9d375");
     this.gearIcon(item.slot, 86, 433, 93, color);
@@ -732,6 +733,7 @@ export class View extends Scene {
         );
         y += 26;
       }
+    }
     this.text(
       `灵石 ${cost.coins}   /   当前 ${p.coins}`,
       37,
@@ -1788,10 +1790,10 @@ export class View extends Scene {
     }
     if (g.paused && !this.panel) this.paused();
     if (["victory", "dead"].includes(g.mode) && !this.panel) this.result();
-    if (this.itemId) this.detail();
+    if (this.itemId && !upgradeActive(g)) this.detail();
     if (this.dialog) this.dialogScreen();
     drawUpgrade(this);
-    this.notices();
+    if(!upgradeActive(g))this.notices();
     this.ctx.restore();
   }
   contentOffset() {

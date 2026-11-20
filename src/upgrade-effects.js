@@ -45,13 +45,18 @@ export function celebrateUpgrade(g, action, args, result, before, category="equi
   return true;
 }
 
+export function upgradeActive(g) {
+  const f=g.upgradeFx,age=f?g.visualTime-f.at:-1;
+  return !!f && age>=0 && age<=f.duration;
+}
+
 export function drawUpgrade(v) {
   const f=v.game.upgradeFx;if(!f)return;
   const age=v.game.visualTime-f.at;if(age<0||age>f.duration)return;
   const t=age/f.duration,c=v.ctx,x=216,y=329,color=f.color;
   c.save();c.globalAlpha*=Math.min(1,age/.12,(f.duration-age)/.25);
   // A short object-sized flourish, not another full-screen mask or input modal.
-  v.rect(62,190,308,277,18,"#18233aed",color+"a0");
+  v.rect(62,190,308,277,18,"#18233a",color+"a0");
   const glow=c.createRadialGradient(x,y,5,x,y,115);
   glow.addColorStop(0,color+"66");glow.addColorStop(1,color+"00");
   c.fillStyle=glow;c.fillRect(x-115,y-115,230,230);

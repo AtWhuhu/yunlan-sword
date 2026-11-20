@@ -4,6 +4,7 @@ import { Game } from "../src/engine.js";
 import { View } from "../src/render.js";
 import { AudioMixer } from "../src/audio.js";
 import { castLift } from "../src/skill-art.js";
+import { drawCastEcho } from "../src/skill-art.js";
 import { GEM_TYPES } from "../src/equipment.js";
 import { Painter } from "../src/ui.js";
 import { seeded } from "../src/world.js";
@@ -50,13 +51,16 @@ test("upgrade flourishes finish on visual time while battle is paused, then drop
     get:(o,k)=>k in o?o[k]:String(k).startsWith("create")?()=>gradient:()=>{},
     set:(o,k,v)=>((o[k]=v),true),
   });
-  const v=new View({getContext:()=>ctx},g);v.open("forge");
+  const v=new View({getContext:()=>ctx},g);v.open("forge");v.forgeTab="forge";
+  const rects=[],rect=v.rect.bind(v);v.rect=(...args)=>{rects.push(args);rect(...args);};
   g.transact("forge",g.profile.inventory[0].uid);
   const time=g.mission.time;g.update(.05);v.draw();
   assert.ok(v.buttons.some(b=>b.id==="upgradeFx"));
+  assert.ok(!rects.some(a=>a[0]===163&&a[1]===344),"underlying forge detail is hidden during the flourish");
   for(let i=0;i<40;i++)g.update(.05);
   v.draw();assert.equal(g.mission.time,time);
   assert.ok(!v.buttons.some(b=>b.id==="upgradeFx"));
+  assert.ok(rects.some(a=>a[0]===163&&a[1]===344),"forge details return once the flourish ends");
 });
 
 test("four gem types draw distinct PNG cells with a separate tier contour",()=>{
@@ -79,4 +83,34 @@ test("normal and high-tier success music is routed through the existing mute con
   assert.ok(plays[1].volume>plays[0].volume);
   settings.sound=false;mixer.event({type:"skill",index:2});
   assert.equal(plays.length,2);
+});
+
+test("same-frame automatic skills have one readable name, prioritising the highest spell",()=>{
+  const g=setup();g.profile.skillLevels.sword=[1,1,1];g.player.stamina=200;
+  for(const index of [2,1,0])g.cast(index,{automatic:true});
+  const names=g.texts.filter(t=>t.channel==="skill");
+  assert.equal(names.length,1);assert.equal(names[0].text,g.cls.skills[2].name);
+  assert.ok(!g.texts.some(t=>t.text===g.cls.skills[0].name));
+});
+
+test("the nine spells produce distinct painted animation paths",()=>{
+  const signatures=new Set();
+  for(const id of ["sword","thunder","spear"]){
+    const g=setup(id);
+    for(let index=0;index<3;index++){
+      const calls=[],ctx=new Proxy({globalAlpha:1},{get:(o,k)=>k in o?o[k]:(...a)=>calls.push([k,...a])});
+      const v={ctx,assets:{cloudwakeSpells:{width:256},cloudwakeIcons:{width:1024}},pos:(x,y)=>({x,y}),atlas:(...a)=>calls.push(["atlas",...a])};
+      for(const t of [.15,.35,.55,.75,.9])drawCastEcho(v,{x:200,y:400,tx:270,ty:390,style:id,hero:g.cls.hero,index,spell:g.cls.skills[index].id},t);
+      assert.ok(calls.some(c=>c[0]==="drawImage"));signatures.add(JSON.stringify(calls));
+    }
+  }
+  assert.equal(signatures.size,9);
+});
+
+test("headings support true centering without changing the default left alignment",()=>{
+  const labels=[],ctx={save(){},restore(){},fillText(s,x,y){labels.push([s,x,y,this.textAlign]);}};
+  const p=new Painter({getContext:()=>ctx},{},{});
+  p.heading("淬炼成功",216,224,22,"#fff","center");
+  p.heading("云岚工坊",25,100);
+  assert.deepEqual(labels.map(a=>a[3]),["center","left"]);
 });

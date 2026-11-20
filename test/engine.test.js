@@ -147,7 +147,7 @@ test("probability loot remains on the ground until approached, then is consumed 
   assert.equal(g.profile.stats.loot, 1);
   const tiers = new Set();
   let itemDrops = 0;
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 1000; i++) {
     const e = g.spawn({ x: 0, y: 0 });
     g.kill(e);
     g.enemies = [];
@@ -156,7 +156,7 @@ test("probability loot remains on the ground until approached, then is consumed 
     for (const d of items) tiers.add(d.item.tier);
     g.drops = [];
   }
-  assert.ok(itemDrops > 12 && itemDrops < 65);
+  assert.ok(itemDrops >= 10 && itemDrops <= 45,`2.5% normal drop table: ${itemDrops}/1000`);
   assert.ok(tiers.size >= 2);
 });
 test("a full bag and full vault do not destroy a ground item", () => {

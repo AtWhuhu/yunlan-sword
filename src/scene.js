@@ -799,7 +799,12 @@ export class Scene extends Painter {
     for (const t of g.texts) {
       const p = this.pos(t.x, t.y, t.z);
       c.globalAlpha = Math.min(1, t.life * 3);
-      this.text(t.text, p.x, p.y, t.large ? 19 : 13, t.color, "center", "700");
+      if(t.channel==="skill") {
+        const w=Math.min(224,t.text.length*14+24),x=Math.max(w/2+12,Math.min(W-w/2-12,p.x));
+        const y=Math.max(184,p.y-112);
+        this.rect(x-w/2,y-13,w,26,7,"#172338ed",t.color+"8a");
+        this.text(t.text,x,y,14,"#fff4e3","center","700");
+      } else this.text(t.text, p.x, p.y, t.large ? 19 : 13, t.color, "center", "700");
     }
     c.restore();
   }
