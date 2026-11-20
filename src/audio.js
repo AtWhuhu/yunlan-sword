@@ -73,7 +73,9 @@ export class AudioMixer {
     const key = {
       swing: "swing",
       impact: "impact",
-      skill: "skill",
+      skill: Number.isInteger(event.index) ? "combo" : "skill",
+      upgrade: "upgrade",
+      evolve: "evolve",
       loot: "loot",
       hurt: "hurt",
       craft: "craft",
@@ -93,7 +95,7 @@ export class AudioMixer {
       const audio = this.create();
       audio.src = `${this.prefix}sfx-${key}.mp3`;
       audio.loop = false;
-      audio.volume = key === "swing" ? 0.16 : key === "skill" ? 0.45 : 0.35;
+      audio.volume = key === "swing" ? 0.16 : key === "evolve" ? .55 : key === "upgrade" ? .42 : key === "combo" || key === "skill" ? 0.45 : 0.35;
       this.pool.set(poolKey, audio);
     }
     const audio = this.pool.get(poolKey);

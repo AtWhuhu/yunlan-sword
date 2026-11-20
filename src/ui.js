@@ -1,4 +1,5 @@
 import { drawItemIcon, drawSpriteOutline, effectTier } from "./item-effects.js";
+import { GEM_TYPES } from "./equipment.js";
 export const C = {
   ink: "#f3eff8",
   muted: "#b0b2cb",
@@ -222,6 +223,13 @@ export class Painter {
       {...options,outlined:!!this.assets.cloudwakeIcons?.width});
   }
   rawGearIcon(slot, x, y, size = 32, color = C.gold, options = {}) {
+    const gemIndex=Object.values(GEM_TYPES).findIndex(g=>g.color.toLowerCase()===String(color).toLowerCase());
+    if(slot==="gem" && gemIndex>=0 && this.assets.cloudwakeGems?.width) {
+      const n=size*1.30;
+      drawSpriteOutline(this,this.assets.cloudwakeGemOutlines,gemIndex,2,2,x,y,n,options.tier??0);
+      this.ctx.drawImage(this.assets.cloudwakeGems,gemIndex%2*256,Math.floor(gemIndex/2)*256,
+        256,256,x-n/2,y-n/2,n,n);return;
+    }
     const atlas = this.assets.cloudwakeIcons;
     const index = {weapon:0,sword:0,robe:1,crown:2,boots:3,ring:4,charm:5,coins:6,
       crystal:7,flight:8,pet:9,mind:10,forge:11,story:12,potion:13,map:14,orbit:15}[slot];

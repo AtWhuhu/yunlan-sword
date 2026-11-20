@@ -1,6 +1,7 @@
 import { Painter, C } from "./ui.js";
 import { drawBattleHud } from "./battle-view.js";
 import { qualityGlow } from "./item-effects.js";
+import { castLift, drawCastEcho } from "./skill-art.js";
 import { drawPet } from "./pet-art.js";
 import { mountedFlight, drawFlight } from "./flight-art.js";
 import { TITLES } from "./late-content.js";
@@ -330,7 +331,7 @@ export class Scene extends Painter {
       256,
       320,
       p.x,
-      p.y - 2 - bob - (mountedFlight(g.profile) ? 8 : 0),
+      p.y - 2 - bob - Math.min(castLift(g.visualTime,g.castVisual),Math.max(0,p.y-270)) - (mountedFlight(g.profile) ? 8 : 0),
       104,
       pose === 3 ? Math.cos(g.facing) >= 0 : Math.cos(g.facing) < 0,
       alpha,
@@ -460,6 +461,10 @@ export class Scene extends Painter {
   }
   drawSword(x, y, angle, scale = 1, color = "#dcffe3") {
     const c = this.ctx;
+    if(this.assets.cloudwakeIcons?.width) {
+      c.save();c.translate(x,y);c.rotate(angle+Math.PI/4);
+      this.rawGearIcon("weapon",0,0,scale*43,color,{tier:-1});c.restore();return;
+    }
     c.save();
     c.translate(x, y);
     c.rotate(angle);
@@ -513,6 +518,7 @@ export class Scene extends Painter {
         p.y - 11 - bob,
         d.kind === "item" ? 23 : 15,
         color,
+        {tier:d.kind==="item"?d.item.tier:d.kind==="gem"?Math.min(5,+d.key.split(":")[1]-1):-1},
       );
       if (d.kind === "item" && range(d, g.player) < 145) {
         this.rect(p.x - 47, p.y - 42, 94, 20, 4, "#0b211ee6");
@@ -710,8 +716,9 @@ export class Scene extends Painter {
         p = this.pos(f.x, f.y),
         color = QUALITY[f.tier]?.color || f.color || g.cls.color;
       c.save();
-      c.globalAlpha = 1 - t;
-      if (f.type === "lightning")
+      c.globalAlpha = f.type === "castEcho" ? 1 : 1 - t;
+      if (f.type === "castEcho") drawCastEcho(this,f,t);
+      else if (f.type === "lightning")
         this.lightning(
           this.pos(f.x, f.y, 34),
           this.pos(f.tx, f.ty, 32),

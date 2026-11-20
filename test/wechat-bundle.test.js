@@ -80,7 +80,9 @@ test("WeChat bundle boots with asset subpackages, multitouch and local saving wi
   frame();
   assert.ok(texts.includes("云岚剑记"));
   assert.deepEqual(packages, ["characters", "world", "sound"]);
-  assert.equal(images.length, 13);
+  assert.equal(images.length, 16);
+  assert.ok(images.some(i=>i.src.endsWith("characters/assets/cloudwake-gems.png")));
+  assert.ok(images.some(i=>i.src.endsWith("world/assets/cloudwake-spells.png")));
   for (const name of [
     "cloudwake-hub.webp",
     "cloudwake-icons.png",

@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1] / "assets"
 COLORS = ["#d1d8cb", "#8ee5a3", "#82bfff", "#d5a0fa", "#ffc978", "#ff9f8b"]
 
 
-def export(name, outline_name, columns, rows):
-    source = Image.open(ROOT / f"{name}.webp").convert("RGBA")
+def export(name, outline_name, columns, rows, suffix=".webp"):
+    source = Image.open(ROOT / f"{name}{suffix}").convert("RGBA")
     source.save(ROOT / f"{name}.png", optimize=True)
     # Guard the actual request: never redraw, tint, quantize or flatten the art.
     restored = Image.open(ROOT / f"{name}.png").convert("RGBA")
@@ -43,3 +43,4 @@ def export(name, outline_name, columns, rows):
 
 export("cloudwake-icons", "cloudwake-icon-outlines.png", 4, 4)
 export("cloudwake-growth", "cloudwake-growth-outlines.png", 3, 3)
+export("cloudwake-gems", "cloudwake-gem-outlines.png", 2, 2, ".png")

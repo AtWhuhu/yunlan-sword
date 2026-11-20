@@ -1,5 +1,6 @@
 import { W, H, CLASSES, REALMS, REGIONS, STAGES } from "./content.js";
 import { confineCamera } from "./space.js";
+import { celebrateUpgrade } from "./upgrade-effects.js";
 import { initAwareness, awarenessIntent, provokeEnemy } from "./aggro.js";
 import { claimStory as performStory, storyReady } from "./story.js";
 import {
@@ -352,6 +353,7 @@ export class Game {
     this.traitClock = 0;
     this.potionCooldown = 0;
     this.attackAnim = 0;
+    this.castVisual = null;
     this.facing = -Math.PI / 2;
     this.lastAttackKind = "";
     this.mission = {
@@ -1076,6 +1078,12 @@ export class Game {
           pierce: 40,
           boosted: true,
         });
+    if (!this.castVisual || this.visualTime-this.castVisual.at>.18 || index>=this.castVisual.index) {
+      for(const f of this.effects)if(f.type==="castEcho")f.life=0;
+      this.effect("castEcho", p.x, p.y, { style:this.profile.classId, hero:this.cls.hero,
+        index, angle, life:1.05, max:1.05 });
+      this.castVisual={at:this.visualTime,index,angle};
+    }
     this.colourCast(effectCounts,Math.min(5,level));
     return true;
   }
@@ -1537,8 +1545,11 @@ export class Game {
     return result;
   }
   quickMerge() {
+    const before=this.stats.power;
     const result = quickMergeEquipment(this.profile, true);
     this.refreshStats();
+    if(result.count)celebrateUpgrade(this,"quickMerge",[],result,before);
+    else this.upgradeFx=null;
     this.saveNow();
     this.notify(
       result.count
@@ -1548,22 +1559,26 @@ export class Game {
     return result;
   }
   grow(action, id) {
+    this.upgradeFx=null;
+    const before=this.stats.power;
     const result = performGrowth(this.profile, action, id);
     if (!result.error) {
       this.refreshStats();
-      this.emit("craft");
+      if(!celebrateUpgrade(this,action,[id],result,before,"growth"))this.emit("craft");
       this.saveNow();
     }
     this.notify(result.error || `养成已更新 · 武力 ${this.stats.power}`);
     return result;
   }
   advance(action, id, uid) {
+    this.upgradeFx=null;
+    const before=this.stats.power, pendingUid=this.profile.progression?.reroll?.uid;
     const hp = this.player?.hp,
       result = advanceProgression(this.profile, action, id, uid, this.random);
     if (!result.error) {
       this.refreshStats();
       if (this.player) this.player.hp = Math.min(hp, this.stats.hp);
-      this.emit("craft");
+      if(!celebrateUpgrade(this,action,[id,uid,pendingUid],result,before,"progression"))this.emit("craft");
       this.saveNow();
     }
     this.notify(result.error || `进阶已更新 · 武力 ${this.stats.power}`);
@@ -1595,6 +1610,7 @@ export class Game {
     return result;
   }
   transact(action, ...args) {
+    this.upgradeFx=null;
     const actions = {
       forge: forgeEquipment,
       merge: mergeEquipment,
@@ -1612,7 +1628,7 @@ export class Game {
     if (result.error) this.notify(result.error, "#ffc4a2");
     else {
       this.refreshStats(action === "breakthrough");
-      this.emit("craft");
+      if(!celebrateUpgrade(this,action,args,result,before))this.emit("craft");
       this.notify(
         action === "breakthrough"
           ? `破境成功 · ${REALMS[this.profile.realm]}`

@@ -1,4 +1,5 @@
 import { Scene } from "./scene.js";
+import { drawUpgrade } from "./upgrade-effects.js";
 import { C } from "./ui.js";
 import {
   W,
@@ -1789,6 +1790,7 @@ export class View extends Scene {
     if (["victory", "dead"].includes(g.mode) && !this.panel) this.result();
     if (this.itemId) this.detail();
     if (this.dialog) this.dialogScreen();
+    drawUpgrade(this);
     this.notices();
     this.ctx.restore();
   }
