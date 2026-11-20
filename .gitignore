@@ -8,3 +8,6 @@ wechat/sound/
 wechat/typography/
 .DS_Store
 *.log
+*.key
+*.pem
+wechat/project.private.config.json

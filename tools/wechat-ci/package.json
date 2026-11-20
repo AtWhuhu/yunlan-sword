@@ -1,0 +1,12 @@
+{
+  "name": "yunlan-wechat-ci",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Official WeChat upload and device preview tools, isolated from game dependencies",
+  "scripts": {
+    "check": "node upload.cjs check",
+    "upload": "node upload.cjs upload",
+    "preview": "node upload.cjs preview"
+  },
+  "dependencies": { "miniprogram-ci": "2.1.26" }
+}

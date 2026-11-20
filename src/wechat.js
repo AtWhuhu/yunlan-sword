@@ -20,27 +20,27 @@ const game = new Game(saved),
   assets = { error: false },
   sources = {
     arena: "world/assets/arena.jpg",
-    actors: "characters/assets/cloudwake-actors.webp",
-    heroes: "characters/assets/cloudwake-combat-heroes.webp",
-    props: "world/assets/cloudwake-props.webp",
+    actors: "characters/assets/cloudwake-actors.png",
+    heroes: "characters/assets/cloudwake-combat-heroes.png",
+    props: "world/assets/cloudwake-props.png",
     bosses: "characters/assets/bosses.png",
-    terrain: "world/assets/cloudwake-ground.webp",
-    cloudwakeRooms: "world/assets/cloudwake-rooms.webp",
+    terrain: "world/assets/cloudwake-ground.png",
+    cloudwakeRooms: "world/assets/cloudwake-rooms.png",
     cloudwakeGrowth: "characters/assets/cloudwake-growth.png",
     cloudwakeGrowthOutlines: "characters/assets/cloudwake-growth-outlines.png",
     cloudwakeGems: "characters/assets/cloudwake-gems.png",
     cloudwakeGemOutlines: "characters/assets/cloudwake-gem-outlines.png",
     cloudwakeSpells: "world/assets/cloudwake-spells.png",
-    cloudwakeHub: "world/assets/cloudwake-hub.webp",
+    cloudwakeHub: "world/assets/cloudwake-hub.png",
     cloudwakeIcons: "world/assets/cloudwake-icons.png",
     cloudwakeIconOutlines: "world/assets/cloudwake-icon-outlines.png",
-    cloudwakeHeroes: "characters/assets/cloudwake-heroes.webp",
+    cloudwakeHeroes: "characters/assets/cloudwake-heroes.png",
   };
 const loadedPackages = new Set();
 assets.portraitMotion=createPortraitMotion(()=>wx.createOffscreenCanvas?.({type:"2d",width:384,height:768}));
 try {
   assets.headingFont =
-    wx.loadFont?.("typography/cloudwake-serif.woff2") || null;
+    wx.loadFont?.("typography/cloudwake-serif.ttf") || null;
 } catch {
   // Platform Chinese fonts remain available on older WeChat runtimes.
 }

@@ -171,9 +171,29 @@ npm start
 
 ## 微信开发者工具
 
-`npm run build` 后，以「小游戏」导入 **`wechat/`**。`project.config.json` 中是 `touristappid` 占位，预览、真机与发行需换成自己的小游戏 AppID。
+`npm run build` 后，以「小游戏」导入 **`wechat/`**。`project.config.json` 已配置本项目注册的 AppID `wxac20664382f81d98`；导入和上传需使用有该项目权限的微信帐号。其它帐号复用源码时应更换自己的小游戏 AppID。
 
-资源按 `characters/`、`world/`、`sound/` 三个普通分包组织，由 `wx.loadSubpackage` 加载；主包只放引擎与入口。构建时每个资源分包采用保守的 4 MiB 预算检查，整体小于平台 30 MiB 上限。当前官方普通分包无单包大小限制，主包仍限 4 MiB，见[代码包](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/code-package.html)与[分包加载](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/subPackage/useSubPackage.html)。
+资源按 `characters/`、`world/`、`sound/` 三个普通分包组织，由 `wx.loadSubpackage` 加载；主包只放引擎、入口与标题字体。微信使用 `assets/wechat/` 的无损 PNG 转换及真实 TrueType 字体，浏览器继续使用原 WebP／WOFF2，避免使用小游戏上传白名单未列出的资源格式。PNG 解码像素与原画一致；正常构建直接复制已提交资源，不需要 Python。重制原画后可用 `scripts/build_wechat_art.py` 重新导出，字体源为 Google Fonts 的 OFL Noto Serif SC TrueType 版本，许可证随微信包附带。
+
+构建检查主包小于 4 MiB、总包小于 30 MiB；不对普通分包套用已取消的单包4 MiB限制。见[代码包与上传文件白名单](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/code-package.html)与[分包加载](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/subPackage/useSubPackage.html)。
+
+### 官方 CI 上传与真机预览
+
+上传工具与游戏依赖分离，不会让普通网页安装额外下载 CI 工具：
+
+```sh
+npm ci --prefix tools/wechat-ci
+npm run build
+npm run check --prefix tools/wechat-ci
+# 密钥放在源码目录以外；只需要代码上传密钥，不使用 AppSecret。
+export WECHAT_UPLOAD_KEY_PATH="/secure/path/private.wxac20664382f81d98.key"
+npm run upload --prefix tools/wechat-ci
+WECHAT_QR_PATH="/path/to/preview.jpg" npm run preview --prefix tools/wechat-ci
+```
+
+也可由安全环境变量 `WECHAT_UPLOAD_PRIVATE_KEY` 传入 PEM 内容；工具只在系统临时目录创建0600密钥文件，操作结束清理，不把密钥写入项目或输出。默认使用 CI 机器人1；可通过 `WECHAT_CI_ROBOT` 指定1至30。若后台开启上传 IP 白名单，运行 CI 的出口 IP 必须已获允许。
+
+`upload` 上传的是开发版本，`preview` 返回的是可扫码的开发预览码，二者都不等于正式发布。要生成平台的固定**体验版**，管理员还需在[微信公众平台](https://mp.weixin.qq.com/)的版本管理中，将对应开发版本「选为体验版」并配置体验成员。工具不会自动提交审核或发布。具体 API 参见[官方 miniprogram-ci 文档](https://developers.weixin.qq.com/miniprogram/dev/devtools/ci.html)。
 
 微信入口使用 Canvas、Image、Touch、InnerAudioContext、生命周期与本地存储 API，无 DOM 依赖；音频资源由浏览器和微信共用。运行时桩验证不能替代真实设备：**微信开发者工具、真实 iOS／Android 微信均尚未验收**。正式发行还需 AppID、主体／类目、隐私与平台配置、商标及素材权利核验、性能和包体真机检查、内容与平台审核。目前没有广告、支付、账号、排行、联网多人或云档。
 
