@@ -14,7 +14,6 @@ import {
   SLOTS,
   SLOT_NAMES,
   QUALITY,
-  quickMergeEquipment,
   bulkSalvageEquipment,
   WEAPON_TRAITS,
   GEM_TYPES,
@@ -37,6 +36,11 @@ import { drawStory } from "./story-view.js";
 import { storyReady } from "./story.js";
 import { drawFarming } from "./farming-view.js";
 import { farmingRules, repeatEntryFee } from "./farming.js";
+import {
+  drawCloudwakeHome,
+  drawCloudwakeBag,
+  drawCloudwakeNav,
+} from "./cloudwake-view.js";
 export class View extends Scene {
   constructor(canvas, game, assets = {}) {
     super(canvas, game, assets);
@@ -108,142 +112,11 @@ export class View extends Scene {
     c.fillRect(0, 0, W, H);
   }
   home() {
-    const g = this.game,
-      p = g.profile;
-    this.backdrop();
-    this.text("原 创 修 仙 · 六 境 山 海", 216, 76, 12, "#e1e6bf", "center");
-    this.text("云岚剑记", 216, 135, 43, "#fff0c7", "center", "600");
-    this.text("一 剑 横 山 海", 216, 181, 17, "#d1dfc1", "center");
-    if (!p) {
-      this.text("择一道途，即刻入山", 216, 248, 14, C.ink, "center");
-      CLASSES.forEach((cls, i) => {
-        const x = 15 + i * 137,
-          selected = cls.id === g.selectedClass;
-        this.rect(
-          x,
-          285,
-          128,
-          245,
-          13,
-          selected ? "#1d4c3ce6" : "#0e2d2bc9",
-          selected ? "#e9cf90" : "#a5ba9744",
-        );
-        this.chip(cls.title, x + 15, 300, 98, selected ? C.gold : C.muted);
-        this.atlas(
-          "heroes",
-          cls.hero,
-          4,
-          256,
-          320,
-          x + 64,
-          467,
-          151,
-          false,
-          selected ? 1 : 0.75,
-        );
-        this.text(
-          cls.name,
-          x + 64,
-          480,
-          20,
-          selected ? C.gold : C.ink,
-          "center",
-          "600",
-        );
-        this.text(cls.desc.split(" · ")[0], x + 64, 509, 10, C.muted, "center");
-        this.hotspot(`class${cls.id}`, x, 285, 128, 245, () => {
-          g.selectedClass = cls.id;
-          g.emit("equip");
-        });
-      });
-      this.text(g.cls.desc, 216, 561, 13, g.cls.color, "center");
-      this.text(
-        "手动移动 · 概率爆装 · 修炼成长",
-        216,
-        590,
-        12,
-        C.muted,
-        "center",
-      );
-    } else {
-      this.atlas("heroes", g.cls.hero, 4, 256, 320, 216, 493, 238);
-      this.ellipse(216, 497, 72, 22, "#c8ebbb11", "#d6dfa64d");
-      this.rect(49, 527, 334, 73, 10, "#0d3027dd", "#bdd4a552");
-      this.text(
-        `${g.cls.name} · ${REALMS[p.realm]} · 武力 ${g.stats.power}`,
-        216,
-        550,
-        17,
-        C.gold,
-        "center",
-        "600",
-      );
-      this.text(
-        `已通 ${p.completed.length} / 48 历练 · 本机修行 ${Math.floor(p.played / 60)} 分钟`,
-        216,
-        578,
-        12,
-        C.muted,
-        "center",
-      );
-    }
-    const ready = this.ready(),
-      loaded = [
-        "arena",
-        "actors",
-        "heroes",
-        "props",
-        "bosses",
-        "terrain",
-      ].filter((a) => this.assets[a]?.width > 0).length;
-    this.button(
-      "start",
-      ready ? (p ? "继续历练" : "踏入仙途") : `山海载入中 ${loaded} / 6`,
-      77,
-      633,
-      278,
-      53,
-      () => {
-        if (ready) {
-          g.start();
-          this.close();
-        }
-      },
-      "primary",
-      !ready,
-    );
-    if (this.assets.error)
-      this.button(
-        "retryAssets",
-        "资源加载失败 · 点击重试",
-        83,
-        697,
-        266,
-        29,
-        () => this.assets.retry?.(),
-        "secondary",
-      );
-    else
-      this.text(
-        "本机自动存档 · 无需登录 · 点击后开启场景音乐",
-        216,
-        712,
-        10,
-        "#bfd0b9",
-        "center",
-      );
-    this.button(
-      "homeHelp",
-      "修行小笺",
-      168,
-      747,
-      96,
-      28,
-      () => this.open("help"),
-      "secondary",
-    );
+    return drawCloudwakeHome(this);
   }
   nav() {
+    if (this.game.mode === "home" || this.panel === "bag")
+      return drawCloudwakeNav(this);
     this.rect(0, 738, W, 62, 0, "#0c2925", "#91ae8555");
     const tabs = [
       ["map", "秘境", "charm"],
@@ -371,171 +244,7 @@ export class View extends Scene {
     if (action) this.hotspot(`gear${item?.uid || x}`, x, y, w, h, action);
   }
   bag() {
-    const g = this.game,
-      p = g.profile;
-    this.panelBase(
-      "行囊灵器",
-      `已用 ${p.inventory.length} / 120 · 装备不会自动替换，由你选择构筑`,
-    );
-    SLOTS.forEach((slot, i) => {
-      const item = p.inventory.find((a) => a.uid === p.equipped[slot]);
-      this.gearTile(item, 18 + i * 67, 195, 61, 70, () => {
-        if (item) this.itemId = item.uid;
-      });
-    });
-    const stats = [
-      ["攻击", g.stats.atk],
-      ["气血", g.stats.hp],
-      ["防御", g.stats.def],
-      ["暴击", statText("crit", g.stats.crit)],
-      ["攻速", `+${statText("haste", g.stats.haste)}`],
-      ["武力", g.stats.power],
-    ];
-    stats.forEach(([label, value], i) => {
-      this.text(
-        `${label}  ${value}`,
-        30 + (i % 3) * 132,
-        286 + Math.floor(i / 3) * 25,
-        12,
-        i === 5 ? C.gold : C.muted,
-      );
-    });
-    this.button("equipBest", "保套择装", 22, 333, 92, 34, () => g.equipBest());
-    this.button(
-      "vault",
-      `宝库(${p.vault.length})`,
-      316,
-      333,
-      94,
-      34,
-      () => this.open("vault"),
-      "secondary",
-    );
-    this.button(
-      "salvageAll",
-      "分解闲置",
-      218,
-      333,
-      92,
-      34,
-      () => {
-        this.salvageSource = "bag";
-        this.open("salvage");
-      },
-      "secondary",
-    );
-    this.button(
-      "quickMerge",
-      "安全合成",
-      120,
-      333,
-      92,
-      34,
-      () => {
-        const plan = quickMergeEquipment(p);
-        if (!plan.count) {
-          g.notify("没有可安全合成的三件套，或灵石不足");
-          return;
-        }
-        this.confirm(
-          "批量安全合成",
-          `合成 ${plan.count} 次，消耗 ${plan.cost} 灵石。仅使用未穿戴、未锻造、未镶嵌的凡／良／灵品；高品质与已培养装备保留。`,
-          () => g.quickMerge(),
-        );
-      },
-      "secondary",
-    );
-    [
-      ["all", "全部"],
-      ["weapon", "武器"],
-      ["armor", "衣冠履"],
-      ["jewel", "戒与符"],
-    ].forEach(([id, label], i) =>
-      this.button(
-        `filter${id}`,
-        label,
-        23 + i * 98,
-        382,
-        92,
-        26,
-        () => {
-          this.bagFilter = id;
-          this.page = 0;
-        },
-        this.bagFilter === id ? "selected" : "secondary",
-      ),
-    );
-    const items = p.inventory
-      .filter(
-        (i) =>
-          this.bagFilter === "all" ||
-          (this.bagFilter === "weapon" && i.slot === "weapon") ||
-          (this.bagFilter === "armor" &&
-            ["robe", "boots", "crown"].includes(i.slot)) ||
-          (this.bagFilter === "jewel" && ["ring", "charm"].includes(i.slot)),
-      )
-      .sort((a, b) => itemPower(b) - itemPower(a));
-    this.page = clamp(
-      this.page,
-      0,
-      Math.max(0, Math.ceil(items.length / 5) - 1),
-    );
-    items.slice(this.page * 5, this.page * 5 + 5).forEach((item, i) => {
-      const y = 421 + i * 53,
-        color = QUALITY[item.tier].color;
-      this.rect(23, y, 386, 47, 8, "#1c4033", color + "55");
-      this.gearIcon(item.slot, 48, y + 24, 29, color);
-      this.text(
-        `${item.name} +${item.forge}`,
-        73,
-        y + 15,
-        13,
-        color,
-        "left",
-        "600",
-      );
-      this.text(
-        `${QUALITY[item.tier].name} · ${item.level}阶 · 武力 ${itemPower(item)}`,
-        73,
-        y + 34,
-        10,
-        C.muted,
-      );
-      if (equipped(p, item.uid)) this.chip("已佩戴", 338, y + 13, 58, C.jade);
-      else {
-        const current = p.inventory.find(
-          (a) => a.uid === p.equipped[item.slot],
-        );
-        this.text(
-          !current || itemPower(item) > itemPower(current)
-            ? "武力 ↑"
-            : "详情 ›",
-          389,
-          y + 24,
-          10,
-          !current || itemPower(item) > itemPower(current) ? C.gold : C.muted,
-          "right",
-        );
-      }
-      this.hotspot(
-        `item${item.uid}`,
-        23,
-        y,
-        386,
-        47,
-        () => (this.itemId = item.uid),
-      );
-    });
-    if (!items.length)
-      this.text(
-        "这里还没有装备，入山斩妖拾取吧",
-        216,
-        512,
-        13,
-        C.muted,
-        "center",
-      );
-    this.pager(items.length, 5);
+    return drawCloudwakeBag(this);
   }
   vault() {
     const g = this.game,

@@ -21,6 +21,9 @@ const game = new Game(saved),
     props: "props.png",
     bosses: "bosses.png",
     terrain: "terrain.jpg",
+    cloudwakeHub: "cloudwake-hub.webp",
+    cloudwakeIcons: "cloudwake-icons.webp",
+    cloudwakeHeroes: "cloudwake-heroes.webp",
   };
 assets.retry = () => {
   assets.error = false;

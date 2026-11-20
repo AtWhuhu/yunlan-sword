@@ -11,6 +11,15 @@ import {
 // Only generated browser output is removed; source assets and local saves are untouched.
 await rm("dist", { recursive: true, force: true });
 await mkdir("dist", { recursive: true });
+await mkdir("wechat/typography", { recursive: true });
+await copyFile(
+  "assets/cloudwake-serif.woff2",
+  "wechat/typography/cloudwake-serif.woff2",
+);
+await copyFile(
+  "assets/CLOUDWAKE-FONT-LICENSE.txt",
+  "wechat/typography/CLOUDWAKE-FONT-LICENSE.txt",
+);
 await rm("wechat/assets", { recursive: true, force: true });
 for (const name of ["characters", "world", "sound"]) {
   await rm(`wechat/${name}`, { recursive: true, force: true });
@@ -55,11 +64,14 @@ for (const file of (await readdir("assets")).filter(
       "props.png",
       "bosses.png",
       "terrain.jpg",
+      "cloudwake-hub.webp",
+      "cloudwake-icons.webp",
+      "cloudwake-heroes.webp",
     ].includes(name) || name.endsWith(".mp3"),
 ))
   await copyFile(
     `assets/${file}`,
-    `wechat/${file.endsWith(".mp3") ? "sound" : ["actors.png", "heroes.png", "bosses.png"].includes(file) ? "characters" : "world"}/assets/${file}`,
+    `wechat/${file.endsWith(".mp3") ? "sound" : ["actors.png", "heroes.png", "bosses.png", "cloudwake-heroes.webp"].includes(file) ? "characters" : "world"}/assets/${file}`,
   );
 for (const name of ["characters", "world", "sound"]) {
   let size = 0;

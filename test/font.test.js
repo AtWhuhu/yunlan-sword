@@ -4,7 +4,9 @@ import { readFile, readdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
 test("desktop serif headings and stat labels retain the shipped Chinese fallback", async () => {
   const css = await readFile(new URL("../style.css", import.meta.url), "utf8");
-  for (const match of css.matchAll(/\bfont(?:-family)?:\s*([^;]+);/g)) {
+  // A font-face registers one family; fallbacks belong to its use sites.
+  const styles = css.replace(/@font-face\s*\{[^}]*\}/g, "");
+  for (const match of styles.matchAll(/\bfont(?:-family)?:\s*([^;]+);/g)) {
     if (match[1].trim() === "inherit") continue;
     assert.ok(
       match[1].includes("Yunlan Sans"),

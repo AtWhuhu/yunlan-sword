@@ -24,8 +24,17 @@ const game = new Game(saved),
     props: "world/assets/props.png",
     bosses: "characters/assets/bosses.png",
     terrain: "world/assets/terrain.jpg",
+    cloudwakeHub: "world/assets/cloudwake-hub.webp",
+    cloudwakeIcons: "world/assets/cloudwake-icons.webp",
+    cloudwakeHeroes: "characters/assets/cloudwake-heroes.webp",
   };
 const loadedPackages = new Set();
+try {
+  assets.headingFont =
+    wx.loadFont?.("typography/cloudwake-serif.woff2") || null;
+} catch {
+  // Platform Chinese fonts remain available on older WeChat runtimes.
+}
 function loadImages() {
   for (const [key, source] of Object.entries(sources)) {
     if (assets[key]?.width > 0) continue;

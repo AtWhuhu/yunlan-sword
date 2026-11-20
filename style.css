@@ -1,4 +1,10 @@
 @font-face {
+  font-family: "Cloudwake Serif";
+  src: url("./assets/cloudwake-serif.woff2") format("woff2");
+  font-display: swap;
+  font-weight: 600;
+}
+@font-face {
   font-family: "Yunlan Sans";
   src: url("./assets/yunlan-sans.woff2?v=3") format("woff2");
   font-display: swap;
@@ -447,7 +453,7 @@ footer {
 @media (max-width: 700px) {
   html,
   body {
-    background: #102e27;
+    background: #171e34;
     height: 100%;
     overscroll-behavior: none;
   }

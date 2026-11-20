@@ -78,9 +78,15 @@ test("WeChat bundle boots with asset subpackages, multitouch and local saving wi
   frame();
   assert.ok(texts.includes("云岚剑记"));
   assert.deepEqual(packages, ["characters", "world", "sound"]);
-  assert.equal(images.length, 6);
+  assert.equal(images.length, 9);
+  for (const name of [
+    "cloudwake-hub.webp",
+    "cloudwake-icons.webp",
+    "cloudwake-heroes.webp",
+  ])
+    assert.ok(images.some((i) => i.src.endsWith(name)));
   assert.ok(images.every((i) => i.src.includes("/assets/")));
-  handlers.start({ changedTouches: [point(2, 216, 655)] });
+  handlers.start({ changedTouches: [point(2, 216, 710)] });
   frame();
   assert.ok(texts.some((s) => /^武力 \d+$/.test(s)));
   assert.ok(!texts.some((s) => /Q ·|E ·|空格 ·/.test(s)));
