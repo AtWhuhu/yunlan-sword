@@ -476,12 +476,7 @@ footer {
     gap: 0;
   }
   .game-column {
-    width: min(
-      100vw,
-      calc(
-        (100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 0.54
-      )
-    );
+    width: 100vw;
     max-width: 540px;
   }
   .game-frame {

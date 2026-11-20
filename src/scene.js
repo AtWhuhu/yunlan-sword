@@ -1,7 +1,7 @@
 import { Painter, C } from "./ui.js";
-import { drawBattleHud, BATTLE_CONTROLS } from "./battle-view.js";
+import { drawBattleHud } from "./battle-view.js";
+import { qualityGlow } from "./item-effects.js";
 import { drawPet } from "./pet-art.js";
-import { ARTIFACTS } from "./growth.js";
 import { mountedFlight, drawFlight } from "./flight-art.js";
 import { TITLES } from "./late-content.js";
 import { W, H, REALMS, CLASSES } from "./content.js";
@@ -11,10 +11,12 @@ import { range, clamp } from "./world.js";
 const TAU = Math.PI * 2;
 export class Scene extends Painter {
   pos(x, y, z = 0) {
-    return project(x, y, z, this.game.camera);
+    const p=project(x,y,z,this.game.camera);
+    p.y+=(this.viewportHeight||H)/2-GROUND.y;
+    return p;
   }
   screenToWorld(x, y) {
-    return unproject(x, y, this.game.camera);
+    return unproject(x,y-((this.viewportHeight||H)/2-GROUND.y),this.game.camera);
   }
   shadow(x, y, rx, alpha = 0.4) {
     this.ellipse(x, y, rx, rx * 0.38, `rgba(7,24,23,${alpha})`);
@@ -28,10 +30,10 @@ export class Scene extends Painter {
       tx = g.region.terrain;
     const startX = Math.floor((g.camera.x - 350) / tile),
       endX = Math.ceil((g.camera.x + 350) / tile),
-      startY = Math.floor((g.camera.y - 580) / tile),
-      endY = Math.ceil((g.camera.y + 670) / tile);
+      startY = Math.floor((g.camera.y - (this.viewportHeight||H)/2/GROUND.sy - 256) / tile),
+      endY = Math.ceil((g.camera.y + (this.viewportHeight||H)/2/GROUND.sy + 256) / tile);
     c.fillStyle = "#52715f";
-    c.fillRect(0, 0, W, H);
+    c.fillRect(0, 0, W, this.viewportHeight||H);
     if (img?.width)
       for (let x = startX; x <= endX; x++)
         for (let y = startY; y <= endY; y++) {
@@ -51,7 +53,7 @@ export class Scene extends Painter {
     c.save();
     c.translate(
       GROUND.x - g.camera.x * GROUND.sx,
-      GROUND.y - g.camera.y * GROUND.sy,
+      (this.viewportHeight||H)/2 - g.camera.y * GROUND.sy,
     );
     c.scale(GROUND.sx, GROUND.sy);
     const layout = g.world.layout;
@@ -110,26 +112,14 @@ export class Scene extends Painter {
           c.stroke();
         }
       }
-      road(
-        layout.road,
-        160,
-        [
-          "#adb3c77a",
-          "#a6b8bf7a",
-          "#c0c8dc88",
-          "#baabbc7a",
-          "#c9bfdb7a",
-          "#b2becd7a",
-        ][g.stage.region],
-      );
-      road(layout.road, 3, "#e5def155");
+      // The painted terrain is the path. Broad translucent polylines read as
+      // leftover UI masks, especially at right-angle route corners.
     }
     for (const o of g.world.objects)
       if (o.type !== "escort") {
         const near = layout.road.reduce((a, b) =>
           range(a, o) < range(b, o) ? a : b,
         );
-        road([near, o], 55, "#ded5b355");
         c.beginPath();
         c.arc(o.x, o.y, 110, 0, TAU);
         c.fillStyle = "#b3c3a13a";
@@ -346,6 +336,8 @@ export class Scene extends Painter {
       alpha,
       moving ? 1 + Math.sin(g.player.step * 2) * 0.015 : 1,
     );
+    const weapon=g.profile.inventory.find(i=>i.uid===g.profile.equipped.weapon);
+    if(weapon)qualityGlow(this.ctx,p.x+Math.cos(g.facing)*22,p.y-45+Math.sin(g.facing)*8,45,weapon.tier,g.visualTime);
     if (g.profile.classId === "sword")
       for (let i = 0; i < 2; i++) {
         const a = g.visualTime * 1.9 + i * Math.PI;
@@ -591,7 +583,7 @@ export class Scene extends Painter {
     const g = this.game,
       c = this.ctx;
     for (const a of g.areas) {
-      const color = g.cls.color;
+      const color = QUALITY[a.tier ?? 1]?.color || g.cls.color;
       this.groundRing(a.x, a.y, a.r, color + "88", color + "18");
       if (a.kind === "orbit")
         for (let i = 0; i < 6; i++) {
@@ -671,10 +663,11 @@ export class Scene extends Painter {
           Math.sin(s.angle) * GROUND.sy,
           Math.cos(s.angle) * GROUND.sx,
         ),
-        color = s.owner === "enemy" ? "#ffaf97" : g.cls.color;
+        color = s.owner === "enemy" ? "#ffaf97" : QUALITY[s.tier ?? g.profile.inventory.find(i=>i.uid===g.profile.equipped.weapon)?.tier ?? 0].color;
       c.save();
       c.translate(p.x, p.y);
       c.rotate(angle);
+      if(s.owner!=="enemy")qualityGlow(c,0,0,33,s.tier??g.profile.inventory.find(i=>i.uid===g.profile.equipped.weapon)?.tier??0,g.visualTime);
       c.shadowColor = color;
       c.shadowBlur = s.boosted ? 20 : 8;
       const grad = c.createLinearGradient(-s.width * 5, 0, 25, 0);
@@ -715,7 +708,7 @@ export class Scene extends Painter {
     for (const f of g.effects) {
       const t = clamp(1 - f.life / f.max, 0, 1),
         p = this.pos(f.x, f.y),
-        color = f.color || g.cls.color;
+        color = QUALITY[f.tier]?.color || f.color || g.cls.color;
       c.save();
       c.globalAlpha = 1 - t;
       if (f.type === "lightning")
@@ -808,7 +801,7 @@ export class Scene extends Painter {
       c = this.ctx;
     c.save();
     c.beginPath();
-    c.rect(0, 104, W, (this.battleGearOpen === false ? 634 : 483) - 104);
+    c.rect(0, 0, W, this.viewportHeight||H);
     c.clip();
     if (g.profile.settings.shake && g.shake > 0)
       c.translate(
@@ -848,10 +841,10 @@ export class Scene extends Painter {
     fog.addColorStop(0, "#092d2900");
     fog.addColorStop(1, "#0b202f77");
     c.fillStyle = fog;
-    c.fillRect(0, 104, W, 634);
+    c.fillRect(0, 0, W, this.viewportHeight||H);
     if (g.flash > 0) {
       c.fillStyle = `rgba(211,77,50,${g.flash * 1.3})`;
-      c.fillRect(0, 104, W, 634);
+      c.fillRect(0, 0, W, this.viewportHeight||H);
     }
     c.restore();
   }
@@ -955,14 +948,19 @@ export class Scene extends Painter {
     fill.addColorStop(1, "#24304cf2");
     this.circle(x, y, r, fill, disabled ? "#727b94" : "#ded3e58f", 2);
     this.circle(x, y, r - 4, null, "#c4bfdf33");
-    this.gearIcon(icon, x, y - 2, r * 0.8, disabled ? "#809c88" : g.cls.color);
+    const tier=disabled?-1:id.startsWith("skill")?Math.min(5,g.profile.skillLevels[g.profile.classId][+id.slice(-1)]||0):2;
+    qualityGlow(c,x,y,r*2,tier,g.visualTime);
+    this.gearIcon(icon, x, y - 2, r * 1.25, disabled ? "#809c88" : g.cls.color,{tier});
     if (cooldown > 0) {
-      this.circle(x, y, r - 1, "#151d36b8");
+      const total=id.startsWith("skill")?g.cls.skills[+id.slice(-1)].cd:24;
+      c.save();c.beginPath();c.arc(x,y,r-1,-Math.PI/2,-Math.PI/2+TAU*Math.min(1,cooldown/total));
+      c.strokeStyle="#e2d6f5";c.lineWidth=2.5;c.stroke();c.restore();
+      this.rect(x+3,y+9,29,18,6,"#15203aeb","#c4bfdf66");
       this.text(
         cooldown.toFixed(cooldown < 10 ? 1 : 0),
-        x,
-        y - 2,
-        17,
+        x+17,
+        y+18,
+        11,
         C.ink,
         "center",
         "600",
@@ -979,42 +977,5 @@ export class Scene extends Painter {
       action,
       false,
     );
-  }
-  controls() {
-    const g=this.game,c=this.ctx,l=BATTLE_CONTROLS;
-    const fade=c.createLinearGradient(0,360,0,483);
-    fade.addColorStop(0,"#17223b00");fade.addColorStop(1,"#17223b50");
-    c.fillStyle=fade;c.fillRect(0,360,W,123);
-    const [jx,jy,jr]=l.joy,joy=this.joystick;
-    this.circle(jx,jy,jr,"#1b29496e","#d7d9ef77",2);
-    this.circle(jx,jy,jr-13,null,"#e4dff32a");
-    this.circle(jx+(joy?.dx||0)*23,jy+(joy?.dy||0)*23,18,"#c1c5e577","#d0d4edaa");
-    this.text("移动",jx,jy+jr+13,9,C.muted,"center");
-    if(g.profile.growth.artifact) {
-      const spec=ARTIFACTS[g.profile.growth.artifact];
-      this.skillButton("artifact",spec.name,"orbit",...l.artifact,()=>g.castArtifact(),
-        g.artifactCooldown,g.inCamp,this.touch?"法宝":"T · 法宝");
-    }
-    this.skillButton("dodge",`闪避 ${g.dodgeCharges}/2`,"dodge",...l.dodge,()=>g.dodge(),
-      g.dodgeCharges?g.dodgeCooldown:4.5-g.dodgeRecharge,g.dodgeCharges<=0,this.touch?"独立充能":"空格");
-    this.skillButton("potion",`回春丹 ${g.profile.potions}`,"potion",...l.potion,()=>g.usePotion(),
-      g.potionCooldown,!g.profile.potions,this.touch?"恢复":"R");
-    for(let i=0;i<3;i++) {
-      const skill=g.cls.skills[i],level=g.profile.skillLevels[g.profile.classId][i];
-      this.skillButton(`skill${i}`,level?skill.name:`${skill.name}·未悟`,skill.icon,...l.skills[i],
-        ()=>g.cast(i),g.cooldowns[i],!level||g.player.stamina<skill.cost,
-        level?`${this.touch?"": ["Q","E","F"][i]+" · "}${skill.cost}体力`:"筑基·领悟");
-    }
-    if(g.inCamp) {
-      const near=g.world.objects.find(o=>range(o,g.player)<145);
-      if(near)this.button("interact",near.type==="forge"?"打开工坊":near.type==="spring"?"灵泉修行":"选择历练",
-        143,281,146,30,()=>this.open(near.type==="forge"?"forge":near.type==="spring"?"cultivation":"map"));
-    }
-    if(!g.profile.settings.pickup && g.drops.some(d=>range(d,g.player)<100))
-      this.button("pickup","拾取附近",132,318,102,27,()=>g.collectNearby(),"secondary");
-    if(g.farmRun||g.profile.farming.pending?.kind==="offline")
-      this.button("farmQuick",g.farmRun?"停止挂机":"离线结算",311,272,106,26,()=>{
-        if(g.farmRun)g.stopFarming();this.open("farming");
-      },"secondary");
   }
 }

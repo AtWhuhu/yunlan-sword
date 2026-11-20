@@ -1,3 +1,4 @@
+import { drawItemIcon, drawSpriteOutline, effectTier } from "./item-effects.js";
 export const C = {
   ink: "#f3eff8",
   muted: "#b0b2cb",
@@ -216,12 +217,17 @@ export class Painter {
     );
     c.restore();
   }
-  gearIcon(slot, x, y, size = 32, color = C.gold) {
+  gearIcon(slot, x, y, size = 32, color = C.gold, options = {}) {
+    drawItemIcon(this, () => this.rawGearIcon(slot,x,y,size,color,options), x,y,size,color,
+      {...options,outlined:!!this.assets.cloudwakeIcons?.width});
+  }
+  rawGearIcon(slot, x, y, size = 32, color = C.gold, options = {}) {
     const atlas = this.assets.cloudwakeIcons;
     const index = {weapon:0,sword:0,robe:1,crown:2,boots:3,ring:4,charm:5,coins:6,
       crystal:7,flight:8,pet:9,mind:10,forge:11,story:12,potion:13,map:14,orbit:15}[slot];
     if(atlas?.width && index !== undefined) {
       const n = size * 1.30;
+      drawSpriteOutline(this,this.assets.cloudwakeIconOutlines,index,4,4,x,y,n,options.tier??effectTier(color));
       this.ctx.drawImage(atlas,(index%4)*256,Math.floor(index/4)*256,256,256,x-n/2,y-n/2,n,n);
       return;
     }

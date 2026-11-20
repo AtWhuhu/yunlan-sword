@@ -3,78 +3,61 @@ import assert from "node:assert/strict";
 import { Game } from "../src/engine.js";
 import { View } from "../src/render.js";
 import { seeded } from "../src/world.js";
+import { qualityGlow, previewPose } from "../src/item-effects.js";
 function setup() {
-  const gradient = { addColorStop() {} },
-    ctx = new Proxy(
-      { globalAlpha: 1, measureText: (s) => ({ width: String(s).length * 7 }) },
-      {
-        get: (a, k) =>
-          k in a
-            ? a[k]
-            : String(k).startsWith("create")
-              ? () => gradient
-              : () => {},
-        set: (a, k, v) => ((a[k] = v), true),
-      },
-    );
-  const g = new Game(null, seeded(7));
-  g.start();
-  return { g, v: new View({ getContext: () => ctx }, g), ctx };
+  const calls=[],gradient={addColorStop(){}},ctx=new Proxy({globalAlpha:1,measureText:s=>({width:String(s).length*7})},{
+    get:(a,k)=>k in a?a[k]:String(k).startsWith("create")?()=>gradient:(...args)=>calls.push([k,...args]),
+    set:(a,k,v)=>((a[k]=v),true)
+  });
+  const g=new Game(null,seeded(7));g.start();
+  return {g,v:new View({getContext:()=>ctx},g),ctx,calls};
 }
-function tap(v, id) {
-  const b = v.buttons.find((b) => b.id === id);
-  assert.ok(b, id);
-  v.pointerDown(9, b.x + b.w / 2, b.y + b.h / 2);
-  v.pointerUp(9);
+function tap(v,id) {
+  const b=v.buttons.find(b=>b.id===id);assert.ok(b,id);
+  v.pointerDown(9,b.x+b.w/2,b.y+b.h/2+v.contentOffset());v.pointerUp(9);
 }
-test("battle gear stays in a fixed bottom grid, collapses, and opens paused real item details", () => {
-  const { g, v } = setup();
-  v.draw();
-  const slots = () =>
-    v.buttons.filter((b) =>
-      /^battleGear(weapon|robe|crown|boots|ring|charm)$/.test(b.id),
-    );
-  assert.equal(slots().length, 6);
-  assert.ok(slots().every((b) => b.y >= 519));
-  assert.equal(
-    v.buttons.filter((b) => b.id.startsWith("battleLoot")).length,
-    6,
-  );
-  tap(v, "battleGearToggle");
-  v.draw();
-  assert.equal(slots().length, 0);
-  v.pointerDown(1, 60, 413);
-  v.pointerMove(1, 100, 413);
-  assert.ok(g.move.x > 0.5);
-  v.pointerDown(2, 274, 440);
-  v.pointerUp(2);
-  assert.ok(g.cooldowns[0] > 0);
-  assert.ok(g.move.x > 0.5);
-  v.pointerUp(1);
-  tap(v, "battleGearToggle");
-  v.draw();
-  const uid = g.profile.equipped.weapon;
-  tap(v, "battleGearweapon");
-  assert.equal(v.panel, "bag");
-  assert.equal(v.itemId, uid);
-  assert.equal(g.uiPaused, true);
-  assert.equal(v.joystick, null);
-  assert.equal(g.move.x, 0);
-  const before = g.mission.time;
-  g.update(0.05);
-  assert.equal(g.mission.time, before);
+test("battle starts clear; drawers pause, are mutually exclusive and leave no hidden input shield",()=>{
+  const {g,v}=setup();v.draw();
+  assert.equal(v.battleGearOpen,false);
+  assert.ok(!v.buttons.some(b=>/dodge|joy|skill\d|battleDockShield/.test(b.id)));
+  tap(v,"battleGearToggle");v.draw();assert.ok(g.uiPaused);
+  const slots=v.buttons.filter(b=>/^battleGear(weapon|robe|crown|boots|ring|charm)$/.test(b.id));
+  assert.equal(slots.length,6);assert.ok(slots.every(b=>b.y>=510));
+  const time=g.mission.time;g.update(.05);assert.equal(g.mission.time,time);
+  v.pointerDown(7,22,300);v.pointerUp(7);v.draw();
+  assert.equal(v.battleGearOpen,false);assert.equal(g.uiPaused,false);
+  assert.ok(!v.buttons.some(b=>b.id==="battleDockShield"));
+  v.pointerDown(1,60,540);v.pointerMove(1,110,540);assert.ok(g.move.x>.5);v.pointerUp(1);assert.equal(g.move.x,0);
+  tap(v,"battleGearToggle");v.draw();tap(v,"battleSkillsToggle");v.draw();
+  assert.equal(v.battleGearOpen,false);assert.equal(v.battleSkillsOpen,true);assert.equal(g.uiPaused,false);
+  tap(v,"battleGearToggle");v.draw();tap(v,"battleGearweapon");
+  assert.equal(v.panel,"bag");assert.equal(v.itemId,g.profile.equipped.weapon);assert.ok(g.uiPaused);
 });
-test("bottom system entries lead to real tabs and blank dock areas cannot move the hero", () => {
-  const { g, v } = setup();
-  v.draw();
-  v.pointerDown(3, 5, 602);
-  assert.equal(g.moveTarget, null);
-  tap(v, "battleSystempets");
-  assert.equal(v.panel, "growth");
-  assert.equal(v.growthTab, "pets");
-  v.close();
-  v.draw();
-  tap(v, "battleSystemmeridians");
-  assert.equal(v.panel, "progression");
-  assert.equal(v.lateTab, "meridians");
+test("a tap navigates, dragging moves until release, cancellation never becomes a tap",()=>{
+  const {g,v}=setup();v.draw();
+  v.pointerDown(1,216,350);assert.equal(g.moveTarget,null);v.pointerUp(1);assert.ok(g.moveTarget);
+  v.pointerDown(2,100,400);v.pointerMove(2,150,390);assert.ok(g.move.x>.5);assert.ok(g.move.y<0);
+  v.pointerUp(2);assert.deepEqual(g.move,{x:0,y:0});assert.equal(g.moveTarget,null);
+  v.pointerDown(3,200,400);v.pointerCancel(3);assert.equal(g.moveTarget,null);
+  const charges=g.dodgeCharges;v.key("Space",true);v.key("Space",false);assert.equal(g.dodgeCharges,charges);
+});
+test("drawers dismiss by downward swipe and UI taps do not issue world navigation",()=>{
+  const {g,v}=setup();v.draw();tap(v,"battleGearToggle");v.draw();
+  v.pointerDown(1,210,440);v.pointerMove(1,210,490);v.pointerUp(1);v.draw();
+  assert.equal(v.battleGearOpen,false);assert.equal(g.moveTarget,null);
+  tap(v,"battleMoreToggle");v.draw();tap(v,"battleEntrygrowth");assert.equal(v.panel,"growth");
+  v.close();v.draw();tap(v,"battleMoreToggle");v.draw();tap(v,"battleEntryprogression");assert.equal(v.panel,"progression");
+});
+test("mobile battle fills its viewport and panel input retains its translated coordinates",()=>{
+  const {g,v,calls}=setup();v.viewportHeight=936;g.viewportHeight=936;v.draw();
+  assert.ok(v.buttons.find(b=>b.id==="battleGearToggle").y>850);
+  assert.ok(calls.some(c=>c[0]==="rect"&&c[1]===0&&c[2]===0&&c[3]===432&&c[4]===936));
+  v.open("bag");v.draw();assert.equal(v.contentOffset(),68);tap(v,"closePanel");assert.equal(v.panel,null);
+});
+test("grade effects differ by rank and preview motion uses visual time while combat is paused",()=>{
+  const {g,v,ctx,calls}=setup();qualityGlow(ctx,0,0,60,0,0);const low=calls.filter(c=>c[0]==="arc").length;
+  calls.length=0;qualityGlow(ctx,0,0,60,5,1);assert.ok(calls.filter(c=>c[0]==="arc").length>low);
+  assert.notDeepEqual(previewPose(0,80),previewPose(1,80));
+  v.open("bag");v.itemId=g.profile.equipped.weapon;v.draw();const t=g.visualTime,mission=g.mission.time;
+  g.update(.05);assert.ok(g.visualTime>t);assert.equal(g.mission.time,mission);
 });

@@ -69,19 +69,24 @@ test("WeChat bundle boots with asset subpackages, multitouch and local saving wi
     }
   };
   const scale = 390 / 432,
+    vh=844/scale,
     offsetY = (844 - 800 * scale) / 2,
     point = (identifier, x, y) => ({
       identifier,
       clientX: x * scale,
       clientY: y * scale + offsetY,
     });
+  const battlePoint=(identifier,x,y)=>({identifier,clientX:x*scale,clientY:y*scale});
   frame();
   assert.ok(texts.includes("云岚剑记"));
   assert.deepEqual(packages, ["characters", "world", "sound"]);
-  assert.equal(images.length, 11);
+  assert.equal(images.length, 13);
   for (const name of [
     "cloudwake-hub.webp",
-    "cloudwake-icons.webp",
+    "cloudwake-icons.png",
+    "cloudwake-icon-outlines.png",
+    "cloudwake-growth.png",
+    "cloudwake-growth-outlines.png",
     "cloudwake-heroes.webp",
   ])
     assert.ok(images.some((i) => i.src.endsWith(name)));
@@ -91,11 +96,13 @@ test("WeChat bundle boots with asset subpackages, multitouch and local saving wi
   assert.ok(texts.some((s) => /^武力 \d+$/.test(s)));
   assert.ok(!texts.some((s) => /Q ·|E ·|空格 ·/.test(s)));
   assert.ok(saves.some((s) => s.key === "yunlan-rpg-v3"));
-  handlers.start({ changedTouches: [point(1, 60, 413)] });
-  handlers.move({ changedTouches: [point(1, 101, 413)] });
+  handlers.start({ changedTouches: [battlePoint(1, 60, 413)] });
+  handlers.move({ changedTouches: [battlePoint(1, 101, 413)] });
   frame(20);
-  handlers.start({ changedTouches: [point(2, 274, 440)] });
-  handlers.end({ changedTouches: [point(2, 274, 440)] });
+  handlers.start({changedTouches:[battlePoint(3,220,vh-46)]});
+  handlers.end({changedTouches:[battlePoint(3,220,vh-46)]});frame();
+  handlers.start({ changedTouches: [battlePoint(2, 58, vh-146)] });
+  handlers.end({ changedTouches: [battlePoint(2, 58, vh-146)] });
   frame(20);
   handlers.cancel({ changedTouches: [point(1, 101, 413)] });
   handlers.hide();
@@ -104,7 +111,7 @@ test("WeChat bundle boots with asset subpackages, multitouch and local saving wi
   const checkpoint = saves.at(-1).value.checkpoint;
   assert.ok(
     checkpoint.player.x > 90,
-    "the held joystick moved the hero despite another skill touch",
+    "held touch movement continues despite another skill touch",
   );
   assert.ok(checkpoint.player.stamina < 100, "the skill spent real stamina");
 });

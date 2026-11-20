@@ -103,6 +103,7 @@ export function newProfile(classId = "sword", random = Math.random) {
       music: true,
       shake: true,
       pickup: true,
+      autoSkills: true,
       salvageFloor: 0,
     },
     checkpoint: null,

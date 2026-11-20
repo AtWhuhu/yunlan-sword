@@ -21,17 +21,19 @@ const run = (g, seconds, action = () => {}) => {
 };
 
 for (const role of ["sword", "thunder", "spear"]) {
-  test(`${role}: entry is safe and an idle character cannot clear stage one`, () => {
+  test(`${role}: automatic entry is safe; with auto skills off an idle character cannot clear stage one`, () => {
     const g = fresh(role);
     run(g, 3);
     assert.equal(g.player.hp, g.stats.hp);
     assert.equal(g.mission.kills, 0);
+    g.profile.settings.autoSkills=false;
     run(g, 150);
     assert.notEqual(g.mode, "victory");
     assert.ok(g.mission.kills < g.stage.target);
   });
   test(`${role}: deliberately pulling a dense camp deals real damage without spells`, () => {
     const g = fresh(role);
+    g.profile.settings.autoSkills=false;
     g.world.props = [];
     g.enemies = [];
     g.entryGrace = 0;
@@ -244,13 +246,14 @@ test("touch UI uses touch instructions and exposes gathering, while keyboard hin
   const g = fresh(),
     v = new View({ getContext: () => ctx }, g, {});
   v.touch = true;
-  v.controls();
+  v.battleSkillsOpen=true;
+  v.hud();
   v.helpScreen();
   assert.ok(!texts.some((s) => /Q \/|Q ·|E ·|空格|WASD|I 行囊/.test(s)));
-  assert.ok(texts.includes("20体力"));
-  assert.ok(texts.some((s) => s.includes("天隙落剑·未悟")));
+  assert.ok(texts.includes("自动"));
+  assert.ok(texts.some((s) => s.includes("未领悟")));
   texts.length = 0;
   v.touch = false;
-  v.controls();
-  assert.ok(texts.includes("Q · 20体力"));
+  v.helpScreen();
+  assert.ok(texts.some(s=>s.includes("Q / E / F")));
 });

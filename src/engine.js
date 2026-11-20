@@ -1,4 +1,5 @@
 import { W, H, CLASSES, REALMS, REGIONS, STAGES } from "./content.js";
+import { confineCamera } from "./space.js";
 import { initAwareness, awarenessIntent, provokeEnemy } from "./aggro.js";
 import { claimStory as performStory, storyReady } from "./story.js";
 import {
@@ -389,6 +390,7 @@ export class Game {
     }
     if (checkpoint) this.restore(checkpoint);
     this.camera = { x: this.player.x, y: this.player.y };
+    confineCamera(this.camera,this.world.layout,this.viewportHeight||H,this.player);
     if (!camp && !checkpoint && !challenge)
       for (let i = 0; i < 5; i++)
         this.spawn({
@@ -933,7 +935,7 @@ export class Game {
         e.slow = Math.max(e.slow, slow);
       }
   }
-  cast(index) {
+  cast(index, { automatic = false } = {}) {
     if (!this.active || ![0, 1, 2].includes(index)) return false;
     const level = this.profile.skillLevels[this.profile.classId][index],
       skill = this.cls.skills[index];
@@ -952,7 +954,8 @@ export class Game {
       target = this.nearest(450) || {
         x: p.x + Math.cos(angle) * 160,
         y: p.y + Math.sin(angle) * 160,
-      };
+      },
+      effectCounts=[this.projectiles.length,this.areas.length,this.effects.length];
     this.player.stamina -= skill.cost;
     this.cooldowns[index] =
       skill.cd * (1 - this.stats.haste * 0.3) * (1 - this.stats.skillHaste);
@@ -1053,7 +1056,7 @@ export class Game {
       const start = { x: p.x, y: p.y };
       this.lineDamage(start, angle, 360, 58, damage);
       this.effect("thrust", p.x, p.y, { angle, r: 350, life: 0.4, max: 0.4 });
-      for (let i = 0; i < 9; i++)
+      if (!automatic) for (let i = 0; i < 9; i++)
         moveBody(this.world, p, Math.cos(angle) * 20, Math.sin(angle) * 20);
       p.invincible = 0.45;
     }
@@ -1073,7 +1076,26 @@ export class Game {
           pierce: 40,
           boosted: true,
         });
+    this.colourCast(effectCounts,Math.min(5,level));
     return true;
+  }
+  colourCast(counts,tier) {
+    [this.projectiles,this.areas,this.effects].forEach((list,i)=>{
+      for(let j=counts[i];j<list.length;j++)list[j].tier=tier;
+    });
+  }
+  autoSkills() {
+    if(!this.active || this.inCamp || !this.profile.settings.autoSkills)return;
+    for(let i=2;i>=0;i--) {
+      const sk=this.cls.skills[i],radius={orbit:240,spin:205,thrust:360}[sk.id]||440,
+        target=this.nearest(radius);
+      if(!target || (this.entryGrace>0 && target.aggro!=="chase"))continue;
+      if(this.profile.skillLevels[this.profile.classId][i]>0 && this.cooldowns[i]<=0 && this.player.stamina>=sk.cost)
+        this.cast(i,{automatic:true});
+    }
+    const target=this.nearest(370);
+    if(target && (this.entryGrace<=0 || target.aggro==="chase") && this.profile.growth.artifact && this.artifactCooldown<=0)
+      this.castArtifact();
   }
   dodge() {
     if (!this.active || this.dodgeCooldown > 0) return false;
@@ -1568,7 +1590,9 @@ export class Game {
     return result;
   }
   castArtifact() {
-    return castArtifact(this);
+    const counts=[this.projectiles.length,this.areas.length,this.effects.length],result=castArtifact(this);
+    if(result!==false)this.colourCast(counts,Math.min(5,2+Math.floor((this.profile.growth.artifacts[this.profile.growth.artifact]?.level||1)/3)));
+    return result;
   }
   transact(action, ...args) {
     const actions = {
@@ -2544,6 +2568,7 @@ export class Game {
     }
     this.camera.x += (p.x - this.camera.x) * Math.min(1, dt * 8);
     this.camera.y += (p.y - this.camera.y) * Math.min(1, dt * 8);
+    confineCamera(this.camera,this.world.layout,this.viewportHeight||H,this.player);
     if (this.inCamp) {
       p.hp = Math.min(this.stats.hp, p.hp + this.stats.hp * dt * 0.12);
       return;
@@ -2555,6 +2580,7 @@ export class Game {
         this.lavaClock = 1.2;
       }
     }
+    this.autoSkills();
     this.attackClock -= dt;
     if (this.attackClock <= 0) {
       this.attackClock = 0.78 * (1 - this.stats.haste);

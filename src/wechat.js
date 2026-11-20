@@ -11,7 +11,7 @@ canvas.width = info.windowWidth * dpr;
 canvas.height = info.windowHeight * dpr;
 const scale = Math.min(info.windowWidth / W, info.windowHeight / H),
   ox = (info.windowWidth - W * scale) / 2,
-  oy = (info.windowHeight - H * scale) / 2;
+  oy = 0;
 let saved = null;
 try {
   saved = wx.getStorageSync(KEY) || null;
@@ -26,9 +26,11 @@ const game = new Game(saved),
     bosses: "characters/assets/bosses.png",
     terrain: "world/assets/cloudwake-ground.webp",
     cloudwakeRooms: "world/assets/cloudwake-rooms.webp",
-    cloudwakeGrowth: "characters/assets/cloudwake-growth.webp",
+    cloudwakeGrowth: "characters/assets/cloudwake-growth.png",
+    cloudwakeGrowthOutlines: "characters/assets/cloudwake-growth-outlines.png",
     cloudwakeHub: "world/assets/cloudwake-hub.webp",
-    cloudwakeIcons: "world/assets/cloudwake-icons.webp",
+    cloudwakeIcons: "world/assets/cloudwake-icons.png",
+    cloudwakeIconOutlines: "world/assets/cloudwake-icon-outlines.png",
     cloudwakeHeroes: "characters/assets/cloudwake-heroes.webp",
   };
 const loadedPackages = new Set();
@@ -79,6 +81,8 @@ const view = new View(canvas, game, assets),
     "sound/assets/",
   );
 view.touch = true;
+view.viewportHeight=info.windowHeight/scale;
+game.viewportHeight=view.viewportHeight;
 try {
   wx.setInnerAudioOption?.({ obeyMuteSwitch: true, mixWithOther: true });
 } catch {}
@@ -105,7 +109,7 @@ const endTouches = (event) => {
   for (const t of event.changedTouches || []) view.pointerUp(t.identifier ?? 0);
 };
 wx.onTouchEnd(endTouches);
-wx.onTouchCancel?.(endTouches);
+wx.onTouchCancel?.(event=>{for(const t of event.changedTouches||[])view.pointerCancel(t.identifier??0);});
 function persist() {
   if (!game.profile) return;
   try {

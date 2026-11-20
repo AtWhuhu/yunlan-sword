@@ -23,9 +23,11 @@ const game = new Game(saved),
     bosses: "bosses.png",
     terrain: "cloudwake-ground.webp",
     cloudwakeRooms: "cloudwake-rooms.webp",
-    cloudwakeGrowth: "cloudwake-growth.webp",
+    cloudwakeGrowth: "cloudwake-growth.png",
+    cloudwakeGrowthOutlines: "cloudwake-growth-outlines.png",
     cloudwakeHub: "cloudwake-hub.webp",
-    cloudwakeIcons: "cloudwake-icons.webp",
+    cloudwakeIcons: "cloudwake-icons.png",
+    cloudwakeIconOutlines: "cloudwake-icon-outlines.png",
     cloudwakeHeroes: "cloudwake-heroes.webp",
   };
 assets.retry = () => {
@@ -47,8 +49,12 @@ const view = new View(canvas, game, assets),
   );
 function resize() {
   const ratio = Math.min(2, window.devicePixelRatio || 1);
+  const mobile=window.innerWidth<=700,width=canvas.getBoundingClientRect().width||W;
+  view.viewportHeight=mobile?Math.max(H,Math.min(1200,window.innerHeight/width*W)):H;
+  game.viewportHeight=view.viewportHeight;
   canvas.width = W * ratio;
-  canvas.height = H * ratio;
+  canvas.height = view.viewportHeight * ratio;
+  canvas.style.aspectRatio=`${W}/${view.viewportHeight}`;
   view.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 resize();
@@ -57,7 +63,7 @@ const point = (event) => {
   const r = canvas.getBoundingClientRect();
   return {
     x: ((event.clientX - r.left) / r.width) * W,
-    y: ((event.clientY - r.top) / r.height) * H,
+    y: ((event.clientY - r.top) / r.height) * view.viewportHeight,
   };
 };
 canvas.addEventListener("pointerdown", (event) => {
@@ -76,8 +82,9 @@ canvas.addEventListener("pointermove", (event) => {
   view.pointerMove(event.pointerId, p.x, p.y);
   canvas.style.cursor = view.hover ? "pointer" : "default";
 });
-for (const name of ["pointerup", "pointercancel", "lostpointercapture"])
-  canvas.addEventListener(name, (event) => view.pointerUp(event.pointerId));
+canvas.addEventListener("pointerup",event=>view.pointerUp(event.pointerId));
+for (const name of ["pointercancel", "lostpointercapture"])
+  canvas.addEventListener(name, (event) => view.pointerCancel(event.pointerId));
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 const codes = new Set([
   "ArrowUp",
@@ -107,6 +114,7 @@ const codes = new Set([
 ]);
 window.addEventListener("keydown", (event) => {
   if (
+    event.ctrlKey || event.metaKey || event.altKey ||
     !codes.has(event.code) ||
     ["INPUT", "TEXTAREA"].includes(event.target.tagName)
   )
@@ -117,6 +125,7 @@ window.addEventListener("keydown", (event) => {
   view.key(event.code, true);
 });
 window.addEventListener("keyup", (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (codes.has(event.code)) {
     event.preventDefault();
     view.key(event.code, false);

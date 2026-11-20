@@ -1,6 +1,7 @@
 import { W, H, CLASSES, REALMS, STAGES } from "./content.js";
 import {
   SLOTS,
+  QUALITY,
   SLOT_NAMES,
   itemPower,
   equipped,
@@ -11,6 +12,7 @@ import { growthLevel } from "./growth.js";
 import { STORY_CHAPTERS, STORY_NODES, storyStatus } from "./story.js";
 import { clamp } from "./world.js";
 import { drawHubBackdrop } from "./atmosphere.js";
+import { drawItemIcon, drawSpriteOutline, qualityFrame } from "./item-effects.js";
 
 // Shared original art direction, approved for the full interface.
 const P = {
@@ -42,7 +44,7 @@ const ICONS = {
   orbit: 15,
   home: 14,
 };
-const QUALITY_COLORS = ["#a5adc2", "#a6bfcd", "#8fb8ee", "#c7a6ef", "#f3c98c"];
+const QUALITY_COLORS = QUALITY.map(q=>q.color);
 
 function gradient(v, x, y, h, top, bottom) {
   const g = v.ctx.createLinearGradient(x, y, x, y + h);
@@ -427,15 +429,19 @@ function equipmentTile(v, item, slot, x, y, size, id, action, compact = false) {
   );
   v.rect(x + 3, y + 3, size - 6, size - 6, 8, null, q + "25");
   v.line({ x: x + 10, y: y + 1 }, { x: x + size - 10, y: y + 1 }, q + "bb");
-  artIcon(
+  drawItemIcon(v,()=>{
+    drawSpriteOutline(v,v.assets.cloudwakeIconOutlines,ICONS[slot]??15,4,4,
+      x+size/2,y+size/2-(compact?1:0),size-5,item?.tier??-1);
+    artIcon(
     v,
     slot,
     x + size / 2,
     y + size / 2 - (compact ? 1 : 0),
     size - 5,
     item ? 1 : 0.19,
-  );
+  );},x+size/2,y+size/2,size,q,{tier:item?.tier??-1,outlined:true});
   if (item) {
+    qualityFrame(v,x,y,size,size,item.tier);
     if (item.forge) {
       v.rect(x + size - 24, y + 3, 21, 15, 3, "#19233cdb");
       v.text(

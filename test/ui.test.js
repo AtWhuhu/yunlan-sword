@@ -111,12 +111,14 @@ test("each inventory, crafting, skill and map panel renders usable on-canvas con
 test("multitouch movement stays held while another finger casts or releases a skill", () => {
   const { g, v } = setup();
   g.start();
+  v.battleSkillsOpen=true;
   v.draw();
   v.pointerDown(1, 60, 413);
   v.pointerMove(1, 100, 413);
   const dx = g.move.x;
   assert.ok(dx > 0.5);
-  v.pointerDown(2, 274, 440);
+  const skill=v.buttons.find(b=>b.id==="skill0");
+  v.pointerDown(2, skill.x+skill.w/2, skill.y+skill.h/2);
   assert.ok(g.cooldowns[0] > 0);
   v.pointerUp(2);
   assert.equal(g.move.x, dx);
@@ -154,10 +156,10 @@ test("the left-edge objective marker does not overlap a map hotspot or interrupt
   v.touch = true;
   v.draw();
   v.pointerDown(17, 39, 325);
+  v.pointerUp(17);
   assert.equal(v.panel, null);
   assert.equal(g.uiPaused, false);
   assert.ok(g.moveTarget, "battlefield tap remains a movement command");
-  v.pointerUp(17);
 });
 test("music follows scene and mute settings, uses real loops, and stops in background", () => {
   const sounds = [],

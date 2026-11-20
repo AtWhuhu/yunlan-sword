@@ -99,7 +99,7 @@ export function drawProgression(v) {
       "center",
     );
     v.ellipse(216, 453, 60, 10, "#141d3655", "#e8d6ed66");
-    drawGrowthItem(v, {leaf:0,ember:1,stone:2}[id], 216, 395 + Math.sin(g.visualTime)*2, 143);
+    drawGrowthItem(v, {leaf:0,ember:1,stone:2}[id], 216, 395, 143,Math.min(5,1+Math.floor((lv||1)/2)));
     v.text(
       `${spec.name} · ${lv ? `${lv}阶` : "尚未唤醒"}`,
       216,

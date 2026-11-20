@@ -1,5 +1,7 @@
 // Illustrated room dioramas and growth objects are original assets derived from
 // the approved Cloudwake art, never from reference-game screenshots.
+import { drawItemIcon, drawSpriteOutline } from "./item-effects.js";
+import { QUALITY } from "./equipment.js";
 export function drawSystemScene(v, index, x, y, w, h, dim = 0) {
   const img = v.assets.cloudwakeRooms,
     c = v.ctx;
@@ -36,10 +38,10 @@ export function drawSystemScene(v, index, x, y, w, h, dim = 0) {
     }
   return true;
 }
-export function drawGrowthItem(v, index, x, y, size) {
+export function drawGrowthItem(v, index, x, y, size, tier=2+index%4) {
   const img = v.assets.cloudwakeGrowth;
   if (!img?.width) return false;
-  v.ctx.drawImage(
+  drawItemIcon(v,()=>{drawSpriteOutline(v,v.assets.cloudwakeGrowthOutlines,index,3,3,x,y,size,tier);v.ctx.drawImage(
     img,
     (index % 3) * 256,
     Math.floor(index / 3) * 256,
@@ -49,7 +51,7 @@ export function drawGrowthItem(v, index, x, y, size) {
     y - size / 2,
     size,
     size,
-  );
+  );},x,y,size,QUALITY[tier].color,{tier,detail:size>=70,outlined:true});
   return true;
 }
 export function systemRoom(v) {

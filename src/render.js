@@ -38,7 +38,7 @@ import { drawFarming } from "./farming-view.js";
 import { farmingRules, repeatEntryFee } from "./farming.js";
 import { drawHubBackdrop } from "./atmosphere.js";
 import { drawSystemScene, systemRoom } from "./system-art.js";
-import { BATTLE_CONTROLS } from "./battle-view.js";
+import { battleDockY, battleGearY, closeBattleDrawer } from "./battle-view.js";
 import {
   drawCloudwakeHome,
   drawCloudwakeBag,
@@ -59,7 +59,10 @@ export class View extends Scene {
     this.selectedRecipe = null;
     this.mapRegion = game.profile ? Math.floor(game.profile.unlocked / 8) : 0;
     this.keys = new Set();
-    this.battleGearOpen = true;
+    this.battleGearOpen = false;
+    this.battleSkillsOpen = false;
+    this.battleMoreOpen = false;
+    this.viewportHeight = H;
   }
   ready() {
     return ["arena", "actors", "heroes", "props", "bosses", "terrain"].every(
@@ -68,6 +71,8 @@ export class View extends Scene {
     );
   }
   open(panel) {
+    closeBattleDrawer(this);
+    this.battleSkillsOpen = false;
     this.panel = panel;
     this.page = 0;
     this.itemId = null;
@@ -77,6 +82,8 @@ export class View extends Scene {
       this.mapRegion = Math.floor((this.game.profile?.unlocked || 0) / 8);
   }
   close() {
+    this.battleGearOpen = false;
+    this.battleMoreOpen = false;
     this.panel = null;
     this.itemId = null;
     this.dialog = null;
@@ -98,6 +105,8 @@ export class View extends Scene {
   releaseInputs() {
     this.joystick = null;
     this.worldPointer = null;
+    this.worldTouch = null;
+    this.drawerTouch = null;
     this.keys.clear();
     this.game.setMove(0, 0);
     this.game.moveTarget = null;
@@ -443,11 +452,12 @@ export class View extends Scene {
     this.rect(0, 0, W, H, 0, "#0b101cd9");
     const color = QUALITY[item.tier].color;
     this.rect(18, 84, 396, 638, 15, "#1d253a", color + "99");
-    this.gearIcon(item.slot, 64, 136, 49, color);
+    this.ellipse(113,276,63,16,color+"18",color+"88",1.5);
+    this.gearIcon(item.slot,113,229,112,color,{tier:item.tier,detail:true});
     this.text(
       `${item.name} +${item.forge}`,
-      104,
-      121,
+      40,
+      113,
       21,
       color,
       "left",
@@ -455,28 +465,28 @@ export class View extends Scene {
     );
     this.text(
       `${QUALITY[item.tier].name} · ${item.level}阶 · ${SLOT_NAMES[item.slot]} · 武力 ${itemPower(item)}`,
-      104,
-      153,
+      40,
+      142,
       11,
       C.muted,
     );
-    this.line({ x: 39, y: 184 }, { x: 393, y: 184 }, C.line);
+    this.line({ x: 39, y: 313 }, { x: 393, y: 313 }, C.line);
     if (item.setId || item.refined)
       this.text(
         `${GEAR_SETS[item.setId]?.name || "无套系"}${item.refined ? " · 已精炼" : ""} · 自动整理保留`,
-        104,
-        175,
+        40,
+        303,
         10,
         C.gold,
       );
     const stats = itemStats(item),
       worn = p.inventory.find((i) => i.uid === p.equipped[item.slot]),
       compare = worn ? itemStats(worn) : null;
-    this.text("灵器属性", 40, 207, 12, C.gold);
+    this.text("灵器属性", 202, 176, 12, C.gold);
     this.text(
       worn?.uid === item.uid ? "当前佩戴" : "与当前佩戴比较",
       391,
-      207,
+      176,
       10,
       C.muted,
       "right",
@@ -484,8 +494,8 @@ export class View extends Scene {
     Object.entries(stats)
       .filter(([, value]) => value > 0)
       .forEach(([key, value], i) => {
-        const x = 42 + (i % 2) * 190,
-          y = 238 + Math.floor(i / 2) * 29,
+        const x = 202,
+          y = 201 + i * 18,
           delta = value - (compare?.[key] || 0);
         this.text(
           `${STAT_NAMES[key]} ${statText(key, value)}`,
@@ -531,7 +541,7 @@ export class View extends Scene {
         gem = key && GEM_TYPES[key.split(":")[0]],
         x = 84 + i * 128;
       this.circle(x, gy, 20, "#111727", gem?.color || "#6e718e");
-      this.gearIcon("gem", x, gy, 23, gem?.color || "#5c5f7a");
+      this.gearIcon("gem", x, gy, 23, gem?.color || "#5c5f7a",{tier:key?Math.min(5,+key.split(":")[1]-1):-1,detail:!!key});
       this.text(
         gem ? `${gem.name} ${key.split(":")[1]}阶` : "空孔位",
         x,
@@ -864,7 +874,7 @@ export class View extends Scene {
         gem = key && GEM_TYPES[key.split(":")[0]],
         x = 82 + i * 133;
       this.rect(x - 43, 357, 86, 64, 8, "#1f263d", gem?.color || "#77759b");
-      this.gearIcon("gem", x, 378, 26, gem?.color || "#6b6e8a");
+      this.gearIcon("gem", x, 378, 26, gem?.color || "#6b6e8a",{tier:key?Math.min(5,+key.split(":")[1]-1):-1,detail:!!key});
       this.text(
         gem ? `${gem.name} ${key.split(":")[1]}阶` : "空孔位",
         x,
@@ -898,7 +908,7 @@ export class View extends Scene {
         key === this.selectedGem ? "#3b405c" : "#21293b",
         gem.color + "66",
       );
-      this.gearIcon("gem", x + 22, y + 23, 22, gem.color);
+      this.gearIcon("gem", x + 22, y + 23, 22, gem.color,{tier:Math.min(5,+rank-1)});
       this.text(
         `${gem.name} ${rank}阶 ×${p.gems[key]}`,
         x + 42,
@@ -957,7 +967,7 @@ export class View extends Scene {
         gem = GEM_TYPES[type],
         y = 285 + i * 64;
       this.rect(24, y, 384, 56, 8, "#232a40", gem.color + "55");
-      this.gearIcon("gem", 52, y + 28, 30, gem.color);
+      this.gearIcon("gem", 52, y + 28, 30, gem.color,{tier:Math.min(5,+rank-1),detail:true});
       this.text(
         `${gem.name} · ${rank}阶 ×${p.gems[key]}`,
         79,
@@ -1022,7 +1032,8 @@ export class View extends Scene {
           cost = skillCost(p, i),
           y = 246 + i * 155;
         this.rect(24, y, 384, 143, 10, "#232b44", "#938fb255");
-        this.gearIcon(skill.icon, 56, y + 33, 34, g.cls.color);
+        const tier=Math.min(5,Math.max(0,lv));
+        this.gearIcon(skill.icon, 56, y + 33, 34, g.cls.color,{tier,detail:true});
         this.text(
           `${skill.name} · ${lv ? `${lv}重` : "未领悟"}`,
           84,
@@ -1441,14 +1452,14 @@ export class View extends Scene {
     );
     const notes = [
       [
-        "壹 · 走位与出招",
+        "壹 · 探索与历练",
         this.touch
-          ? "左下摇杆移动，右侧点按法诀与闪避。点击前往目标可引路，拨动摇杆即可取消。普攻仅作补刀，法诀才能快速破阵。"
-          : "WASD或方向键移动，点击地面也可前往；武器自动补刀，主动法诀负责清群与破阵。",
+          ? "触摸空地前往，按住拖动走位，松手停止。法诀默认自动释放，需要时展开切换手动。攒材料、升阶装备和养成是修行核心。"
+          : "WASD或方向键移动，点击地面也可前往；法诀默认自动释放，可展开切换手动。积攒材料和叠加养成提升武力。",
       ],
       [
         "贰 · 气血与体力",
-        "气血归零会暂退，已拾取物品不掉落。体力用于法诀；闪避有两次独立充能，每4.5秒补回一次，不会被法诀耗尽。回春丹恢复气血与体力。",
+        "气血归零会暂退，已拾取物品不掉落。法诀消耗体力并遵守冷却，体力自然恢复。回春丹在更多入口中使用，可补充气血与体力。",
       ],
       [
         "叁 · 爆装与拾取",
@@ -1474,8 +1485,8 @@ export class View extends Scene {
     }
     this.text(
       this.touch
-        ? "右侧点按法诀 · 闪避穿过预警 · 回春丹急救"
-        : "Q / E / F 法诀 · 空格闪避 · R 回春丹",
+        ? "触摸移动 · 法诀自动 · 积材料升阶"
+        : "Q / E / F 手动法诀 · R 回春丹",
       216,
       693,
       11,
@@ -1622,7 +1633,7 @@ export class View extends Scene {
       );
     } else {
       this.wrap(
-        "这次历练暂未完成，已拾取装备、修为和材料全部保留。试试锻造、镶嵌，或用闪避穿过攻击预警。",
+        "这次历练暂未完成，已拾取装备、修为和材料全部保留。积攒材料锻造、镶嵌，提升养成后再来历练。",
         52,
         336,
         330,
@@ -1699,7 +1710,7 @@ export class View extends Scene {
     this.wrap(d.message, 52, 352, 328, 13, C.muted, 23);
     this.button("confirmYes", "确认", 228, 454, 151, 39, () => {
       this.dialog = null;
-      this.game.uiPaused = !!this.panel;
+      this.game.uiPaused = !!(this.panel || this.battleMoreOpen || this.battleGearOpen);
       d.action();
     });
     this.button(
@@ -1711,39 +1722,45 @@ export class View extends Scene {
       39,
       () => {
         this.dialog = null;
-        this.game.uiPaused = !!this.panel || !!this.itemId;
+        this.game.uiPaused = !!(this.panel || this.itemId || this.battleMoreOpen || this.battleGearOpen);
       },
       "secondary",
     );
   }
   notices() {
     const g = this.game;
-    g.notices.slice(0, 2).forEach((n, i) => {
+    const battle=g.mode==="playing"&&!this.panel&&!this.itemId,
+      top=battle?battleDockY(this)-42:188;
+    g.notices.slice(battle?-1:0,battle?undefined:2).forEach((n, i) => {
       const width = Math.min(394, this.ctx.measureText(n.text).width + 38);
       this.ctx.save();
       this.ctx.globalAlpha = Math.min(1, n.life * 2);
       this.rect(
         216 - width / 2,
-        188 + i * 32,
+        top + i * 32,
         width,
         27,
         7,
         "#131929f2",
         n.color + "66",
       );
-      this.text(n.text, 216, 202 + i * 32, 11, n.color, "center");
+      this.text(n.text, 216, top + 14 + i * 32, 11, n.color, "center");
       this.ctx.restore();
     });
   }
   draw() {
     this.buttons = [];
     const g = this.game;
-    this.ctx.clearRect(0, 0, W, H);
-    if (g.mode === "home") this.home();
-    else {
+    this.ctx.clearRect(0, 0, W, this.viewportHeight);
+    this.ctx.fillStyle = "#171e34";
+    this.ctx.fillRect(0,0,W,this.viewportHeight);
+    this.ctx.save();
+    this.ctx.translate(0,this.contentOffset());
+    if (!this.panel && g.mode === "home") this.home();
+    else if (!this.panel) {
       this.worldScene();
       this.hud();
-      this.nav();
+      if (g.mode !== "playing") this.nav();
     }
     if (this.panel) {
       this.buttons = [];
@@ -1773,41 +1790,51 @@ export class View extends Scene {
     if (this.itemId) this.detail();
     if (this.dialog) this.dialogScreen();
     this.notices();
+    this.ctx.restore();
+  }
+  contentOffset() {
+    return this.game.mode === "playing" && !this.panel ? 0 : (this.viewportHeight-H)/2;
   }
   pointerDown(id, x, y) {
-    if (this.hit(x, y)) {
+    y -= this.contentOffset();
+    const hit=this.hit(x,y);
+    if ((this.battleGearOpen || this.battleMoreOpen) && !this.panel && !this.dialog && !this.itemId) {
+      const top=this.battleGearOpen?battleGearY(this):battleDockY(this)-362;
+      if(y<top && !hit){closeBattleDrawer(this);return;}
+      if(hit?.id==="battleDockShield"||hit?.id==="battleMoreShield")this.drawerTouch={id,y};
+    }
+    if (hit) {
       this.click(x, y);
       return;
     }
     if (!this.game.active || this.panel || this.dialog) return;
-    const [jx,jy,jr] = BATTLE_CONTROLS.joy;
-    if (x < jx+jr+18 && x > jx-jr-18 && y > jy-jr-18 && y < jy+jr+22) {
-      this.joystick = { id, dx: 0, dy: 0 };
-      this.pointerMove(id, x, y);
-    } else if (y > 177 && y < (this.battleGearOpen ? 483 : 634)) {
-      const p = this.screenToWorld(x, y);
-      this.game.moveTo(p.x, p.y);
-      this.worldPointer = id;
-    }
+    if(this.worldTouch || y<160 || y>=battleDockY(this))return;
+    this.worldTouch={id,x,y,dragged:false};
   }
   pointerMove(id, x, y) {
-    if (this.joystick?.id === id) {
-      const [jx,jy,jr] = BATTLE_CONTROLS.joy;
-      const dx = (x - jx) / jr,
-        dy = (y - jy) / jr,
-        n = Math.max(1, Math.hypot(dx, dy));
-      this.joystick.dx = dx / n;
-      this.joystick.dy = dy / n;
-      this.game.setMove(dx / n, dy / n / 0.8);
+    y -= this.contentOffset();
+    if(this.drawerTouch?.id===id && y-this.drawerTouch.y>36) {
+      this.drawerTouch=null;closeBattleDrawer(this);return;
+    }
+    if (this.worldTouch?.id === id && this.game.active) {
+      const t=this.worldTouch,dx=x-t.x,dy=y-t.y;
+      if(Math.hypot(dx,dy)>6)t.dragged=true;
+      if(t.dragged){const n=Math.max(36,Math.hypot(dx,dy));this.game.setMove(dx/n,dy/n/.8);}
     }
     this.hover = this.hit(x, y)?.id || "";
   }
   pointerUp(id) {
-    if (this.joystick?.id === id) {
-      this.joystick = null;
-      this.game.setMove(0, 0);
+    if(this.drawerTouch?.id===id)this.drawerTouch=null;
+    if (this.worldTouch?.id === id) {
+      const t=this.worldTouch;this.worldTouch=null;
+      this.game.setMove(0,0);
+      if(!t.dragged && this.game.active){const p=this.screenToWorld(t.x,t.y);this.game.moveTo(p.x,p.y);}
     }
     if (this.worldPointer === id) this.worldPointer = null;
+  }
+  pointerCancel(id) {
+    if(this.worldTouch?.id===id){this.worldTouch=null;this.game.setMove(0,0);this.game.moveTarget=null;}
+    if(this.drawerTouch?.id===id)this.drawerTouch=null;
   }
   growth() {
     drawGrowth(this);
@@ -1846,9 +1873,11 @@ export class View extends Scene {
     if (code === "Escape") {
       if (this.dialog) {
         this.dialog = null;
-        g.uiPaused = !!this.panel;
+        g.uiPaused = !!(this.panel || this.battleGearOpen || this.battleMoreOpen);
       } else if (this.itemId) this.itemId = null;
       else if (this.panel) this.close();
+      else if (this.battleGearOpen||this.battleMoreOpen) closeBattleDrawer(this);
+      else if (this.battleSkillsOpen) this.battleSkillsOpen=false;
       else g.pause();
       return;
     }
@@ -1879,7 +1908,6 @@ export class View extends Scene {
     }
     if (this.panel || this.dialog) return;
     if (code === "KeyP") g.pause();
-    if (code === "Space") g.dodge();
     if (code === "KeyQ" || code === "Digit1") g.cast(0);
     if (code === "KeyE" || code === "Digit2") g.cast(1);
     if (code === "KeyF" || code === "Digit3") g.cast(2);

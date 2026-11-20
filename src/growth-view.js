@@ -231,7 +231,7 @@ export function drawGrowth(v) {
       C.gold,
       "center",
     );
-    drawGrowthItem(v, {seal:6,mirror:7,bell:8}[id],216,378,137);
+    drawGrowthItem(v, {seal:6,mirror:7,bell:8}[id],216,378,137,Math.min(5,2+Math.floor((owned?.level||1)/3)));
     v.text(spec.name, 216, 451, 23, spec.color, "center");
     v.wrap(spec.desc, 45, 484, 342, 13, C.muted, 23);
     if (!owned)
