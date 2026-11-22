@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
+    "allowJs": true, "checkJs": false, "noEmit": true,
+    "strict": false, "experimentalDecorators": true, "useDefineForClassFields": false,
+    "skipLibCheck": true, "lib": ["ES2022", "DOM"], "types": []
+  },
+  "include": ["../../cocos/assets/scripts/**/*", "node_modules/@cocos/creator-types/engine/**/*.d.ts"]
+}

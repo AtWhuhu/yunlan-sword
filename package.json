@@ -7,8 +7,12 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "node scripts/serve.mjs",
-    "test": "npm run build && node --test test/*.test.js",
-    "simulate": "node scripts/playthrough.mjs"
+    "test": "npm run build && npm run cocos:sync && node --test test/*.test.js",
+    "simulate": "node scripts/playthrough.mjs",
+    "cocos:sync": "node scripts/sync-cocos.mjs",
+    "cocos:typecheck": "node tools/cocos-dev/node_modules/typescript/bin/tsc -p tools/cocos-dev/tsconfig.json",
+    "cocos:build:web": "node scripts/build-cocos.mjs web-mobile",
+    "cocos:build:wechat": "node scripts/build-cocos.mjs wechatgame"
   },
   "devDependencies": {
     "esbuild": "0.25.12"

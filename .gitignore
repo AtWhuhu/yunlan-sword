@@ -11,3 +11,11 @@ wechat/typography/
 *.key
 *.pem
 wechat/project.private.config.json
+cocos/library/
+cocos/temp/
+cocos/local/
+cocos/build/
+cocos/profiles/
+cocos/assets/bundles/
+cocos/assets/scripts/generated/
+cocos/runtime-manifest.json

@@ -1,0 +1,12 @@
+{
+  "name": "yunlan-sword-cocos",
+  "platform": "wechatgame",
+  "buildPath": "project://build",
+  "outputName": "wechatgame",
+  "debug": false,
+  "md5Cache": true,
+  "sourceMaps": false,
+  "startScene": "ee66c930-d25a-57ba-a65f-61f8816ea158",
+  "scenes": [{ "url": "db://assets/scenes/Launch.scene", "uuid": "ee66c930-d25a-57ba-a65f-61f8816ea158" }],
+  "packages": { "wechatgame": { "appid": "wxac20664382f81d98", "orientation": "portrait" } }
+}

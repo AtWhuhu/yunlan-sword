@@ -1,0 +1,11 @@
+{
+  "name": "yunlan-sword-cocos",
+  "platform": "web-mobile",
+  "buildPath": "project://build",
+  "outputName": "web-mobile",
+  "debug": false,
+  "md5Cache": true,
+  "sourceMaps": false,
+  "startScene": "ee66c930-d25a-57ba-a65f-61f8816ea158",
+  "scenes": [{ "url": "db://assets/scenes/Launch.scene", "uuid": "ee66c930-d25a-57ba-a65f-61f8816ea158" }]
+}
