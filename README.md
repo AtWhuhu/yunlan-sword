@@ -1,8 +1,19 @@
 # 云岚剑记 · 六境山海
 
-### Cocos Creator 转写进行中
+《云岚剑记》原创 Q 版修仙微信小游戏
 
-新增的 `cocos/` 是 Creator 3.8.8 原生节点工程，沿用当前玩法、数值、原创素材、旧存档和已批准布局；不是把旧 Canvas 成图贴到 Sprite 上。目前只通过类型检查及脚本回归，**尚未完成官方编辑器导入和双端构建，也未替换原试玩**。详细结构、构建步骤与待验收范围见 [Cocos 工程说明](cocos/README.md)。下方0.8.x记录属于旧版，不能作为Cocos版本的验收结论。
+源码以私有仓库 [AtWhuhu/yunlan-sword](https://github.com/AtWhuhu/yunlan-sword) 为准。网页版和 Cocos 转写工程共同保存在本仓库，不依赖聊天附件作为唯一源码。
+
+| 版本 | 源码与入口 | 当前状态 |
+| --- | --- | --- |
+| 网页／原生微信 Canvas 版 0.8.4 | `src/`、`assets/`、`wechat/` | 已有试玩；微信真机仍未验收 |
+| Cocos Creator 3.8.8 转写工程 | `cocos/`、`scripts/*cocos*.mjs` | 源码检查点，暂不构建；不是已验收发行版 |
+
+网页版在 Node.js 20+ 环境执行 `npm ci && npm run build && npm start`。微信工程由同一构建生成，导入步骤见下方「微信开发者工具」。Cocos 生成资源不重复提交，克隆后先执行 `npm ci && npm run cocos:sync`，再用 Creator 打开 `cocos/`。
+
+### Cocos Creator 转写源码（暂不构建）
+
+新增的 `cocos/` 是 Creator 3.8.8 原生节点工程，沿用当前玩法、数值、原创素材、旧存档和已批准布局；不是把旧 Canvas 成图贴到 Sprite 上。目前只通过类型检查及脚本回归，**尚未完成官方编辑器导入和双端构建，也未替换原试玩**。按用户决定，暂不启用 macOS／Windows 构建环境。详细结构、构建步骤与待验收范围见 [Cocos 工程说明](cocos/README.md)。下方0.8.x记录属于旧版，不能作为Cocos版本的验收结论。
 
 ### 0.8.4 九诀分镜与刷怪节奏
 

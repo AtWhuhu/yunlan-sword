@@ -10,6 +10,12 @@ wechat/typography/
 *.log
 *.key
 *.pem
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+.secrets/
 wechat/project.private.config.json
 cocos/library/
 cocos/temp/

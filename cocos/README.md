@@ -2,6 +2,8 @@
 
 **当前是源代码检查点，不是已经构建验收的 Cocos 发行版。** 需要 Cocos Creator 3.8.8（Windows/macOS）完成首次导入、网页构建和微信小游戏构建。原网页／微信 Canvas 版本仍保留，试玩链接尚未切换到本工程。
 
+源码以 [AtWhuhu/yunlan-sword](https://github.com/AtWhuhu/yunlan-sword) 私有仓库为准。用户目前决定暂不构建本版本，不启用 macOS／Windows 构建会话。以下步骤供将来恢复构建时使用。
+
 ## 工程内容
 
 - `assets/scenes/Launch.scene` 是启动场景，挂载 `YunlanBootstrap`。
