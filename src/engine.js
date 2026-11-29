@@ -3037,6 +3037,7 @@ export class Game {
         return { error: "未能进入猎场" };
       }
     }
+    if (this.profile.farming.last) this.profile.farming.last.unread = false;
     this.notify(`已预留${result.run.budget}灵石 · 未用预算结束时返还`);
     this.saveNow();
     return result;

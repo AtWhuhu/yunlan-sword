@@ -235,6 +235,31 @@ test("offline departure from a reloaded home shows rejected confirmation and sav
   assert.equal(p.farming.pending.kind,"offline");
   assert.equal(resumed.toSave().farming.pending.budget,budget);
 });
+test("a new offline patrol opens its active panel instead of the unread online settlement",()=>{
+  const {g,v}=setup();
+  Object.assign(g.profile,{completed:[0,1],unlocked:2,coins:3000});
+  assert.ok(g.startFarming({kind:"online"}).done);
+  assert.equal(g.stopFarming(),true);
+  const view=reloadedView(g,v),p=view.game.profile;
+  const previous=p.farming.last,coins=p.coins,budget=p.farming.config.budget;
+  assert.equal(previous.unread,true);
+
+  view.draw();tap(view,"homefarming");
+  view.draw();tap(view,"farmOffline");
+  view.draw();tap(view,"confirmYes");
+  view.draw();
+  assert.equal(view.panel,"farming");
+  assert.ok(view.buttons.some(({id})=>id==="farmStop"));
+  assert.equal(p.farming.pending.kind,"offline");
+  assert.equal(p.coins,coins-budget);
+  assert.equal(p.farming.last,previous);
+  assert.equal(view.game.toSave().farming.last.unread,false);
+
+  tap(view,"farmStop");
+  view.draw();
+  assert.equal(view.panel,"farmingResult");
+  assert.equal(p.farming.last.kind,"offline");
+});
 test("the home map can enter a new stage without skipping the saved victory or entry confirmation",()=>{
   const {g,v}=setup();
   Object.assign(g.profile,{completed:[0,1],unlocked:16,coins:3000});
