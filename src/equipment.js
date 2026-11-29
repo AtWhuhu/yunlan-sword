@@ -178,7 +178,7 @@ export function itemStats(item) {
 }
 export function forgeCost(item) {
   return {
-    coins: Math.round((28 + item.level * 3) * (1 + item.forge * 0.65)),
+    coins: Math.round((28 + item.level * 9) * (1 + item.forge * 0.8)),
     ore: 3 + item.forge * 2 + item.tier,
   };
 }

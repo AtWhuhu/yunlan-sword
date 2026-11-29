@@ -9,7 +9,6 @@ import {
   beginFarming,
   fundEnemy,
   chargeFundedEnemy,
-  farmingRules,
   repeatEntryFee,
   monsterUpkeep,
   receiveFarmItem,
@@ -17,7 +16,8 @@ import {
   finishFarming,
   settleOffline,
   earnFarmCoins,
-  offlinePreview,
+  awardFarmKillYield,
+  trackFarmYield,
 } from "./farming.js";
 import { updateFarming } from "./farming-combat.js";
 import {
@@ -1357,10 +1357,17 @@ export class Game {
       );
       return;
     }
-    const coins = 1 + Math.floor(this.random() * 3) + this.stage.region;
-    if (this.farmRun) earnFarmCoins(this.profile, coins);
-    else this.profile.coins += coins;
-    this.profile.cultivation += e.boss ? 180 : e.elite ? 20 : 1;
+    if (this.farmRun) {
+      earnFarmCoins(
+        this.profile,
+        1 + Math.floor(this.random() * 3) + this.stage.region,
+      );
+      awardFarmKillYield(this.profile, this.farmRun, e);
+    } else {
+      this.profile.coins +=
+        1 + Math.floor(this.random() * 2) + Math.floor(this.stage.region / 2);
+      this.profile.cultivation += e.boss ? 180 : e.elite ? 20 : 1;
+    }
     if (e.elite) {
       this.profile.stats.eliteKills++;
       this.mission.elites++;
@@ -1495,6 +1502,10 @@ export class Game {
     else if (drop.kind === "gem") {
       p.gems[drop.key] = (p.gems[drop.key] || 0) + drop.amount;
       this.notify(`获得 ${GEM_TYPES[drop.key.split(":")[0]]?.name || "灵晶"}`);
+    }
+    if (this.farmRun) {
+      const key = drop.kind === "gem" ? "gems" : drop.kind === "potion" ? "potions" : drop.kind;
+      trackFarmYield(this.farmRun, key, drop.amount);
     }
     this.drops.splice(this.drops.indexOf(drop), 1);
     return true;
@@ -2514,6 +2525,12 @@ export class Game {
     this.visualTime += dt;
     for (const n of this.notices) n.life -= dt;
     this.notices = this.notices.filter((n) => n.life > 0);
+    const pending = this.profile?.farming.pending;
+    if (
+      this.mode !== "home" &&
+      pending?.kind === "offline" &&
+      Date.now() - pending.startAt >= pending.seconds * 1000
+    ) this.settleFarming();
     if (!this.active) return;
     if (this.farmRun && !updateFarming(this, dt)) return;
     this.profile.played += dt;
