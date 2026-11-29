@@ -93,7 +93,7 @@ export function socketBestGems(profile) {
       for (let a = 0; a <= Math.min(group.cap, group.lists[0].length); a++)
         for (let b = 0; b <= Math.min(group.cap - a, group.lists[1].length); b++) {
           place(group, a, b);
-          const power = characterStats(profile).power;
+          const power = characterStats(profile).rawPower;
           if (power > bestPower) [best, bestPower] = [[a, b], power];
         }
       place(group, ...best);

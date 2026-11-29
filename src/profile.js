@@ -238,7 +238,7 @@ export function characterStats(profile) {
   s.crit = Math.min(0.6, s.crit);
   s.haste = Math.min(0.65, s.haste);
   s.leech = Math.min(0.06, s.leech);
-  s.power = Math.round(
+  s.rawPower =
     s.atk * 4 +
       s.hp * 0.22 +
       s.def * 2 +
@@ -252,8 +252,8 @@ export function characterStats(profile) {
       (growth.chain || 0) * 90 +
       (r > 0 ? 120 + growth.burstRange * 2 + growth.burstAmp * 100 : 0) +
       (growth.ward || 0) * 800 +
-      (growth.healKill || 0) * 8000,
-  );
+      (growth.healKill || 0) * 8000;
+  s.power = Math.round(s.rawPower);
   return s;
 }
 export function realmCost(profile) {
