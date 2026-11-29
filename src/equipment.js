@@ -46,6 +46,30 @@ export const GEM_TYPES = {
     color: "#c7bcfa",
   },
 };
+const ATTACK_SLOTS = ["weapon", "ring", "charm"],
+  ARMOR_SLOTS = ["robe", "crown", "boots"];
+export const GEM_SLOTS = {
+  ruby: ATTACK_SLOTS,
+  moon: ATTACK_SLOTS,
+  jade: ARMOR_SLOTS,
+  amber: ARMOR_SLOTS,
+};
+export const GEM_SLOT_HINT = "攻击、暴击灵晶镶武器与饰品；气血、防御灵晶镶法衣、冠饰、履靴";
+export const gemFits = (item, key) =>
+  !!GEM_SLOTS[String(key).split(":")[0]]?.includes(item.slot);
+// Gems in a part they no longer fit go back to the gem pouch for free.
+export function returnMisfitGems(profile) {
+  let returned = 0;
+  for (const item of [...profile.inventory, ...(profile.vault || [])]) {
+    const keep = item.gems.filter((key) => gemFits(item, key));
+    for (const key of item.gems.filter((key) => !gemFits(item, key))) {
+      profile.gems[key] = (profile.gems[key] || 0) + 1;
+      returned++;
+    }
+    item.gems = keep;
+  }
+  return returned;
+}
 const BASE_NAMES = {
   weapon: ["松风剑", "碧篁刃", "霜华锋", "烬砂刃", "浮岚剑", "归墟刃"],
   robe: ["归云袍", "青竹衣", "霜纹裳", "玄火袍", "流岚衣", "沧浪袍"],
@@ -344,6 +368,10 @@ export function planSocket(profile, uid, key) {
   )
     return { error: "请选择装备与灵晶" };
   if (!(profile.gems[key] > 0)) return { error: "这枚灵晶已经用完" };
+  if (!gemFits(item, key))
+    return {
+      error: `${GEM_TYPES[type].name}只能镶在${GEM_SLOTS[type] === ATTACK_SLOTS ? "武器与饰品" : "法衣、冠饰、履靴"}上`,
+    };
   if (item.gems.length < socketLimit(item)) return { item, replace: -1 };
   const replace = weakestGemBelow(item.gems, type, +rank);
   if (replace < 0) return { error: "孔位已满，所选灵晶不比已镶嵌的更高阶" };
@@ -410,11 +438,13 @@ export function equipItem(profile, item) {
   profile.equipped[item.slot] = item.uid;
   if (!worn || worn === item) return false;
   const forge = worn.forge > item.forge,
-    gems = [...worn.gems, ...item.gems].sort((a, b) => gemRank(b) - gemRank(a)),
+    all = [...worn.gems, ...item.gems],
+    gems = all.filter((key) => gemFits(item, key)).sort((a, b) => gemRank(b) - gemRank(a)),
     limit = socketLimit(item);
   if (forge) [item.forge, worn.forge] = [worn.forge, item.forge];
   item.gems = gems.slice(0, limit);
-  for (const key of gems.slice(limit)) profile.gems[key] = (profile.gems[key] || 0) + 1;
+  for (const key of [...gems.slice(limit), ...all.filter((key) => !gemFits(item, key))])
+    profile.gems[key] = (profile.gems[key] || 0) + 1;
   const moved = forge || worn.gems.length > 0;
   worn.gems = [];
   return moved;

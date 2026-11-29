@@ -240,7 +240,7 @@ test("one-touch equip swaps a forged low-level weapon for a stronger higher-qual
   const g = game(), p = g.profile;
   const worn = makeItem(p, g.random, 0, { tier: 2, level: 3, slot: "weapon" });
   worn.forge = 7;
-  worn.gems = ["ruby:3", "jade:1"];
+  worn.gems = ["ruby:3", "moon:1"];
   const sameQuality = makeItem(p, g.random, 0, { tier: 2, level: 9, slot: "weapon" });
   const higherQuality = makeItem(p, g.random, 0, { tier: 3, level: 8, slot: "weapon" });
   higherQuality.forge = 2;
@@ -256,7 +256,7 @@ test("one-touch equip swaps a forged low-level weapon for a stronger higher-qual
   assert.equal(g.stats.power - before, gain);
   assert.equal(higherQuality.forge, 7);
   assert.equal(worn.forge, 2);
-  assert.deepEqual(higherQuality.gems, ["ruby:3", "jade:1"]);
+  assert.deepEqual(higherQuality.gems, ["ruby:3", "moon:1"]);
   assert.deepEqual(worn.gems, []);
 });
 test("one-touch equip takes two set pieces together when only the pair raises power", () => {
@@ -647,4 +647,24 @@ test("import from a paused file picker returns to a usable home and resumes the 
   const before = snapshot();
   assert.equal(g.loadProfile({ broken: true }), false);
   assert.deepEqual(snapshot(), before);
+});
+test("gems only fit their parts and misfits go back to the pouch", () => {
+  const g = game(), p = g.profile;
+  const weapon = p.inventory.find((i) => i.uid === p.equipped.weapon);
+  weapon.gems = [];
+  p.gems = { "amber:2": 1, "jade:1": 1, "moon:1": 1 };
+  assert.match(g.previewSocket(weapon.uid, "amber:2").error, /法衣/);
+  assert.ok(!g.previewSocket(weapon.uid, "moon:1").error);
+  const robe = makeItem(p, g.random, 0, { tier: 3, slot: "robe" });
+  robe.gems = ["ruby:3", "jade:2"];
+  p.inventory.push(robe);
+  const clean = cleanProfile(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(clean.inventory.find((i) => i.uid === robe.uid).gems, ["jade:2"]);
+  assert.equal(clean.gems["ruby:3"], 1);
+  const next = makeItem(p, g.random, 0, { tier: 3, slot: "robe" });
+  p.inventory.push(next);
+  g.equip(robe.uid);
+  g.equip(next.uid);
+  assert.deepEqual(next.gems, ["jade:2"]);
+  assert.equal(p.gems["ruby:3"], 1);
 });

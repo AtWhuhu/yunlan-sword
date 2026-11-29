@@ -1,5 +1,5 @@
 import { CLASSES, REALMS, ACHIEVEMENTS } from "./content.js";
-import { SLOTS, GEM_TYPES, itemStats, makeItem } from "./equipment.js";
+import { SLOTS, GEM_TYPES, itemStats, makeItem, returnMisfitGems } from "./equipment.js";
 import { GEAR_SETS } from "./late-content.js";
 import { newGrowth, cleanGrowth, growthBonuses } from "./growth.js";
 import { newFarming, cleanFarming } from "./farming.js";
@@ -168,6 +168,7 @@ export function cleanProfile(raw) {
   p.gems = {};
   for (const [key, value] of Object.entries(raw.gems || {}))
     if (validGem(key)) p.gems[key] = integer(value, 0, 9999);
+  returnMisfitGems(p);
   for (const c of CLASSES)
     p.skillLevels[c.id] = [0, 1, 2].map((i) =>
       integer(raw.skillLevels?.[c.id]?.[i], i < 2 ? 1 : 0, 5),

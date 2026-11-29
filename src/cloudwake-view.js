@@ -465,7 +465,11 @@ function equipmentTile(v, item, slot, x, y, size, id, action, compact = false) {
         v.text("佩", x + size - 7, y + size - 10, 8, P.coral, "right");
     }
   }
-  if (item && v.hasUpgrade("bagItem", item.uid)) v.upgradeDot(x + 8, y + 8);
+  if (
+    item &&
+    v.hasUpgrade(equipped(v.game.profile, item.uid) ? "gearItem" : "bagItem", item.uid)
+  )
+    v.upgradeDot(x + 8, y + 8);
   if (action) v.hotspot(id, x, y, size, size + (compact ? 17 : 0), action);
 }
 
@@ -546,7 +550,8 @@ export function drawCloudwakeBag(v) {
   });
   rule(v, 394);
 
-  let items = p.inventory
+  const bag = p.inventory.filter((i) => !equipped(p, i.uid));
+  let items = bag
     .filter(
       (i) =>
         v.bagFilter === "all" ||
@@ -571,7 +576,7 @@ export function drawCloudwakeBag(v) {
     pages = Math.max(1, Math.ceil(items.length / perPage));
   v.page = clamp(v.page, 0, pages - 1);
   heading(v, "随身灵器", 25, 415, 16);
-  v.text(`${p.inventory.length} / 120`, 118, 415, 10, P.muted);
+  v.text(`${bag.length} / ${120 - (p.inventory.length - bag.length)}`, 118, 415, 10, P.muted);
   button(v, "gearGuide", "装备说明", 182, 402, 96, 26, () => v.open("gearGuide"));
   button(
     v,

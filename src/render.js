@@ -20,6 +20,8 @@ import {
   AFFIX_STYLE_NAMES,
   levelText,
   GEM_TYPES,
+  GEM_SLOT_HINT,
+  gemFits,
   STAT_NAMES,
   statText,
   itemStats,
@@ -263,7 +265,7 @@ export class View extends Scene {
       ],
       [
         "肆 · 「+7」是锻造",
-        "锻造必成功，越往后加得越多：+7 时基础属性约 ×2，最高 +12。换装时锻造与灵晶自动继承：新装备取两件中较高的锻造，灵晶择优镶上，放不下的返还行囊。",
+        `锻造必成功，越往后加得越多：+7 时基础属性约 ×2，最高 +12。换装时锻造与灵晶自动继承：新装备取两件中较高的锻造，灵晶择优镶上，放不下的返还行囊。灵晶分部位：${GEM_SLOT_HINT}。`,
       ],
       [
         "伍 · 词条看名字前缀",
@@ -271,7 +273,7 @@ export class View extends Scene {
       ],
       [
         "陆 · 如何换装",
-        "图标左上角的红点：换上、锻造或镶嵌能让角色武力更高。点「一键择优」会把每个部位换成武力最高的一件；已穿的套装部位只换同套系装备。",
+        "行囊只列未佩戴的装备，红点：基础属性高过已佩戴的同部位装备；已佩戴装备上的红点：可以锻造或镶嵌。点「一键择优」会把每个部位换成武力最高的一件；已穿的套装部位只换同套系装备。",
       ],
     ];
     let y = 204;
@@ -993,7 +995,7 @@ export class View extends Scene {
         );
     }
     const keys = Object.keys(p.gems)
-      .filter((key) => p.gems[key] > 0)
+      .filter((key) => p.gems[key] > 0 && gemFits(item, key))
       .sort();
     if (!keys.includes(this.selectedGem)) this.selectedGem = keys[0];
     keys.slice(this.page * 6, this.page * 6 + 6).forEach((key, i) => {
@@ -1031,10 +1033,11 @@ export class View extends Scene {
     if (!keys.length)
       this.text("斩妖与历程奖励可获得灵晶", 216, 478, 12, C.muted, "center");
     this.pager(keys.length, 6, 616, "socketGems");
+    this.text(GEM_SLOT_HINT, 216, 648, 10, C.gold, "center");
     this.text(
       "孔位满时，更高阶灵晶直接替换最低阶的一枚 · 点灵晶可拆卸",
       216,
-      660,
+      666,
       10,
       C.muted,
       "center",
