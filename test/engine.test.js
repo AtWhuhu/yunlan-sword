@@ -418,7 +418,7 @@ test("six bosses have different telegraphed patterns and a second phase", () => 
 test("all 48 stages have reachable objective mechanisms and enforce sequential unlocks", () => {
   assert.equal(STAGES.length, 48);
   assert.equal(new Set(STAGES.map((s) => s.region)).size, 6);
-  assert.equal(new Set(STAGES.map((s) => s.type)).size, 8);
+  assert.equal(new Set(STAGES.map((s) => s.type)).size, 9);
   const locked = game();
   assert.equal(locked.enter(1), false);
   for (const stage of STAGES) {
@@ -441,6 +441,16 @@ test("all 48 stages have reachable objective mechanisms and enforce sequential u
       assert.ok(boss);
       g.kill(boss);
       g.updateMission(0.05);
+    }
+    if (stage.type === "vanguard") {
+      const o = g.world.objects[0];
+      g.player.x = o.x;
+      g.player.y = o.y;
+      for (let t = 0; t < 20 && !g.mission.finished; t++) {
+        g.updateMission(0.05);
+        for (const e of g.enemies.filter((e) => e.hp > 0)) g.kill(e);
+        g.enemies = [];
+      }
     }
     if (stage.type === "altar")
       for (const o of g.world.objects) {

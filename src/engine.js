@@ -1,4 +1,4 @@
-import { W, H, CLASSES, REALMS, REGIONS, STAGES } from "./content.js";
+import { W, H, CLASSES, REALMS, REGIONS, STAGES, MAP_OPENERS } from "./content.js";
 import { confineCamera } from "./space.js";
 import { celebrateUpgrade } from "./upgrade-effects.js";
 import { COMBAT_BALANCE_VERSION, enemyVitality, equipmentDropChance } from "./combat-balance.js";
@@ -84,6 +84,8 @@ import {
   terrainAt,
 } from "./world.js";
 export { W, H, REALMS, CLASSES, STAGES, REGIONS };
+export const ESCORT_FOLLOW_RADIUS = 195;
+export const ESCORT_ATTACK_RADIUS = 72;
 const TAU = Math.PI * 2;
 const finite = (value, fallback = 0) =>
   Number.isFinite(value) ? value : fallback;
@@ -413,7 +415,10 @@ export class Game {
           ? "云岚宗 · 靠近灵泉可恢复气血"
           : challenge
             ? `${challengeName(challenge)} · 击鼓后三波`
-            : `${this.region.name} · ${this.stage.name}`,
+            : this.stage.opener
+              ? `${this.region.name} · ${this.stage.opener.stageName}（${this.stage.opener.ruleName}）`
+              : `${this.region.name} · ${this.stage.name}`,
+        this.stage.opener?.color || "#eee1b8",
       );
     this.emit("scene", { music: camp ? "camp" : this.region.music });
     this.saveNow();
@@ -743,6 +748,10 @@ export class Game {
       abilityClock: boss ? 2.5 : elite ? 4 : 2 + this.random(),
       goalId: options.goalId || null,
       guardFor: options.guardFor || null,
+      vanguard: !!options.vanguard,
+      vanguardRegion: options.vanguardRegion ?? null,
+      vanguardName: options.vanguardName || null,
+      vanguardLeader: !!options.vanguardLeader,
       trial: !!this.mission.challenge,
     };
     if (
@@ -1957,13 +1966,38 @@ export class Game {
         detail: `坚守 ${Math.floor(m.time)} / ${s.target} 息`,
         ratio: m.time / s.target,
       };
-    if (s.type === "escort") {
-      const o = this.world.objects[0];
+    if (s.type === "vanguard") {
+      const o = this.world.objects[0],
+        op = s.opener || MAP_OPENERS[s.region],
+        wave = o?.waves || 0,
+        alive = this.enemies.filter((e) => e.hp > 0 && e.vanguard),
+        shownWave = Math.max(1, wave);
       return {
-        title: "护送灵舟",
-        detail: `靠近灵舟护送 · 灵舟气血 ${Math.ceil((o.hp / o.maxHP) * 100)}%`,
-        ratio: o.waypoint / this.world.layout.route.length,
+        title: `${op.stageName} · 第${shownWave}/3波`,
+        detail: !o?.activated
+          ? `先战${op.enemyName} · ${op.ruleHint}`
+          : `斩${wave >= 3 ? op.leaderName : op.enemyName} · ${op.ruleHint} · 余${alive.length}`,
+        ratio: o?.done
+          ? 1
+          : clamp((Math.max(0, wave - 1) + (wave > 0 && !alive.length ? 1 : 0)) / 3, 0, 1),
+        target: alive[0] || o,
+        waypoint: alive[0] || o,
+      };
+    }
+    if (s.type === "escort") {
+      const o = this.world.objects[0],
+        es = this.escortStatus(o);
+      const detail = es.stopped
+        ? `离舟已停 · 靠近续行 · 血${es.hpPct}%`
+        : es.attackers.length
+          ? `受攻${es.attackers.length}妖 · 余${es.remainingSteps}步 · 血${es.hpPct}%`
+          : `护航中 · 余${es.remainingSteps}步 · 血${es.hpPct}%`;
+      return {
+        title: `护送灵舟 · ${es.pct}%`,
+        detail,
+        ratio: es.ratio,
         target: o,
+        escort: es,
       };
     }
     if (s.type === "boss") {
@@ -2021,6 +2055,52 @@ export class Game {
       ratio: done / s.target,
       target,
       waypoint,
+    };
+  }
+  escortStatus(o) {
+    const layout = this.world.layout,
+      route = layout.route || [],
+      start = { x: layout.spawn.x, y: layout.spawn.y - 110 };
+    const points = [start, ...route];
+    let totalDistance = 0;
+    for (let i = 1; i < points.length; i++)
+      totalDistance += range(points[i - 1], points[i]);
+    let remainingDistance = 0;
+    if (o && o.waypoint < route.length) {
+      remainingDistance += range(o, route[o.waypoint]);
+      for (let i = o.waypoint + 1; i < route.length; i++)
+        remainingDistance += range(route[i - 1], route[i]);
+    }
+    const ratio = o
+      ? o.waypoint >= route.length
+        ? 1
+        : clamp(1 - remainingDistance / Math.max(1, totalDistance), 0, 1)
+      : 0;
+    const inRange = o ? range(this.player, o) < ESCORT_FOLLOW_RADIUS : false;
+    const attackers = o
+      ? this.enemies
+          .filter(
+            (e) =>
+              e.hp > 0 &&
+              (range(e, o) < ESCORT_ATTACK_RADIUS || (e.escortHit || 0) > 0),
+          )
+          .sort((a, b) => range(a, o) - range(b, o))
+      : [];
+    const stopped = !!(o && o.waypoint < route.length && !inRange);
+    return {
+      ratio,
+      pct: Math.round(ratio * 100),
+      remainingSteps: Math.ceil(remainingDistance / 40),
+      totalDistance,
+      remainingDistance,
+      inRange,
+      stopped,
+      stopReason: stopped ? "离舟过远 · 靠近续行" : "",
+      state: stopped ? "stopped" : attackers.length ? "attacked" : "moving",
+      attackers,
+      hpPct: o ? Math.max(0, Math.ceil((o.hp / o.maxHP) * 100)) : 0,
+      followRadius: ESCORT_FOLLOW_RADIUS,
+      destination: route[route.length - 1] || o || start,
     };
   }
   completeMission() {
@@ -2158,10 +2238,34 @@ export class Game {
           );
         }
       }
+      if (o.type === "vanguard") {
+        const op = s.opener || MAP_OPENERS[s.region];
+        if (!o.activated && d < 360) {
+          o.activated = true;
+          this.spawnVanguardWave(o, 1);
+          this.notify(`${op.enemyName}现身 · ${op.ruleHint}`, op.color);
+        }
+        if (o.activated && !o.done) {
+          const alive = this.enemies.filter((e) => e.hp > 0 && e.vanguard);
+          if (!alive.length) {
+            if (o.waves < 3) {
+              this.spawnVanguardWave(o, o.waves + 1);
+              this.notify(
+                `第${o.waves}/3波 · ${o.waves === 3 ? op.leaderName : op.enemyName}现身`,
+                op.color,
+              );
+            } else {
+              o.done = true;
+              this.completeMission();
+            }
+          }
+        }
+      }
       if (o.type === "escort") {
         const route = this.world.layout.route,
           dest = route[o.waypoint];
-        if (dest && d < 195) {
+        o.hitFlash = Math.max(0, (o.hitFlash || 0) - dt);
+        if (dest && d < ESCORT_FOLLOW_RADIUS) {
           const dist = range(o, dest);
           if (dist < 10) o.waypoint++;
           else {
@@ -2172,6 +2276,8 @@ export class Game {
         for (const e of this.enemies)
           if (e.hp > 0 && range(e, o) < 45 && e.cooldown <= 0) {
             o.hp -= e.damage * 1.2;
+            o.hitFlash = 0.45;
+            e.escortHit = 1.8;
             e.cooldown = 1.5;
             this.effect("hit", o.x, o.y, { color: "#ffb296", r: 30 });
           }
@@ -2195,6 +2301,87 @@ export class Game {
       for (const o of this.world.objects)
         if (o.type === "altar" && !o.done && range(p, o) >= 105)
           o.progress = Math.max(0, o.progress - dt * 0.6);
+  }
+  spawnVanguardWave(o, wave) {
+    const region = this.stage.region,
+      op = this.stage.opener || MAP_OPENERS[region];
+    o.waves = wave;
+    const count = wave === 1 ? 3 : wave === 2 ? 4 : 3;
+    for (let i = 0; i < count; i++) {
+      const angle = (i * TAU) / count - Math.PI / 2,
+        r = wave === 3 && i === 0 ? 15 : 82,
+        isLeader = wave === 3 && i === 0,
+        isElite = isLeader || (wave === 2 && i === 0);
+      const enemy = this.spawn({
+        x: o.x + Math.cos(angle) * r,
+        y: o.y + Math.sin(angle) * r,
+        elite: isElite,
+        skin: (region + i) % 4,
+        goalId: o.id,
+        vanguard: true,
+        vanguardRegion: region,
+        vanguardName: isLeader ? op.leaderName : op.enemyName,
+        vanguardLeader: isLeader,
+      });
+      if (enemy && isLeader) {
+        enemy.hp = enemy.maxHP = Math.round(enemy.hp * 1.3);
+        enemy.abilityClock = 2.2;
+      } else if (enemy) {
+        enemy.abilityClock = 2.6 + i * 0.5;
+      }
+    }
+  }
+  vanguardAbility(e) {
+    const region = e.vanguardRegion ?? this.stage.region,
+      p = this.player,
+      a = Math.atan2(p.y - e.y, p.x - e.x);
+    this.emit("enemyCast");
+    if (region === 1) {
+      this.hazard(p.x, p.y, 70, 1.3, e.damage * 0.72, "poison", 3.2);
+      return;
+    }
+    if (region === 2) {
+      const spread = e.vanguardLeader ? 5 : 3,
+        half = (spread - 1) / 2;
+      for (let i = 0; i < spread; i++)
+        this.projectiles.push({
+          id: ++this.entityId,
+          x: e.x,
+          y: e.y,
+          angle: a + (i - half) * 0.24,
+          speed: 235,
+          life: 2.6,
+          owner: "enemy",
+          kind: "ice",
+          width: 15,
+          damage: e.damage * 1.15,
+        });
+      this.hazard(p.x, p.y, 64, 1.25, e.damage * 0.9, "frost", 1.8);
+      return;
+    }
+    if (region === 3) {
+      this.hazard(p.x, p.y, 76, 1.25, e.damage * 1.1, "fire", 2.2);
+      return;
+    }
+    if (region === 4) {
+      const n = e.vanguardLeader ? 7 : 5,
+        half = (n - 1) / 2;
+      for (let i = 0; i < n; i++)
+        this.projectiles.push({
+          id: ++this.entityId,
+          x: e.x,
+          y: e.y,
+          angle: a + (i - half) * 0.22,
+          speed: 245,
+          life: 2.6,
+          owner: "enemy",
+          kind: "feather",
+          width: 15,
+          damage: e.damage * 1.05,
+        });
+      return;
+    }
+    this.hazard(p.x, p.y, 84, 1.3, e.damage * 0.85, "vortex", 3);
   }
   hazard(
     x,
@@ -2326,6 +2513,7 @@ export class Game {
       e.flash = Math.max(0, e.flash - dt);
       e.slow = Math.max(0, e.slow - dt);
       e.windup = Math.max(0, e.windup - dt);
+      e.escortHit = Math.max(0, (e.escortHit || 0) - dt);
       const post =
         (e.goalId && this.world.objects.find((o) => o.id === e.goalId)) ||
         (e.guardFor &&
@@ -2396,7 +2584,10 @@ export class Game {
         e.abilityClock = e.phase === 2 ? 3.4 : 4.4;
         this.bossAbility(e);
       }
-      if (e.elite && e.abilityClock <= 0) {
+      if (e.vanguard && !e.boss && e.abilityClock <= 0) {
+        e.abilityClock = e.vanguardLeader ? 3.2 : 4.6;
+        this.vanguardAbility(e);
+      } else if (e.elite && !e.vanguard && e.abilityClock <= 0) {
         e.abilityClock = this.stage.region === 2 ? 3.6 : 4.8;
         this.bossAbility(e);
       }

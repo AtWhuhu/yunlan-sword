@@ -215,7 +215,60 @@ export const MISSION_TYPES = [
   "rift",
   "survive",
   "boss",
+  "vanguard",
 ];
+export const MAP_OPENERS = {
+  1: {
+    stageName: "幽林毒卫",
+    enemyName: "毒藤灵卫",
+    leaderName: "藤卫首领",
+    ruleName: "毒藤",
+    ruleHint: "避开毒雾",
+    hazard: "poison",
+    color: "#8ce09b",
+    story: "毒藤灵卫守在竹溪入口，会释出毒雾；先破三波前锋，清出过桥之路。",
+  },
+  2: {
+    stageName: "霜城冰卫",
+    enemyName: "霜刃灵卫",
+    leaderName: "霜卫首领",
+    ruleName: "寒潮",
+    ruleHint: "避开冰阵",
+    hazard: "frost",
+    color: "#9ee2f5",
+    story: "霜刃灵卫在断城回廊出击，冰阵连落；先破三波前锋，打开入城之路。",
+  },
+  3: {
+    stageName: "矿环熔卫",
+    enemyName: "熔火甲卫",
+    leaderName: "熔卫首领",
+    ruleName: "地火",
+    ruleHint: "避开地火",
+    hazard: "fire",
+    color: "#ffb074",
+    story: "熔火甲卫镇守矿环入口，地火随战喷涌；先破三波前锋，压住炉口地火。",
+  },
+  4: {
+    stageName: "云桥风卫",
+    enemyName: "风翎云卫",
+    leaderName: "风卫首领",
+    ruleName: "风刃",
+    ruleHint: "避开羽刃",
+    hazard: "feather",
+    color: "#f2e59f",
+    story: "风翎云卫在首座云桥伏击，羽刃横扫；先破三波前锋，夺回云阶通路。",
+  },
+  5: {
+    stageName: "归墟潮卫",
+    enemyName: "渊潮灵卫",
+    leaderName: "潮卫首领",
+    ruleName: "潮涡",
+    ruleHint: "避开逆潮",
+    hazard: "vortex",
+    color: "#84d4ec",
+    story: "渊潮灵卫随逆潮现身环礁，潮涡牵引脚步；先破三波前锋，稳住潮眼外围。",
+  },
+};
 const MISSION_NAMES = [
   "巡山除祟",
   "重燃灵灯",
@@ -225,26 +278,30 @@ const MISSION_NAMES = [
   "封隙镇邪",
   "百妖围境",
   "灵脉决战",
+  "境门初战",
 ];
 const ORDERS = [
   [0, 1, 2, 3, 4, 5, 6, 7],
-  [2, 4, 1, 5, 0, 6, 3, 7],
-  [3, 2, 6, 1, 4, 0, 5, 7],
-  [5, 0, 2, 6, 3, 1, 4, 7],
-  [4, 3, 5, 0, 1, 2, 6, 7],
-  [1, 5, 4, 3, 6, 2, 0, 7],
+  [8, 4, 1, 5, 0, 6, 3, 7],
+  [8, 2, 6, 1, 4, 0, 5, 7],
+  [8, 0, 2, 6, 3, 1, 4, 7],
+  [8, 3, 5, 0, 1, 2, 6, 7],
+  [8, 5, 4, 3, 6, 2, 0, 7],
 ];
 export const STAGES = REGIONS.flatMap((r, region) =>
   ORDERS[region].map((template, index) => {
     const type = MISSION_TYPES[template];
     const id = region * 8 + index;
+    const opener = type === "vanguard" ? MAP_OPENERS[region] || null : null;
+    const name = opener ? opener.stageName : MISSION_NAMES[template];
     return {
       id,
       region,
       index,
       type,
-      name: MISSION_NAMES[template],
-      title: `${region + 1}-${index + 1} ${MISSION_NAMES[template]}`,
+      name,
+      title: `${region + 1}-${index + 1} ${name}`,
+      opener,
       power:
         [0, 1500, 2800, 4300, 6500, 9000][region] +
         [300, 450, 650, 850, 1050, 1200, 1400, 1700][index],
@@ -261,8 +318,9 @@ export const STAGES = REGIONS.flatMap((r, region) =>
       coins: 110 + id * 18,
       ore: 5 + Math.floor(id / 4),
       xp: 75 + id * 11,
-      story:
-        index === 0 && type === "hunt"
+      story: opener
+        ? opener.story
+        : index === 0 && type === "hunt"
           ? r.story
           : [
               "",
@@ -273,6 +331,7 @@ export const STAGES = REGIONS.flatMap((r, region) =>
               "击破裂隙守卫，再靠近封印裂隙。",
               "抵住持续妖潮，别让体力和气血一同耗尽。",
               `找到${r.boss}，夺回灵脉核心。`,
+              "击败新境前锋三波妖卫，立住立足之地。",
             ][template],
     };
   }),

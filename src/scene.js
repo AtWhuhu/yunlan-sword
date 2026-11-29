@@ -5,7 +5,7 @@ import { castLift, drawCastEcho } from "./skill-art.js";
 import { drawPet } from "./pet-art.js";
 import { mountedFlight, drawFlight } from "./flight-art.js";
 import { TITLES } from "./late-content.js";
-import { W, H, REALMS, CLASSES } from "./content.js";
+import { W, H, REALMS, CLASSES, MAP_OPENERS } from "./content.js";
 import { QUALITY, GEM_TYPES } from "./equipment.js";
 import { project, unproject, GROUND } from "./space.js";
 import { range, clamp } from "./world.js";
@@ -195,6 +195,63 @@ export class Scene extends Painter {
       obscures ? 0.32 : 1,
     );
   }
+  drawEscortGuide() {
+    const g = this.game,
+      c = this.ctx;
+    if (g.inCamp || g.stage.type !== "escort" || g.mission?.finished) return;
+    const o = g.world.objects.find((obj) => obj.type === "escort");
+    if (!o) return;
+    const es = g.escortStatus(o),
+      route = g.world.layout.route || [];
+    if (o.waypoint < route.length) {
+      const pts = [this.pos(o.x, o.y)];
+      for (let i = o.waypoint; i < route.length; i++)
+        pts.push(this.pos(route[i].x, route[i].y));
+      c.save();
+      c.beginPath();
+      pts.forEach((pt, i) => (i ? c.lineTo(pt.x, pt.y) : c.moveTo(pt.x, pt.y)));
+      c.setLineDash([8, 7]);
+      c.strokeStyle = es.stopped ? "#ffad8a88" : "#f4dc9888";
+      c.lineWidth = 2.5;
+      c.stroke();
+      c.restore();
+      const end = route[route.length - 1],
+        ep = this.pos(end.x, end.y);
+      this.groundRing(
+        end.x,
+        end.y,
+        46 + Math.sin(g.visualTime * 3) * 3,
+        "#ffe39aaa",
+        "#f2cb7222",
+        2.5,
+      );
+      if (ep.x > -40 && ep.x < W + 40 && ep.y > 40 && ep.y < (this.viewportHeight || H) - 40) {
+        this.rect(ep.x - 24, ep.y - 34, 48, 20, 6, "#142334cc", "#ffe39a99");
+        this.text("终点", ep.x, ep.y - 24, 10, C.gold, "center", "600");
+      }
+    }
+    const pulse = es.stopped
+      ? Math.sin(g.visualTime * 5) * 4
+      : es.attackers.length
+        ? Math.sin(g.visualTime * 6) * 3
+        : 0;
+    const ringColor = es.stopped
+      ? "#ffad8acc"
+      : es.attackers.length
+        ? "#ff8e80bb"
+        : "#9cecca88";
+    const ringFill = es.stopped
+      ? "#ff8e7018"
+      : es.attackers.length
+        ? "#ff6e5a14"
+        : "#9cecca10";
+    this.groundRing(o.x, o.y, es.followRadius + pulse, ringColor, ringFill, es.stopped ? 2.5 : 2);
+    const bp = this.pos(o.x, o.y);
+    for (const atk of es.attackers) {
+      const ap = this.pos(atk.x, atk.y);
+      this.line({ x: ap.x, y: ap.y - 18 }, { x: bp.x, y: bp.y - 22 }, "#ff7b6baa", 2);
+    }
+  }
   object(o) {
     const g = this.game,
       p = this.pos(o.x, o.y);
@@ -207,7 +264,8 @@ export class Scene extends Painter {
       cache: `历练古匣${Number(o.id.slice(1)) + 1} · ${o.done ? "已开" : "待解封"}`,
       rift: o.done ? "裂隙已封" : "浊气裂隙",
       elite: o.done ? "领主已伏" : "妖灵领地",
-      escort: "引路灵舟",
+      escort: `引路灵舟 · ${g.escortStatus(o).pct}%`,
+      vanguard: `${(g.stage.opener || MAP_OPENERS[g.stage.region])?.stageName || "境门初战"} · 第${Math.max(1, o.waves || 1)}/3波`,
       bossGate: "灵脉禁域",
     };
     if (o.type === "bossGate") {
@@ -216,7 +274,14 @@ export class Scene extends Painter {
         this.atlas("props", 6, 4, 256, 320, p.x, p.y, 150);
       }
     } else if (o.type === "escort") {
-      this.groundRing(o.x, o.y, 40, "#c6f5dd99", "#9cecca33");
+      const es = g.escortStatus(o);
+      this.groundRing(
+        o.x,
+        o.y,
+        40,
+        es.attackers.length ? "#ff8e80cc" : "#c6f5dd99",
+        es.attackers.length ? "#ff6e5a2a" : "#9cecca33",
+      );
       this.shadow(p.x, p.y, 34);
       this.rect(
         p.x - 30,
@@ -224,8 +289,8 @@ export class Scene extends Painter {
         60,
         28,
         12,
-        "#497d70",
-        "#ebd49b",
+        o.hitFlash > 0 ? "#85443e" : "#497d70",
+        o.hitFlash > 0 ? "#ff9b88" : "#ebd49b",
       );
       this.gearIcon(
         "gem",
@@ -234,7 +299,41 @@ export class Scene extends Painter {
         36,
         "#e1ffd1",
       );
-      this.bar(p.x - 30, p.y - 65, 60, 5, o.hp / o.maxHP);
+      this.bar(
+        p.x - 30,
+        p.y - 65,
+        60,
+        5,
+        o.hp / o.maxHP,
+        es.attackers.length ? "#ff8e80" : "#9cecca",
+      );
+      if (es.stopped || es.attackers.length) {
+        const badge =
+          es.stopped && es.attackers.length
+            ? "离舟停航 · 被围攻"
+            : es.stopped
+              ? "离舟停航 · 靠近续行"
+              : "受攻 · 清敌护舟";
+        const badgeColor = es.stopped ? "#ffad8a" : "#ff8e80",
+          bx = clamp(p.x - 62, 8, W - 132);
+        this.rect(bx, p.y - 92, 124, 21, 6, "#142033dd", badgeColor + "aa");
+        this.text(badge, bx + 62, p.y - 81, 10, badgeColor, "center", "600");
+      }
+    } else if (o.type === "vanguard") {
+      const op = g.stage.opener || MAP_OPENERS[g.stage.region],
+        color = op?.color || "#e8be84";
+      if (!o.done) {
+        this.groundRing(
+          o.x,
+          o.y,
+          76 + Math.sin(g.visualTime * 2.4) * 4,
+          color + "aa",
+          color + "1c",
+          2.4,
+        );
+        this.shadow(p.x, p.y, 33, 0.23);
+        this.atlas("props", 6, 4, 256, 320, p.x, p.y + 4, 118, false, o.activated ? 0.85 : 1);
+      }
     } else {
       const index = {
         spring: 4,
@@ -379,6 +478,26 @@ export class Scene extends Painter {
       this.text("!", p.x, p.y - size - 19, 18, "#ffbc83", "center");
     else if (!dead && e.aggro === "idle" && !e.elite && !e.boss)
       this.circle(p.x, p.y - size + 3, 2.5, "#acbeb3");
+    const boat =
+      !dead && g.stage.type === "escort"
+        ? g.world.objects.find((o) => o.type === "escort")
+        : null;
+    const hittingBoat =
+      !!boat && (range(e, boat) < 72 || (e.escortHit || 0) > 0);
+    if (hittingBoat)
+      this.groundRing(
+        e.x,
+        e.y,
+        e.radius + 10,
+        "#ff7b6b",
+        "#ff5a4a2a",
+        2.5,
+      );
+    if (e.vanguard && !dead) {
+      const op = MAP_OPENERS[e.vanguardRegion ?? g.stage.region],
+        vc = op?.color || C.gold;
+      this.groundRing(e.x, e.y, e.radius + 8, vc + "cc", vc + "22", 2);
+    }
     if (e.boss)
       this.groundRing(e.x, e.y, e.radius + 14, "#ffcc9966", "#c7745012");
     if (e.aimShot) {
@@ -432,17 +551,22 @@ export class Scene extends Painter {
     if (
       !dead &&
       !e.boss &&
-      (e.hp < e.maxHP || e.elite || e.goalId || e.guardFor)
+      (e.hp < e.maxHP || e.elite || e.goalId || e.guardFor || hittingBoat || e.vanguard)
     ) {
+      const vOp = e.vanguard ? MAP_OPENERS[e.vanguardRegion ?? g.stage.region] : null;
       this.bar(
         p.x - (e.elite ? 27 : 16),
         p.y - size + 5,
         e.elite ? 54 : 32,
         4,
         e.hp / e.maxHP,
-        e.elite ? "#f2c17f" : "#b1d29d",
+        hittingBoat ? "#ff7b6b" : vOp ? vOp.color : e.elite ? "#f2c17f" : "#b1d29d",
       );
-      if (e.elite || e.goalId || e.guardFor)
+      if (hittingBoat)
+        this.text("攻舟", p.x, p.y - size - 7, 9, "#ff9b8e", "center", "600");
+      else if (e.vanguard && e.vanguardName)
+        this.text(e.vanguardName, p.x, p.y - size - 7, 9, vOp?.color || C.gold, "center", "600");
+      else if (e.elite || e.goalId || e.guardFor)
         this.text(
           e.guardFor
             ? "护阵使 · 先斩"
@@ -831,6 +955,7 @@ export class Scene extends Painter {
         Math.cos(g.visualTime * 86) * g.shake * 9,
       );
     this.ground();
+    this.drawEscortGuide();
     this.drawHazards();
     this.drawDrops();
     this.drawAreas();
@@ -898,6 +1023,18 @@ export class Scene extends Painter {
     c.strokeStyle = "#eee3bc";
     c.lineWidth = 5;
     c.stroke();
+    if (g.stage.type === "escort" && l.route?.length) {
+      const boat = g.world.objects.find((o) => o.type === "escort");
+      c.beginPath();
+      if (boat) c.moveTo(px(boat.x), py(boat.y));
+      for (let i = boat ? boat.waypoint : 0; i < l.route.length; i++)
+        c.lineTo(px(l.route[i].x), py(l.route[i].y));
+      c.strokeStyle = "#f4d892cc";
+      c.lineWidth = 2;
+      c.stroke();
+      const end = l.route[l.route.length - 1];
+      this.circle(px(end.x), py(end.y), 4, "#ffe59c", "#6f4f1d");
+    }
     for (const p of g.world.props) this.circle(px(p.x), py(p.y), 1, "#526c55");
     const target = g.objective().target;
     g.world.objects.forEach((o, i) => {
@@ -919,8 +1056,14 @@ export class Scene extends Painter {
         "700",
       );
     });
+    const escortBoat =
+      g.stage.type === "escort"
+        ? g.world.objects.find((o) => o.type === "escort")
+        : null;
     for (const e of g.enemies)
-      if ((e.goalId && e.goalId === target?.id) || e.guardFor)
+      if (escortBoat && (range(e, escortBoat) < 72 || (e.escortHit || 0) > 0))
+        this.circle(px(e.x), py(e.y), 3.8, "#ff6e5e", "#5b1a14");
+      else if ((e.goalId && e.goalId === target?.id) || e.guardFor)
         this.circle(px(e.x), py(e.y), 4, "#fff0ac", "#8b572f");
       else if (e.elite || e.boss) this.circle(px(e.x), py(e.y), 3, "#ab4c3c");
       else

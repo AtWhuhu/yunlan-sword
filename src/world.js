@@ -91,6 +91,30 @@ export function makeWorld(stageId, camp = false) {
       waypoint: 0,
       radius: 0,
     });
+  if (stage.type === "vanguard") {
+    const anchor =
+      layout.route.find((pt) => range(layout.spawn, pt) > 180) ||
+      layout.points[0];
+    const dist = Math.max(1, range(layout.spawn, anchor)),
+      step = Math.min(280, dist * 0.72),
+      candidate = {
+        x: layout.spawn.x + ((anchor.x - layout.spawn.x) / dist) * step,
+        y: layout.spawn.y + ((anchor.y - layout.spawn.y) / dist) * step,
+      };
+    const pos = groundExists(layout, candidate.x, candidate.y)
+      ? candidate
+      : anchor;
+    objects.push({
+      id: "vanguard",
+      type: "vanguard",
+      x: pos.x,
+      y: pos.y,
+      waves: 0,
+      activated: false,
+      done: false,
+      radius: 0,
+    });
+  }
   if (stage.type === "boss")
     objects.push({
       id: "bossGate",
