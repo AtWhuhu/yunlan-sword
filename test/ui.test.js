@@ -7,6 +7,7 @@ import { makeItem } from "../src/equipment.js";
 import { seeded } from "../src/world.js";
 import { recoveryOptions } from "../src/recovery.js";
 import { isUnderpowered, recommendedPower } from "../src/combat-balance.js";
+import { C } from "../src/ui.js";
 export function mockCanvas() {
   const texts = [],
     gradient = { addColorStop() {} },
@@ -131,6 +132,52 @@ test("home requires all art and can recover a failed load without starting", () 
   const retry = v.buttons.find((b) => b.id === "retryAssets");
   v.click(retry.x + 5, retry.y + 5);
   assert.equal(retries, 1);
+});
+test("the skill panel highlights only requirements that are in short supply", () => {
+  const { g, v } = setup();
+  g.start();
+  Object.assign(g.profile, { realm: 1, cultivation: 0, coins: 999, essence: 0 });
+  v.open("cultivation");
+  v.cultivationTab = "skills";
+  const materials = new Map();
+  const text = v.text.bind(v);
+  v.text = (label, x, y, size, color, ...args) => {
+    if (y === 663) materials.set(label, color);
+    text(label, x, y, size, color, ...args);
+  };
+  v.draw();
+  assert.equal(materials.get("修为 0/480"), C.red);
+  assert.equal(materials.get("灵石 999/60"), C.muted);
+  assert.equal(materials.get("灵脉核心 0/1"), C.red);
+});
+test("the map distinguishes retrying the current stage from switching, including after death", () => {
+  const { g, v } = setup();
+  g.start();
+  g.profile.unlocked = 2;
+  g.enter(2);
+  g.mission.time = 9;
+  v.open("map");
+  const click = (id) => {
+    v.draw();
+    const { x, y } = v.buttons.find((b) => b.id === id);
+    v.click(x + 5, y + 5);
+  };
+  click("stage0");
+  assert.equal(v.dialog.title, "更换历练");
+  click("confirmNo");
+  click("stage2");
+  assert.equal(v.dialog.title, "重试本关");
+  assert.match(v.dialog.message, /当前目标进度将重置/);
+  click("confirmNo");
+  g.player.invincible = 0;
+  g.hurt(1e9);
+  click("stage2");
+  assert.equal(v.dialog.title, "重试本关");
+  assert.match(v.dialog.message, /已开启的古匣和地上掉落保留/);
+  click("confirmNo");
+  g.profile.completed = [0, 1, 2];
+  click("stage2");
+  assert.match(v.dialog.message, /入境\d+灵石/);
 });
 test("each inventory, crafting, skill and map panel renders usable on-canvas controls", () => {
   const { g, v } = setup();

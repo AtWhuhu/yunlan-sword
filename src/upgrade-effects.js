@@ -2,6 +2,7 @@ import { GEM_TYPES, QUALITY } from "./equipment.js";
 import { PETS, ARTIFACTS } from "./growth.js";
 import { FLIGHTS } from "./late-content.js";
 import { drawGrowthItem } from "./system-art.js";
+import { drawPet } from "./pet-art.js";
 
 const LABELS = {
   forge:"淬炼成功", merge:"合器升阶", quickMerge:"合器完成", gemMerge:"灵晶升阶",
@@ -32,7 +33,7 @@ export function celebrateUpgrade(g, action, args, result, before, category="equi
   if(category==="growth") {
     if(ARTIFACTS[id]){fx.art=3+Object.keys(ARTIFACTS).indexOf(id);fx.name=ARTIFACTS[id].name;
       fx.tier=cap(2+Math.floor((p.growth.artifacts[id]?.level||1)/3));}
-    else if(PETS[id]){fx.icon="pet";fx.name=PETS[id].name;fx.tier=cap(2+(p.growth.pets[id]?.star||0));}
+    else if(PETS[id]){fx.petId=id;fx.name=PETS[id].name;fx.tier=cap(2+(p.growth.pets[id]?.star||0));}
   }
   if(category==="progression" && FLIGHTS[id]){
     fx.art=Object.keys(FLIGHTS).indexOf(id);fx.name=FLIGHTS[id].name;
@@ -70,7 +71,8 @@ export function drawUpgrade(v) {
     v.line({x:px,y:py-3},{x:px,y:py+3},"#fff5e8",1.2);c.restore();
   }
   const item=(px,py,size)=>{
-    if(f.art!==undefined)drawGrowthItem(v,f.art,px,py,size,f.tier);
+    if(f.petId)drawPet(v,f.petId,px,py+size/5,size/60,v.game.visualTime,f.tier);
+    else if(f.art!==undefined)drawGrowthItem(v,f.art,px,py,size,f.tier);
     else v.gearIcon(f.icon,px,py,size,f.icon==="gem"?f.gem:color,{tier:f.tier,detail:true});
   };
   if(f.gather===3 && t<.3) {

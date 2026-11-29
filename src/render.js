@@ -27,7 +27,7 @@ import {
   equipped,
   mergeCandidates,
 } from "./equipment.js";
-import { realmCost, skillCost } from "./profile.js";
+import { realmCost, skillCost, SKILL_MATERIALS } from "./profile.js";
 import { recoveryOptions } from "./recovery.js";
 import { isUnderpowered, recommendedPower } from "./combat-balance.js";
 import { clamp } from "./world.js";
@@ -1074,13 +1074,16 @@ export class View extends Scene {
           C.muted,
         );
         this.text(skill.desc, 39, y + 77, 12, C.ink);
-        this.text(
-          `修为 ${cost.cultivation} · 灵石 ${cost.coins}${cost.essence ? ` · 核心 ${cost.essence}` : ""}`,
-          39,
-          y + 107,
-          10,
-          C.muted,
-        );
+        Object.entries(SKILL_MATERIALS).forEach(([key, name], column) => {
+          if (!cost[key]) return;
+          this.text(
+            `${name} ${p[key]}/${cost[key]}`,
+            39 + column * 88,
+            y + 107,
+            10,
+            p[key] < cost[key] ? C.red : C.muted,
+          );
+        });
         this.text(
           `需${REALMS[cost.realm]} · 每重伤害 +25%`,
           39,
@@ -1344,7 +1347,12 @@ export class View extends Scene {
           const enter = () => {
             if (g.enter(stage.id)) this.close();
           };
-          if (done) this.confirmEntry(stage, enter);
+          const retry =
+            active &&
+            !g.mission.finished &&
+            (g.mode === "dead" || g.mission.time > 8 || done);
+          if (retry) this.confirmRetry(stage, enter);
+          else if (done) this.confirmEntry(stage, enter);
           else if (!g.inCamp && !g.mission.finished && g.mission.time > 8)
             this.confirm(
               "更换历练",
@@ -1658,9 +1666,12 @@ export class View extends Scene {
       );
     } else {
       this.text("装备、修为与材料保留 · 武力为预计提升", 216, 316, 12, C.muted, "center");
+      const keepsCaches = g.keepsCacheProgress(g.stageId);
+      if (keepsCaches)
+        this.text("重试保留已开启的古匣和地上掉落", 216, 332, 12, C.muted, "center");
       this.text(
         `当前武力 ${g.stats.power} · 此境建议 ${recommendedPower(g.stage)}`,
-        216, 342, 12, isUnderpowered(g.stats.power, g.stage, p.completed.includes(g.stageId)) ? "#f4b59f" : C.gold, "center",
+        216, keepsCaches ? 350 : 342, 12, isUnderpowered(g.stats.power, g.stage, p.completed.includes(g.stageId)) ? "#f4b59f" : C.gold, "center",
       );
       const options = this.recovery ??= recoveryOptions(p, g.stats.power);
       const actions = [
@@ -1685,9 +1696,11 @@ export class View extends Scene {
           x + 80, y + 43, 10, C.muted, "center");
       });
       this.button("retryStage", "整装重试", 51, 487, 330, 44, () => {
-        this.confirmEntry(g.stage, () => {
+        const enter = () => {
           if (g.enter(g.stageId)) this.close();
-        });
+        };
+        if (g.profile.completed.includes(g.stageId)) this.confirmRetry(g.stage, enter);
+        else enter();
       });
       this.button(
         "deadBag",
@@ -1911,15 +1924,27 @@ export class View extends Scene {
   farming() {
     drawFarming(this);
   }
+  repeatEntryCosts(stage) {
+    const rules = farmingRules(stage);
+    return `入境${repeatEntryFee(stage)}灵石，斩妖另耗：普通${rules.normal}、精英${rules.elite}、首领${rules.boss}。`;
+  }
+  confirmRetry(stage, action) {
+    const progress = this.game.keepsCacheProgress(stage.id)
+      ? "已开启的古匣和地上掉落保留，未开启的古匣需重新解封。"
+      : "当前目标进度将重置。";
+    const cost = this.game.profile.completed.includes(stage.id)
+      ? this.repeatEntryCosts(stage) + "灵石不足会暂停。"
+      : "";
+    this.confirm("重试本关", `已拾取物品保留。${progress}${cost}`, action);
+  }
   confirmEntry(stage, action, force = false) {
     if (!force && !this.game.profile.completed.includes(stage.id)) {
       action();
       return;
     }
-    const rules = farmingRules(stage);
     this.confirm(
       "重游消耗",
-      `入境${repeatEntryFee(stage)}灵石，斩妖另耗：普通${rules.normal}、精英${rules.elite}、首领${rules.boss}。已拾取物品保留，当前目标进度重置；灵石不足会暂停。首通与主线补给只领一次。`,
+      `${this.repeatEntryCosts(stage)}已拾取物品保留，当前目标进度重置；灵石不足会暂停。首通与主线补给只领一次。`,
       action,
     );
   }

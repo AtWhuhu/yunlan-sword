@@ -50,14 +50,21 @@ test("objective stays pinned across distance ties and reloads, switching only wh
   restored.start();
   assert.equal(restored.objective().target.id, next);
 });
-test("a death checkpoint resumes the death screen, not a one-HP combat loop, and a normal retry is safe", () => {
+test("a death checkpoint and same-stage retry preserve opened caches without granting them again", () => {
   const g = fresh();
   g.profile.unlocked = 2;
   g.profile.completed = [0, 1];
   g.enter(2);
-  g.world.objects[0].done = true;
-  g.player.hp = 0;
-  g.mode = "dead";
+  const [opened, incomplete] = g.world.objects;
+  g.enemies = [];
+  Object.assign(opened, { activated: true, waves: 4 });
+  Object.assign(g.player, { x: opened.x, y: opened.y, invincible: 0 });
+  g.updateMission(2);
+  assert.equal(opened.done, true);
+  const item = g.drops.find((d) => d.kind === "item").item;
+  g.pickup(g.drops.find((d) => d.kind === "ore"));
+  Object.assign(incomplete, { activated: true, waves: 3, progress: 0.4 });
+  g.hurt(1e9);
   const saved = JSON.parse(JSON.stringify(g.toSave())),
     resumed = new Game(saved, seeded(922));
   resumed.start();
@@ -74,15 +81,42 @@ test("a death checkpoint resumes the death screen, not a one-HP combat loop, and
   assert.equal(resumed.toSave().checkpoint.dead, true);
   assert.equal(resumed.world.objects[0].done, true);
   const items = resumed.profile.inventory.map((i) => i.uid);
+  const { coins, ore } = resumed.profile;
   resumed.enter(2);
   assert.equal(resumed.mode, "playing");
   assert.equal(resumed.player.hp, resumed.stats.hp);
-  assert.equal(resumed.world.objects.filter((o) => o.done).length, 0);
+  assert.match(resumed.objective().detail, /^1 \/ 3/);
+  assert.equal(resumed.objective().target.id, incomplete.id);
+  assert.equal(resumed.world.objects[1].activated, false);
+  assert.equal(resumed.world.objects[1].progress, 0);
   assert.deepEqual(resumed.profile.completed, [0, 1]);
   assert.deepEqual(
     resumed.profile.inventory.map((i) => i.uid),
     items,
   );
+  Object.assign(resumed.player, { x: opened.x, y: opened.y });
+  resumed.updateMission(2);
+  assert.equal(resumed.profile.coins, coins);
+  assert.equal(resumed.profile.ore, ore);
+  assert.deepEqual(resumed.drops.map((d) => d.item?.uid), [item.uid]);
+  assert.equal(
+    new Game(resumed.toSave(), seeded(922)).profile.checkpoint.objects[0].done,
+    true,
+  );
+  resumed.enter(2);
+  assert.equal(resumed.world.objects.some((o) => o.done), false);
+});
+test("leaving a failed cache stage does not carry progress into a new attempt", () => {
+  const g = fresh();
+  g.profile.unlocked = 2;
+  g.enter(2);
+  g.world.objects[0].done = true;
+  g.player.invincible = 0;
+  g.hurt(1e9);
+  assert.equal(g.mode, "dead");
+  assert.equal(g.returnCamp(), true);
+  assert.equal(g.enter(2), true);
+  assert.equal(g.world.objects.some((o) => o.done), false);
 });
 test("cache guidance identifies its last guard, leashes it to the chest, and counts opening immediately", () => {
   const g = fresh();

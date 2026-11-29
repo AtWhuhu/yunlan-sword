@@ -8,6 +8,7 @@ import { drawCastEcho } from "../src/skill-art.js";
 import { GEM_TYPES } from "../src/equipment.js";
 import { Painter } from "../src/ui.js";
 import { seeded } from "../src/world.js";
+import { drawUpgrade } from "../src/upgrade-effects.js";
 
 function setup(id="sword") {
   const g=new Game(null,seeded(34));g.selectedClass=id;g.start();g.enemies=[];
@@ -61,6 +62,28 @@ test("upgrade flourishes finish on visual time while battle is paused, then drop
   v.draw();assert.equal(g.mission.time,time);
   assert.ok(!v.buttons.some(b=>b.id==="upgradeFx"));
   assert.ok(rects.some(a=>a[0]===163&&a[1]===344),"forge details return once the flourish ends");
+});
+
+test("the hatch flourish draws the same species atlas cell as the active pet", () => {
+  const petAtlas = { width: 768 };
+  const gradient = { addColorStop() {} };
+  for (const [index, id] of ["ember", "moss", "mist"].entries()) {
+    const g = setup();
+    g.profile.completed = [0, 1, 2];
+    g.profile.growth.eggs = 1;
+    assert.equal(g.grow("hatch", id).done, true);
+    assert.equal(g.upgradeFx.petId, g.profile.growth.pet);
+    g.visualTime += 0.3;
+    const calls = [];
+    const ctx = new Proxy({ globalAlpha: 1, drawImage: (...args) => calls.push(args) }, {
+      get: (o, k) => k in o ? o[k] : String(k).startsWith("create") ? () => gradient : () => {},
+    });
+    const v = new View({ getContext: () => ctx }, g, { cloudwakeGrowth: petAtlas });
+    drawUpgrade(v);
+    assert.deepEqual(calls.map((args) => args.slice(0, 5)), [
+      [petAtlas, index * 256, 256, 256, 256],
+    ]);
+  }
 });
 
 test("four gem types draw distinct PNG cells with a separate tier contour",()=>{
