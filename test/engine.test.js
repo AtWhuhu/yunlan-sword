@@ -370,12 +370,12 @@ test("skill training lists only the missing resources and their shortfalls", () 
   p.coins = cost.coins;
   p.essence = 0;
   const before = JSON.stringify(p);
-  assert.deepEqual(trainSkill(p, 2), { error: "缺少：修为 47 · 灵脉核心 1" });
+  assert.deepEqual(trainSkill(p, 2), { error: "尚需：修为 47 · 灵脉核心 1" });
   assert.equal(JSON.stringify(p), before);
   p.cultivation = cost.cultivation;
   p.essence = cost.essence;
   p.coins = cost.coins - 7;
-  assert.deepEqual(trainSkill(p, 2), { error: "缺少：灵石 7" });
+  assert.deepEqual(trainSkill(p, 2), { error: "尚需：灵石 7" });
 });
 test("all nine class skills deal real damage, consume stamina and respect cooldown", () => {
   for (const cls of CLASSES)

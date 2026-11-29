@@ -301,7 +301,7 @@ export function trainSkill(profile, index) {
     const shortfall = cost[key] - profile[key];
     return shortfall > 0 ? [`${name} ${shortfall}`] : [];
   });
-  if (missing.length) return { error: `缺少：${missing.join(" · ")}` };
+  if (missing.length) return { error: `尚需：${missing.join(" · ")}` };
   profile.cultivation -= cost.cultivation;
   profile.coins -= cost.coins;
   profile.essence -= cost.essence;
