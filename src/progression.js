@@ -52,24 +52,24 @@ export function grantProgression(p) {
 export function cleanProgression(raw, p) {
   const q = newProgression();
   if (raw && typeof raw === "object") {
-    q.grants = [
-      ...new Set(
+    q.grants = Array.from(
+      new Set(
         (Array.isArray(raw.grants) ? raw.grants : []).filter((k) =>
           LATE_SYSTEMS.some((s) => s.id === k),
         ),
       ),
-    ];
+    );
     q.feathers = int(raw.feathers);
     q.ink = int(raw.ink);
     for (const k of ["setDust", "washSand", "tokens"]) q[k] = int(raw[k]);
     q.tower.best = int(raw.tower?.best, 30);
-    q.tower.claimed = [
-      ...new Set(
+    q.tower.claimed = Array.from(
+      new Set(
         (Array.isArray(raw.tower?.claimed) ? raw.tower.claimed : []).filter(
           (f) => Number.isInteger(f) && f >= 1 && f <= q.tower.best,
         ),
       ),
-    ];
+    );
     q.daily.maxDay = Number.isInteger(raw.daily?.maxDay)
       ? Math.max(-1, Math.min(1e8, raw.daily.maxDay))
       : -1;
@@ -79,14 +79,14 @@ export function cleanProgression(raw, p) {
         +day >= q.daily.maxDay - 2 &&
         +day <= q.daily.maxDay
       )
-        q.daily.claims[day] = [
-          ...new Set(
+        q.daily.claims[day] = Array.from(
+          new Set(
             (Array.isArray(raw.daily.claims[day])
               ? raw.daily.claims[day]
               : []
             ).filter((k) => ["flight", "forge", "meridian"].includes(k)),
           ),
-        ];
+        );
     const view = { ...p, progression: q };
     for (const n of MERIDIANS) {
       const rank = Math.min(

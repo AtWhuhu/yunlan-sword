@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createContext, runInContext } from 'node:vm';
 import { packageWeChatBundles } from '../scripts/package-cocos-wechat.mjs';
 import { Game } from '../src/engine.js';
 import { View } from '../src/render.js';
 import { newProfile } from '../src/profile.js';
 import { seeded } from '../src/world.js';
-import { DrawContext, Gradient, sampleGradient, identity, point } from '../cocos/assets/scripts/native/DrawContext.js';
+import { DrawContext, Gradient, sampleGradient, identity, point, rgba } from '../cocos/assets/scripts/native/DrawContext.js';
 import { GROUND } from '../src/space.js';
 import { SAVE_KEY, readSave, writeSave } from '../cocos/assets/scripts/native/SaveBridge.js';
 
@@ -21,6 +22,30 @@ class RecordingSink {
 }
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const manifest=()=>readFile(new URL('../cocos/runtime-manifest.json',import.meta.url),'utf8').then(JSON.parse);
+async function builtCreatorModules(target) {
+  const root=new URL('../cocos/build/'+target+'/',import.meta.url);
+  const modules=new Map(),context=createContext({
+    System:{register(id,deps,declare) {
+      if(Array.isArray(id))deps(()=>{}).execute();
+      else modules.set(id,{deps,declare});
+    }},
+  });
+  for(const [dir,prefix] of [['assets/main','index'],['src/chunks','bundle']]) {
+    const url=new URL(dir+'/',root);
+    const files=(await readdir(url)).filter(name=>name.startsWith(prefix+'.')&&name.endsWith('.js'));
+    assert.equal(files.length,1,dir);
+    runInContext(await readFile(new URL(files[0],url),'utf8'),context);
+  }
+  return function load(id) {
+    if(id==='cc')return {cclegacy:{_RF:{push(){},pop(){}}}};
+    const {deps,declare}=modules.get(id.replace(/^\.\//,'chunks:///_virtual/'));
+    const exports={};
+    const module=declare((name,value)=>typeof name==='string'?(exports[name]=value):Object.assign(exports,name));
+    module.setters?.forEach((setter,i)=>setter(load(deps[i])));
+    module.execute();
+    return exports;
+  };
+}
 async function artAssets() {
   const m=await manifest(),assets={error:false};
   for(const [name,resource] of Object.entries(m.resources)) {
@@ -57,6 +82,18 @@ test('Creator staging retains every source byte and all rules/layout inputs',asy
   for(const [path,digest] of Object.entries(m.inputs))assert.equal(hash(await readFile(new URL('../'+path,import.meta.url))),digest,path);
   for(const path of ['src/engine.js','src/profile.js','src/combat-balance.js','src/render.js','src/growth.js','src/progression.js','src/farming.js'])assert.ok(m.inputs[path],path);
   assert.ok(!Object.keys(m.inputs).some(p=>/src\/(web|wechat)\.js$/.test(p)));
+});
+test('Creator sources explicitly convert non-array iterables instead of spreading them',async()=>{
+  const m=await manifest();
+  const root=new URL('../',import.meta.url),native='cocos/assets/scripts/native/';
+  const paths=[...Object.keys(m.inputs),'cocos/assets/scripts/YunlanBootstrap.ts',
+    ...(await readdir(new URL(native,root))).filter(f=>/\.(js|ts)$/.test(f)).map(f=>native+f)];
+  for(const path of paths) {
+    const source=await readFile(new URL(path,root),'utf8');
+    assert.doesNotMatch(source,/\.\.\.\s*(?:new\s+(?:Set|Map)\b|['"`]|(?!Object\.)[\w$.]+\.(?:keys|values|entries|matchAll)\s*\()/,path);
+    for(const [,name] of source.matchAll(/\b(\w+)\s*=\s*new\s+(?:Set|Map)\s*\(/g))
+      assert.doesNotMatch(source,new RegExp('\\.\\.\\.\\s*'+name+'(?![\\w$.])'),path);
+  }
 });
 test('WeChat packaging keeps the Creator bundle resolver and game subpackages in sync',async t=>{
   const root=await mkdtemp(join(tmpdir(),'yunlan-cocos-'));
@@ -171,6 +208,44 @@ test('Generated Creator runtime follows short drags and reversals without leavin
   v.pointerCancel(1);
   assert.deepEqual(g.move,{x:0,y:0});
   assert.equal(g.moveTarget,null);
+});
+test('Creator reload renders the camp level and preserves saved progression',async()=>{
+  let GameClass,ViewClass,read=readSave,write=writeSave,decodePaint=rgba;
+  if(process.env.COCOS_BUILD_TARGET) {
+    const load=await builtCreatorModules(process.env.COCOS_BUILD_TARGET);
+    ({Game:GameClass,View:ViewClass}=load('chunks:///_virtual/GameRuntime.ts'));
+    ({readSave:read,writeSave:write}=load('chunks:///_virtual/SaveBridge.js'));
+    ({rgba:decodePaint}=load('chunks:///_virtual/DrawContext.js'));
+  } else {
+    const generated=await readFile(new URL('../cocos/assets/scripts/generated/GameRuntime.ts',import.meta.url));
+    ({Game:GameClass,View:ViewClass}=await import('data:text/javascript;base64,'+generated.toString('base64')));
+  }
+  assert.deepEqual(Array.from(decodePaint('#abcd')),[170,187,204,221]);
+  const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+  for(const [completed,level] of [[[],1],[[0,24,24],26]]) {
+    const profile=newProfile('sword',seeded(42));
+    profile.completed=completed;
+    profile.unlocked=25;
+    profile.claimed=['firstForge','firstForge'];
+    profile.growth.storyClaims=['story-0-0','story-0-0'];
+    profile.progression.grants=['flight','flight'];
+    profile.progression.tower.best=2;
+    profile.progression.tower.claimed=[1,1];
+    profile.progression.daily={maxDay:1,claims:{1:['forge','forge']}};
+    write(storage,profile);
+    const game=new GameClass(read(storage),seeded(43)),sink=new RecordingSink();
+    const view=new ViewClass({getContext:()=>new DrawContext(sink)},game);
+    view.home();
+    const text=sink.commands.filter(command=>command.kind==='text').map(command=>command.text);
+    assert.equal(text.find(line=>line.startsWith('历练 ')),`历练 ${level} 级`);
+    assert.deepEqual(text.filter(line=>['听','云','台'].includes(line)),['听','云','台']);
+    assert.deepEqual(Array.from(game.profile.completed),[...new Set(completed)]);
+    assert.deepEqual(Array.from(game.profile.claimed),['firstForge']);
+    assert.deepEqual(Array.from(game.profile.growth.storyClaims),['story-0-0']);
+    assert.equal(game.profile.progression.grants.filter(grant=>grant==='flight').length,1);
+    assert.deepEqual(Array.from(game.profile.progression.tower.claimed),[1]);
+    assert.deepEqual(Array.from(game.profile.progression.daily.claims[1]),['forge']);
+  }
 });
 test('Creator save bridge uses the existing key and retains inventory and combat migrations',()=>{
   const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};

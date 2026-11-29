@@ -137,20 +137,20 @@ export function cleanProfile(raw) {
   p.realm = integer(raw.realm, 0, REALMS.length - 1);
   p.unlocked = integer(raw.unlocked, 0, 47);
   p.stage = Math.min(p.unlocked, integer(raw.stage, 0, 47));
-  p.completed = [
-    ...new Set(
+  p.completed = Array.from(
+    new Set(
       (Array.isArray(raw.completed) ? raw.completed : []).filter(
         (x) => Number.isInteger(x) && x >= 0 && x < 48,
       ),
     ),
-  ];
-  p.claimed = [
-    ...new Set(
+  );
+  p.claimed = Array.from(
+    new Set(
       (Array.isArray(raw.claimed) ? raw.claimed : []).filter((x) =>
         ACHIEVEMENTS.some((a) => a.id === x),
       ),
     ),
-  ];
+  );
   const ids = new Set();
   p.inventory = cleanItems(raw.inventory, 120, ids);
   p.vault = cleanItems(raw.vault, 600, ids);
