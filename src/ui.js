@@ -201,16 +201,18 @@ export class Painter {
     flip = false,
     alpha = 1,
     squash = 1,
+    shadow = null,
   ) {
     const img = this.assets[name];
     if (!img?.width) return;
     const c = this.ctx,
       width = (height * sw) / sh;
+    const foot = shadow && c.lighting === true ? c.shadowFoot(shadow) : null;
     c.save();
     c.translate(x, y);
     c.scale(flip ? -1 : 1, squash);
     c.globalAlpha *= alpha;
-    c.drawImage(
+    const args = [
       img,
       (index % cols) * sw,
       Math.floor(index / cols) * sh,
@@ -220,7 +222,9 @@ export class Painter {
       -height * 0.94,
       width,
       height,
-    );
+    ];
+    if (foot) c.drawActorImage(foot, ...args);
+    else c.drawImage(...args);
     c.restore();
   }
   gearIcon(slot, x, y, size = 32, color = C.gold, options = {}) {

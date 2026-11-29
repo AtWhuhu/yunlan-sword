@@ -44,4 +44,13 @@ test("the shipped Chinese font covers every character in current UI and content 
     [],
     "Rebuild the font with scripts/subset_font.py after adding Chinese UI text",
   );
+  const cocosFont = await readFile(new URL("assets/wechat/yunlan-sans.ttf", root));
+  assert.equal(createHash("sha256").update(cocosFont).digest("hex"), manifest.ttfHash,
+    "coverage manifest and Creator TTF must be updated together");
+  const native = "cocos/assets/scripts/native/";
+  const cocosCovered = new Set(manifest.ttfCharacters);
+  for (const path of [...paths, "cocos/assets/scripts/YunlanBootstrap.ts",
+    ...(await readdir(new URL(native, root))).filter(p => /\.(js|ts)$/.test(p)).map(p => native + p)])
+    for (const c of (await readFile(new URL(path, root), "utf8")).match(/[\u3400-\u9fff]/gu) || [])
+      assert.ok(cocosCovered.has(c), `Creator TTF lacks ${c} in ${path}; rebuild it with scripts/subset_font.py`);
 });

@@ -245,7 +245,7 @@ export function drawCloudwakeHome(v) {
   // Sparse silver marks are ornamental; no timers or unearned reward badges.
   v.line({ x: 36, y: 211 }, { x: 36, y: 299 }, "#ede2ee7a");
   diamond(v, 36, 202, 4, "#f0dbe6");
-  [..."听云台"].forEach((ch, i) =>
+  Array.from("听云台").forEach((ch, i) =>
     heading(v, ch, 36, 231 + i * 22, 17, "#f6ebee", "center"),
   );
   v.text("宗门", 36, 318, 10, "#e5d9e8", "center");

@@ -18,9 +18,23 @@ function paint(c, fill, stroke, width, start, ...segments) {
   }
 }
 
+const sailStart = [4, -66];
+const sailShape = [[-8, -61, -22, -56], [-21, -43, -40, -27],
+  [-20, -24, -4, -28], [-8, -46, 4, -66]];
+const hullStart = [-56, -22];
+const hullShape = [[-45, -13, -25, -12], [19, -6, 42, -17],
+  [49, -20, 51, -29, 59, -28], [54, -23, 54, -17, 49, -12],
+  [38, 3, 20, 8, -4, 6], [-32, 6, -47, -1, -51, -13], [-53, -18, -56, -22]];
+
 export function drawSpiritBoat(c, x, y, time, hit) {
+  const bob = Math.sin(time * 3) * 2.5;
+  if (c.lighting === true) c.castPathShadow(x, y + 4, shade => {
+    c.translate(0, bob - 4);
+    paint(c, shade, null, 0, sailStart, ...sailShape);
+    paint(c, shade, null, 0, hullStart, ...hullShape);
+  });
   c.save();
-  c.translate(x, y + Math.sin(time * 3) * 2.5);
+  c.translate(x, y + bob);
   c.lineCap = "round";
   c.lineJoin = "round";
   const ink = "#272843", silver = "#e1ddec", coral = "#eea09b";
@@ -53,8 +67,7 @@ export function drawSpiritBoat(c, x, y, time, hit) {
   paint(c, "#a76383", ink, 1.1, [6, -70], [22, -66, 32, -75], [28, -66, 22, -63],
     [14, -62, 5, -65]);
   paint(c, null, "#efa8a1", 1.1, [8, -68], [22, -65, 29, -72]);
-  paint(c, sail, ink, 1.7, [4, -66], [-8, -61, -22, -56], [-21, -43, -40, -27],
-    [-20, -24, -4, -28], [-8, -46, 4, -66]);
+  paint(c, sail, ink, 1.7, sailStart, ...sailShape);
   paint(c, "#908baa75", null, 0, [-23, -53], [-16, -48, -16, -41], [-20, -31, -7, -29],
     [-20, -25, -38, -28], [-24, -40, -23, -53]);
   paint(c, null, "#9e627c", 2.1, [-31, -31], [-24, -33, -23, -38, -18, -41],
@@ -62,9 +75,7 @@ export function drawSpiritBoat(c, x, y, time, hit) {
   paint(c, null, "#f6f2ed", 1.2, [-35, -29], [-22, -26, -7, -29]);
   paint(c, null, "#a7a2bc", 1, [-34, -27], [-46, -15]);
 
-  paint(c, hull, ink, 2, [-56, -22], [-45, -13, -25, -12], [19, -6, 42, -17],
-    [49, -20, 51, -29, 59, -28], [54, -23, 54, -17, 49, -12],
-    [38, 3, 20, 8, -4, 6], [-32, 6, -47, -1, -51, -13], [-53, -18, -56, -22]);
+  paint(c, hull, ink, 2, hullStart, ...hullShape);
   paint(c, null, silver, 2, [-54, -20], [-40, -8, -13, -9], [22, -6, 43, -15],
     [51, -19, 52, -25, 57, -27]);
   paint(c, null, "#b6b0ce", 1.1, [-44, -9], [-26, 3, 10, 2], [31, 1, 44, -11]);

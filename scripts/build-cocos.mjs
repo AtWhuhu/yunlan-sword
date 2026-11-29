@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { packageWeChatBundles } from './package-cocos-wechat.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const platform=process.argv[2];
 if(!['web-mobile','wechatgame'].includes(platform))throw Error('Expected web-mobile or wechatgame');
@@ -18,6 +19,7 @@ if(!existsSync(resolve(output,platform==='wechatgame'?'game.js':'index.html')))t
 if(platform==='wechatgame') {
   const project=JSON.parse(readFileSync(resolve(output,'project.config.json'),'utf8'));
   if(project.appid!=='wxac20664382f81d98')throw Error('WeChat AppID differs from the configured test account');
+  await packageWeChatBundles(output);
   const { checkWeChatPackage }=await import('./check-cocos-wechat.mjs');
   await checkWeChatPackage(output);
 }

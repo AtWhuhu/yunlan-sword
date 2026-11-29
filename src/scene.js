@@ -42,7 +42,7 @@ export class Scene extends Painter {
       for (let x = startX; x <= endX; x++)
         for (let y = startY; y <= endY; y++) {
           const p = this.pos(x * tile, y * tile);
-          c.drawImage(
+          const args = [
             img,
             (tx % 2) * 512,
             Math.floor(tx / 2) * 512,
@@ -52,7 +52,9 @@ export class Scene extends Painter {
             p.y,
             tile * GROUND.sx + 1,
             tile * GROUND.sy + 1,
-          );
+          ];
+          if (c.lighting === true) c.drawTerrain(...args);
+          else c.drawImage(...args);
         }
     c.save();
     c.translate(
@@ -416,6 +418,7 @@ export class Scene extends Painter {
       pose === 3 ? Math.cos(g.facing) >= 0 : Math.cos(g.facing) < 0,
       alpha,
       moving ? 1 + Math.sin(g.player.step * 2) * 0.015 : 1,
+      p,
     );
     const weapon=g.profile.inventory.find(i=>i.uid===g.profile.equipped.weapon);
     if(weapon)qualityGlow(this.ctx,p.x+Math.cos(g.facing)*22,p.y-45+Math.sin(g.facing)*8,45,weapon.tier,g.visualTime);
@@ -517,6 +520,7 @@ export class Scene extends Painter {
       Math.cos(e.facing || 0) > 0,
       alpha,
       dead ? 0.7 : 1,
+      p,
     );
     if (e.flash > 0) {
       this.ctx.save();
@@ -944,6 +948,10 @@ export class Scene extends Painter {
         Math.cos(g.visualTime * 86) * g.shake * 9,
       );
     this.ground();
+    const lighting = c.lighting === true;
+    const bloom = lighting
+      ? c.drawBattleLights(g, (x,y,z) => this.pos(x,y,z), tier => QUALITY[tier]?.color, W, this.viewportHeight||H)
+      : null;
     this.drawEscortGuide();
     this.drawHazards();
     this.drawDrops();
@@ -956,6 +964,7 @@ export class Scene extends Painter {
       ...(g.petActor ? [{ ...g.petActor, kind: "pet" }] : []),
       { kind: "hero", y: g.player.y },
     ].sort((a, b) => a.y - b.y);
+    if (lighting) c.beginShadowLayer();
     for (const actor of actors)
       if (actor.kind === "hero") this.hero();
       else if (actor.kind === "prop") this.prop(actor);
@@ -964,7 +973,9 @@ export class Scene extends Painter {
         const p = this.pos(actor.x, actor.y);
         drawPet(this, actor.petId, p.x, p.y - 3, 1, g.visualTime);
       } else this.enemy(actor);
+    if (lighting) c.endShadowLayer();
     this.drawProjectiles();
+    bloom?.();
     this.drawEffects();
     if (g.moveTarget)
       this.groundRing(

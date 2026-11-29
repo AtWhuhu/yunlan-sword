@@ -161,13 +161,13 @@ export function cleanGrowth(raw, p) {
       remaining -= n;
     }
   }
-  g.storyClaims = [
-    ...new Set(
+  g.storyClaims = Array.from(
+    new Set(
       (Array.isArray(raw.storyClaims) ? raw.storyClaims : []).filter(
         (id) => typeof id === "string" && /^story-[0-5]-[0-2]$/.test(id),
       ),
     ),
-  ];
+  );
   return g;
 }
 export function gemSets(p) {

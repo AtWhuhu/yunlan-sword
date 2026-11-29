@@ -233,7 +233,7 @@ export function mergeCandidates(profile) {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(item);
     }
-  return [...groups.entries()].map(([key, items]) => ({
+  return Array.from(groups, ([key, items]) => ({
     key,
     items: items.sort((a, b) => itemPower(b) - itemPower(a)),
     count: items.length,
