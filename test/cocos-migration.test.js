@@ -264,6 +264,33 @@ test('Creator shows distinct gear level and forge labels and inherits upgrades o
   renderCheck(ctx,sink,v);
   assert.ok(labels().includes(replacement.name+' +7'));
 });
+test('Creator one-touch equip takes both set pieces when only the pair raises power',async()=>{
+  const target=process.env.COCOS_BUILD_TARGET,load=target&&await builtCreatorModules(target);
+  const {Game:RuntimeGame,View:RuntimeView}=load?load('chunks:///_virtual/GameRuntime.ts'):{Game,View};
+  const Context=load?load('chunks:///_virtual/DrawContext.js').DrawContext:DrawContext;
+  const assets=await artAssets(),sink=new RecordingSink(),ctx=new Context(sink,true);
+  const g=new RuntimeGame(null,seeded(71)),v=new RuntimeView({getContext:()=>ctx},g,assets);
+  g.start();
+  const p=g.profile;
+  p.completed=[14];
+  const pieces=['weapon','ring'].map(slot=>{
+    const worn=makeItem(p,g.random,0,{tier:2,level:20,slot});
+    const set=makeItem(p,g.random,0,{tier:2,level:19,slot});
+    worn.setId=null;set.setId='night';worn.affixes=set.affixes=[];
+    p.inventory.push(worn,set);
+    assert.ok(g.equip(worn.uid));
+    assert.ok(g.equipmentGain(set)<=0);
+    return set;
+  });
+  v.open('bag');renderCheck(ctx,sink,v);
+  assert.ok(v.hasUpgrade('equipBest'));
+  const before=g.stats.power;
+  tap(v,'equipBest');
+  for(const item of pieces)assert.equal(p.equipped[item.slot],item.uid);
+  assert.ok(g.stats.power>before);
+  renderCheck(ctx,sink,v);
+  assert.equal(v.hasUpgrade('equipBest'),false);
+});
 test('Creator A/B combat feedback lights the ground and blooms within the mobile budget',async()=>{
   const assets=await artAssets(),sink=new RecordingSink(),ctx=new DrawContext(sink,true);
   const g=new Game(null,seeded(71)),v=new View({getContext:()=>ctx},g,assets);
