@@ -111,6 +111,7 @@ function button(
   action,
   primary = false,
   disabled = false,
+  upgrade = false,
 ) {
   const c = v.ctx;
   c.save();
@@ -150,7 +151,7 @@ function button(
     "600",
   );
   c.restore();
-  v.hotspot(id, x, y, w, h, action, disabled);
+  v.hotspot(id, x, y, w, h, action, disabled, upgrade);
 }
 function artIcon(v, slot, x, y, size = 40, alpha = 1) {
   const img = v.assets.cloudwakeIcons,
@@ -304,7 +305,7 @@ export function drawCloudwakeHome(v) {
       artIcon(v, icon, x + 25, 647, 41);
       v.text(label, x + 48, 639, 12, P.ink, "left", "600");
       v.text(sub, x + 48, 658, 9, P.muted);
-      v.hotspot(`home${id}`, x, 621, 126, 53, () => v.open(id));
+      v.hotspot(`home${id}`, x, 621, 126, 53, () => v.open(id), false, v.hasUpgrade(id));
     });
   } else {
     heading(v, "三道同归，各有锋芒", 216, 551, 17, P.ink, "center");
@@ -408,32 +409,11 @@ export function drawCloudwakeNav(v) {
         g.home();
       } else if (v.panel === id) v.close();
       else v.open(id);
-    });
+    }, false, v.hasUpgrade(id === "forge" ? "workshop" : id));
   });
 }
 
-function upgradeArrow(v, x, y) {
-  const c = v.ctx;
-  c.save();
-  c.fillStyle = "#111b2fd8";
-  c.beginPath();
-  c.arc(x, y, 7.5, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = "#9be3b0";
-  c.beginPath();
-  c.moveTo(x, y - 5);
-  c.lineTo(x + 5, y + 1);
-  c.lineTo(x + 2, y + 1);
-  c.lineTo(x + 2, y + 5);
-  c.lineTo(x - 2, y + 5);
-  c.lineTo(x - 2, y + 1);
-  c.lineTo(x - 5, y + 1);
-  c.closePath();
-  c.fill();
-  c.restore();
-}
-
-function equipmentTile(v, item, slot, x, y, size, id, action, compact = false, upgrade = false) {
+function equipmentTile(v, item, slot, x, y, size, id, action, compact = false) {
   const q = item ? QUALITY_COLORS[item.tier] || P.silver : "#777e9d";
   v.rect(x, y + 2, size, size, 10, "#101a2c88");
   v.rect(
@@ -485,7 +465,7 @@ function equipmentTile(v, item, slot, x, y, size, id, action, compact = false, u
         v.text("佩", x + size - 7, y + size - 10, 8, P.coral, "right");
     }
   }
-  if (item && upgrade) upgradeArrow(v, x + 11, y + 11);
+  if (item && v.hasUpgrade("bagItem", item.uid)) v.upgradeDot(x + 8, y + 8);
   if (action) v.hotspot(id, x, y, size, size + (compact ? 17 : 0), action);
 }
 
@@ -641,7 +621,7 @@ export function drawCloudwakeBag(v) {
     v.hotspot(`filter${id}`, x, 436, 94, 32, () => {
       v.bagFilter = id;
       v.page = 0;
-    });
+    }, false, id === "all" ? v.hasUpgrade("bagItem") : v.hasUpgrade("bagFilter", id));
   });
   // Stable empty cells make capacity and item rarity readable without list clutter.
   for (let i = 0; i < perPage; i++) {
@@ -665,7 +645,6 @@ export function drawCloudwakeBag(v) {
         v.itemId = item.uid;
       },
       true,
-      !equipped(p, item.uid) && g.equipmentGain(item) > 0,
     );
     const fullName = item.name.replace(/\s+/g, "");
     const name = fullName.length > 6 ? fullName.slice(0, 5) + "…" : fullName;
@@ -690,6 +669,8 @@ export function drawCloudwakeBag(v) {
     31,
     () => g.equipBest(),
     true,
+    false,
+    v.hasUpgrade("equipBest"),
   );
   button(v, "quickMerge", "安全合成", 140, 705, 86, 31, () => {
     const plan = quickMergeEquipment(p);
@@ -702,7 +683,7 @@ export function drawCloudwakeBag(v) {
       `合成 ${plan.count} 次，消耗 ${plan.cost} 灵石。仅使用未穿戴、未锻造、未镶嵌的凡／良／灵品；高品质与已培养装备保留。`,
       () => g.quickMerge(),
     );
-  });
+  }, false, false, v.hasUpgrade("quickMerge"));
   button(v, "salvageAll", "分解闲置", 233, 705, 85, 31, () => {
     v.salvageSource = "bag";
     v.open("salvage");

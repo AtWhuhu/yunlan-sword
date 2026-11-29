@@ -43,6 +43,8 @@ export function drawProgression(v) {
     LATE_SYSTEMS.map((s) => [s.id, s.name]),
     v.lateTab,
     (id) => (v.lateTab = id),
+    197,
+    (id) => v.hasUpgrade(id),
   );
   const s = LATE_SYSTEMS.find((s) => s.id === v.lateTab);
   if (!progressionUnlocked(p, s.id)) {
@@ -83,6 +85,8 @@ export function drawProgression(v) {
         33,
         () => (v.flightChoice = id),
         id === v.flightChoice ? "selected" : "secondary",
+        false,
+        v.hasUpgrade("flight", id),
       ),
     );
     const id = v.flightChoice,
@@ -138,6 +142,7 @@ export function drawProgression(v) {
       () => g.advance(action, id),
       "primary",
       lv === 10,
+      v.hasUpgrade("flightTrain", id),
     );
     v.button(
       "flightEquip",
@@ -149,6 +154,7 @@ export function drawProgression(v) {
       () => g.advance("equipFlight", id),
       "secondary",
       !lv || q.flight === id,
+      v.hasUpgrade("flightEquip", id),
     );
     v.button(
       "flightRide",
@@ -160,6 +166,7 @@ export function drawProgression(v) {
       () => g.advance("ride"),
       "secondary",
       !q.flight,
+      v.hasUpgrade("flightRide"),
     );
     v.text(
       "低空御剑仍遵守道路碰撞，不穿越山壁或鸿沟",
@@ -180,6 +187,7 @@ export function drawProgression(v) {
     v.collectionTab,
     (id) => (v.collectionTab = id),
     246,
+    (id) => v.hasUpgrade(id),
   );
   if (v.collectionTab === "titles") {
     TITLES.forEach((t, i) => {
@@ -206,6 +214,7 @@ export function drawProgression(v) {
         () => g.advance("title", equipped ? null : t.id),
         equipped ? "selected" : "secondary",
         !ready,
+        v.hasUpgrade("titles", t.id),
       );
     });
     v.text(
@@ -228,6 +237,8 @@ export function drawProgression(v) {
       31,
       () => (v.codexRegion = (region + 1) % 6),
       "secondary",
+      false,
+      v.hasUpgrade("codex"),
     );
     [0, 1, 2, 3, "elite", "boss"].forEach((kind, i) => {
       const key = `${region}:${kind}`,
@@ -270,6 +281,7 @@ export function drawProgression(v) {
         () => g.advance("research", key),
         "secondary",
         !ready,
+        v.hasUpgrade("codex", key),
       );
     });
     v.text(

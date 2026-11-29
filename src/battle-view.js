@@ -113,7 +113,8 @@ export function drawBattleHud(v) {
   if(g.inCamp) {
     const near=g.world.objects.find(o=>range(o,g.player)<145);
     if(near&&!v.battleGearOpen&&!v.battleMoreOpen&&!v.battleSkillsOpen)
-      v.button("interact",near.type==="forge"?"打开工坊":near.type==="spring"?"灵泉修行":"选择历练",143,h-167,146,37,()=>v.open(near.type==="forge"?"forge":near.type==="spring"?"cultivation":"map"));
+      v.button("interact",near.type==="forge"?"打开工坊":near.type==="spring"?"灵泉修行":"选择历练",143,h-167,146,37,()=>v.open(near.type==="forge"?"forge":near.type==="spring"?"cultivation":"map"),
+        "primary",false,v.hasUpgrade(near.type==="forge"?"workshop":near.type==="spring"?"cultivation":"map"));
   }
   if(!g.profile.settings.pickup&&g.drops.some(d=>range(d,g.player)<100)&&!v.battleGearOpen&&!v.battleMoreOpen)
     v.button("pickup","拾取附近",162,h-180,108,40,()=>g.collectNearby(),"secondary");
@@ -124,7 +125,7 @@ export function drawBattleHud(v) {
       const name=item.name.length>13?item.name.slice(0,12)+"…":item.name;
       plate(v,55,y,322,39,10);
       v.text(`${QUALITY[item.tier].name} · ${name}`,68,y+19,11,color);
-      v.button("quickEquip",`装备 +${gain}`,262,y+2,112,35,()=>g.quickEquip(item.uid));
+      v.button("quickEquip",`装备 +${gain}`,262,y+2,112,35,()=>g.quickEquip(item.uid),"primary",false,true);
     }
   }
 }
@@ -132,14 +133,14 @@ function drawDock(v) {
   const y=battleDockY(v),g=v.game;plate(v,15,y,402,51,16);
   for(const x of [109,237,344])v.line({x,y:y+15},{x,y:y+37},"#d2cce135");
   v.gearIcon("robe",42,y+25,25);v.text("装备",64,y+25,13,v.battleGearOpen?C.gold:C.ink);
-  v.hotspot("battleGearToggle",15,y,94,51,()=>toggle(v,"gear"));
+  v.hotspot("battleGearToggle",15,y,94,51,()=>toggle(v,"gear"),false,v.hasUpgrade("bag"));
   v.gearIcon("mind",131,y+25,25);v.text("法诀",151,y+25,13,C.ink);
   v.text(g.profile.settings.autoSkills?"· 自动":"· 手动",183,y+25,10,g.profile.settings.autoSkills?"#b9dccc":C.muted);
   v.hotspot("battleSkillsToggle",109,y,128,51,()=>toggle(v,"skills"));
   v.button("battlePotion",`回春丹 ×${g.profile.potions}`,241,y+4,98,42,()=>g.usePotion(),"secondary",
     !g.active||g.potionCooldown>0);
   v.text("··· 更多",380,y+25,13,v.battleMoreOpen?C.gold:C.ink,"center");
-  v.hotspot("battleMoreToggle",344,y,73,51,()=>toggle(v,"more"));
+  v.hotspot("battleMoreToggle",344,y,73,51,()=>toggle(v,"more"),false,v.hasUpgrade("more"));
 }
 export function drawBattleEquipment(v) {
   const y=battleGearY(v),p=v.game.profile;plate(v,13,y,406,282,20);
@@ -157,11 +158,12 @@ export function drawBattleEquipment(v) {
     else v.text("待拾获",x+28,yy+30,9,C.muted,"center");
     if(item||!row)v.text(row?`${item.level}级 · 新`:SLOT_NAMES[slot],x+28,yy+51,9,C.ink,"center");
     if(item){qualityFrame(v,x,yy,56,60,item.tier);if(item.forge)v.text(`+${item.forge}`,x+50,yy+8,8,C.gold,"right");}
+    if(item&&v.hasUpgrade("bagItem",item.uid))v.upgradeDot(x+8,yy+8);
     v.hotspot(row?`battleLoot${item?.uid||i}`:`battleGear${slot}`,x,yy,56,60,()=>{v.open("bag");if(item)v.itemId=item.uid;});
   }
   v.text("最近拾获",31,y+148,10,C.muted);
-  v.button("battleEquipBest","一键穿戴最优",30,y+238,196,33,()=>v.game.equipBest());
-  v.button("battleBag","行囊 ›",242,y+238,158,33,()=>v.open("bag"),"secondary");
+  v.button("battleEquipBest","一键穿戴最优",30,y+238,196,33,()=>v.game.equipBest(),"primary",false,v.hasUpgrade("equipBest"));
+  v.button("battleBag","行囊 ›",242,y+238,158,33,()=>v.open("bag"),"secondary",false,v.hasUpgrade("bag"));
 }
 function drawSkills(v) {
   const g=v.game,y=battleDockY(v)-159;plate(v,13,y,406,149,18);
@@ -184,6 +186,6 @@ function drawMore(v) {
   const entries=[["bag","行囊","robe"],["cultivation","修行","mind"],["forge","工坊","forge"],["growth","养成阁","pet"],["progression","进阶阁","flight"],["story","主线","story"],["farming","挂机","coins"],["map","秘境","map"],["settings","设置","charm"]];
   entries.forEach(([id,name,icon],i)=>{const x=29+i%3*128,yy=y+81+Math.floor(i/3)*64;
     v.rect(x,yy,118,56,10,"#23304c99","#c9c5dd38");v.gearIcon(icon,x+25,yy+27,26);v.text(name,x+47,yy+27,12,C.ink);
-    v.hotspot(`battleEntry${id}`,x,yy,118,56,()=>v.open(id));});
+    v.hotspot(`battleEntry${id}`,x,yy,118,56,()=>v.open(id),false,v.hasUpgrade(id==="forge"?"workshop":id));});
   v.button("recall","保存并归宗",30,y+283,369,43,()=>v.confirm("返回宗门","已拾取物品保留，当前历练需要重试。",()=>{if(!g.returnCamp())v.open("bag");else v.close();}),"secondary");
 }

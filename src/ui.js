@@ -123,7 +123,7 @@ export class Painter {
     if (line) this.text(line, x, yy, size, color);
     return yy + lineHeight;
   }
-  button(id, label, x, y, w, h, action, kind = "primary", disabled = false) {
+  button(id, label, x, y, w, h, action, kind = "primary", disabled = false, upgrade = false) {
     const c = this.ctx,
       primary = kind === "primary",
       selected = kind === "selected",
@@ -163,10 +163,14 @@ export class Painter {
       "center",
       "600",
     );
-    this.hotspot(id, x, y, w, h, action, disabled);
+    this.hotspot(id, x, y, w, h, action, disabled, upgrade);
   }
-  hotspot(id, x, y, w, h, action, disabled = false) {
+  hotspot(id, x, y, w, h, action, disabled = false, upgrade = false) {
     this.buttons.push({ id, x, y, w, h, action, disabled });
+    if (upgrade && !disabled) this.upgradeDot(x + w - 8, y + 7);
+  }
+  upgradeDot(x, y) {
+    this.circle(x, y, 4.5, C.red, "#22283e", 1.5);
   }
   bar(x, y, w, h, value, color = C.jade, bg = "#0e141dc9") {
     this.rect(x, y, w, h, h / 2, bg);

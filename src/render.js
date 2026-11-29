@@ -32,6 +32,7 @@ import {
 import { realmCost, skillCost, SKILL_MATERIALS } from "./profile.js";
 import { SKILL_SEALS, acceptsSkillSeal, skillSealSlots } from "./skill-seals.js";
 import { recoveryOptions } from "./recovery.js";
+import { upgradeAvailability } from "./upgrade-availability.js";
 import { isUnderpowered, recommendedPower } from "./combat-balance.js";
 import { clamp } from "./world.js";
 import { GROUND } from "./space.js";
@@ -79,6 +80,22 @@ export class View extends Scene {
       (key) =>
         this.assets[key]?.width > 0 && this.assets[key].complete !== false,
     );
+  }
+  hasUpgrade(action, ...ids) {
+    const { profile, visualTime } = this.game;
+    if (!this.upgrades || this.upgrades.profile !== profile || visualTime >= this.upgrades.until) {
+      this.upgrades = {
+        ...upgradeAvailability(profile, (item) => this.game.equipmentGain(item)),
+        profile,
+        until: visualTime + 0.5,
+      };
+    }
+    return this.upgrades.has(action, ...ids);
+  }
+  click(x, y) {
+    const clicked = super.click(x, y);
+    if (clicked) this.upgrades = null;
+    return clicked;
   }
   open(panel) {
     closeBattleDrawer(this);
@@ -254,7 +271,7 @@ export class View extends Scene {
       ],
       [
         "陆 · 如何换装",
-        "图标左上角的绿色箭头：换上后角色武力更高。点「一键择优」会把每个部位换成武力最高的一件；已穿的套装部位只换同套系装备。",
+        "图标左上角的红点：换上、锻造或镶嵌能让角色武力更高。点「一键择优」会把每个部位换成武力最高的一件；已穿的套装部位只换同套系装备。",
       ],
     ];
     let y = 204;
@@ -624,6 +641,7 @@ export class View extends Scene {
       () => g.equip(item.uid),
       "primary",
       equipped(p, item.uid),
+      this.hasUpgrade("equip", item.uid),
     );
     this.button(
       "forgeDetail",
@@ -639,6 +657,8 @@ export class View extends Scene {
         this.forgeTab = "forge";
       },
       "secondary",
+      false,
+      this.hasUpgrade("forge", item.uid),
     );
     this.button(
       "socketDetail",
@@ -654,6 +674,8 @@ export class View extends Scene {
         this.forgeTab = "socket";
       },
       "secondary",
+      false,
+      this.hasUpgrade("socket", item.uid),
     );
     this.button(
       "salvageDetail",
@@ -685,7 +707,7 @@ export class View extends Scene {
       "secondary",
     );
   }
-  tabs(tabs, current, set, y = 197) {
+  tabs(tabs, current, set, y = 197, hasUpgrade = () => false) {
     tabs.forEach(([id, name], i) => {
       const w = 388 / tabs.length;
       this.button(
@@ -700,6 +722,8 @@ export class View extends Scene {
           this.page = 0;
         },
         id === current ? "selected" : "secondary",
+        false,
+        hasUpgrade(id),
       );
     });
   }
@@ -721,6 +745,8 @@ export class View extends Scene {
         },
         item?.uid === this.selectedEquipment,
       );
+      if (item && this.hasUpgrade(this.forgeTab, item.uid))
+        this.upgradeDot(29 + i * 66, 252);
     });
     return chosen;
   }
@@ -740,6 +766,13 @@ export class View extends Scene {
       ],
       this.forgeTab,
       (id) => (this.forgeTab = id),
+      197,
+      (id) => ({
+        merge: this.hasUpgrade("merge"),
+        forge: this.hasUpgrade("workshopForge") || this.hasUpgrade("forge", this.selectedEquipment),
+        socket: this.hasUpgrade("workshopSocket") || this.hasUpgrade("socket", this.selectedEquipment),
+        gems: this.hasUpgrade("gemMerge"),
+      })[id],
     );
     if (this.forgeTab === "merge") {
       this.mergeScreen();
@@ -820,6 +853,7 @@ export class View extends Scene {
       () => g.transact("forge", item.uid),
       "primary",
       item.forge >= 12,
+      this.hasUpgrade("forge", item.uid),
     );
     this.text(
       "可先在行囊详情选择未佩戴装备进行锻造",
@@ -896,6 +930,7 @@ export class View extends Scene {
       },
       "primary",
       !recipe || recipe.count < 3,
+      this.hasUpgrade("merge", recipe?.key),
     );
     this.text(
       "自动选组内武力最高三件，保留首件锻造与灵晶",
@@ -925,6 +960,8 @@ export class View extends Scene {
         28,
         () => (this.selectedRecipe = r.key),
         this.selectedRecipe === r.key ? "selected" : "secondary",
+        false,
+        this.hasUpgrade("merge", r.key),
       );
     });
     this.pager(groups.length, 3, 701, "recipes");
@@ -988,7 +1025,8 @@ export class View extends Scene {
         10,
         C.muted,
       );
-      this.hotspot(`gem${key}`, x, y, 188, 47, () => (this.selectedGem = key));
+      this.hotspot(`gem${key}`, x, y, 188, 47, () => (this.selectedGem = key),
+        false, this.hasUpgrade("socketGem", item.uid, key));
     });
     if (!keys.length)
       this.text("斩妖与历程奖励可获得灵晶", 216, 478, 12, C.muted, "center");
@@ -1026,6 +1064,7 @@ export class View extends Scene {
       },
       "primary",
       !this.selectedGem,
+      this.hasUpgrade("socketGem", item.uid, this.selectedGem),
     );
   }
   gemMergeScreen() {
@@ -1072,6 +1111,7 @@ export class View extends Scene {
         () => g.transact("gemMerge", key),
         "secondary",
         +rank >= 5 || p.gems[key] < 3,
+        this.hasUpgrade("gemMerge", key),
       );
     });
     if (!keys.length)
@@ -1107,6 +1147,8 @@ export class View extends Scene {
           ? this.open(id)
           : (this.cultivationTab = id);
       },
+      197,
+      (id) => this.hasUpgrade(id === "realm" ? "breakthrough" : id),
     );
     if (this.cultivationTab === "skills") {
       if (this.sealPicker) return this.drawSkillSeals();
@@ -1139,6 +1181,7 @@ export class View extends Scene {
           `sealSkill${i}`, `法诀印 ${p.skillSeals[p.classId][i].filter(Boolean).length}/${sealSlots}`,
           284, y + 51, 110, 33, () => { this.sealPicker = {index:i, slot:0}; },
           "secondary", !sealSlots,
+          this.hasUpgrade("sealSkill", i),
         );
         Object.entries(SKILL_MATERIALS).forEach(([key, name], column) => {
           if (!cost[key]) return;
@@ -1167,6 +1210,7 @@ export class View extends Scene {
           () => g.transact("train", i),
           "primary",
           lv >= 5,
+          this.hasUpgrade("train", i),
         );
       });
       return;
@@ -1253,6 +1297,7 @@ export class View extends Scene {
       () => g.transact("breakthrough"),
       "primary",
       p.realm >= 7,
+      this.hasUpgrade("breakthrough"),
     );
     this.text(
       p.realm ? "爆体：击杀妖灵引发连锁溅伤" : "首次破境领悟爆体；首关首通赠送核心",
@@ -1322,6 +1367,7 @@ export class View extends Scene {
         `sealSlot${i}`, SKILL_SEALS[slots[i]]?.name || `空印位 ${i+1}`,
         29 + i * 125, 269, 115, 39, () => { this.sealPicker.slot = i; },
         slot === i ? "selected" : "secondary",
+        false, this.hasUpgrade("sealSlot", index, i),
       );
     this.text(`法诀一、三、五重开启印位 · 玄铁 ${p.ore} · 灵石 ${p.coins}`, 29, 328, 11, C.muted);
     Object.entries(SKILL_SEALS).forEach(([id, seal], row) => {
@@ -1335,6 +1381,7 @@ export class View extends Scene {
         316, y + 7, 79, 39,
         () => g.transact("skillSeal", index, slot, id),
         "secondary", !compatible || installed || p.ore < seal.ore || p.coins < seal.coins,
+        this.hasUpgrade("seal", index, slot, id),
       );
     });
     this.button("removeSkillSeal", "卸下当前印", 276, 652, 126, 37,
@@ -1789,7 +1836,7 @@ export class View extends Scene {
           { gain } = options[action];
         this.button(
           `recover${action}`, gain > 0 ? `${label} · 武力 +${gain}` : label,
-          x, y, 160, 33, () => { apply(); this.recovery = null; }, "secondary", gain <= 0,
+          x, y, 160, 33, () => { apply(); this.recovery = null; }, "secondary", gain <= 0, gain > 0,
         );
         this.text(gain > 0 ? detail(options[action]) : unavailable,
           x + 80, y + 43, 10, C.muted, "center");
