@@ -1,5 +1,5 @@
 import { C } from "./ui.js";
-import { REALMS } from "./content.js";
+import { REALMS, W } from "./content.js";
 import { SLOTS, SLOT_NAMES, QUALITY } from "./equipment.js";
 import { range, clamp } from "./world.js";
 import { qualityFrame } from "./item-effects.js";
@@ -90,10 +90,12 @@ export function drawBattleHud(v) {
       a=Math.atan2(target.y-hero.y,target.x-hero.x),x=clamp(target.x,guard?34:28,guard?398:404),y=clamp(target.y,guard?285:210,h-205),
       warn=o.escort&&(o.escort.stopped||o.escort.attackers.length),
       arrowColor=o.escort?.stopped?"#ffad8a":o.escort?.attackers.length?"#ff8e80":C.gold,
-      steps=Math.ceil(range(waypoint,g.player)/40);
+      steps=Math.ceil(range(waypoint,g.player)/40),
+      boatOnScreen=o.escort&&target.x>=-8&&target.x<=W+8&&target.y>=0&&target.y<=h;
     c.save();c.translate(x,y);c.rotate(a);c.beginPath();c.moveTo(8,0);c.lineTo(-5,-5);c.lineTo(-2,0);c.lineTo(-5,5);c.closePath();c.fillStyle=arrowColor;c.fill();c.restore();
     if(guard) v.rect(x-30,y+7,60,19,5,"#21273fef","#ffdc8390");
-    v.text(warn?`${o.escort.stopped?"灵舟停":"灵舟受攻"} · ${steps}步`:`${guard?"护阵使 · ":""}${steps}步`,x,y+16,9,arrowColor,"center");
+    if(!boatOnScreen)
+      v.text(warn?`${o.escort.stopped?"灵舟停":"灵舟受攻"} · ${steps}步`:`${guard?"护阵使 · ":""}${steps}步`,x,y+16,9,arrowColor,"center");
   }
   if(v.battleGearOpen)drawBattleEquipment(v);
   else if(v.battleMoreOpen)drawMore(v);

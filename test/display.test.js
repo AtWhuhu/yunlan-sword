@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game } from "../src/engine.js";
+import { ESCORT_FOLLOW_RADIUS, Game } from "../src/engine.js";
 import { View } from "../src/render.js";
 import { seeded } from "../src/world.js";
 import { qualityGlow, previewPose } from "../src/item-effects.js";
@@ -101,6 +101,35 @@ test("long objective guidance wraps without dropping text at portrait size",()=>
     if(fn==="fillText"&&x===29&&y>=155&&y<186)lines.push(value);
   assert.ok(lines.length>1);
   assert.equal(lines.join(""),g.objective().detail);
+});
+test("escort navigation does not repeat the visible boat labels but keeps its offscreen caption",()=>{
+  const {g,v,calls}=setup();
+  v.viewportHeight=g.viewportHeight=935;
+  g.profile.unlocked=4;
+  g.enter(4);
+  const boat=g.world.objects[0];
+  g.player.x=boat.x+ESCORT_FOLLOW_RADIUS+1;
+  g.player.y=boat.y;
+  g.camera.x=boat.x;
+  g.camera.y=boat.y;
+  assert.ok(g.objective().escort.stopped);
+
+  const labels=()=>{
+    calls.length=0;
+    v.draw();
+    return calls.filter(([fn])=>fn==="fillText").map(([,label])=>label);
+  };
+  const caption="灵舟停 · 5步",nameplate=`引路灵舟 · ${g.objective().escort.pct}%`;
+  for(const x of [216,0]){
+    g.camera.x=boat.x-(v.screenToWorld(x,0).x-g.camera.x);
+    const visible=labels();
+    assert.ok(visible.includes(nameplate));
+    assert.ok(visible.includes("离舟停航 · 靠近续行"));
+    assert.ok(!visible.includes(caption));
+  }
+
+  g.camera.x=boat.x+600;
+  assert.ok(labels().includes(caption));
 });
 test("drawers dismiss by downward swipe and UI taps do not issue world navigation",()=>{
   const {g,v}=setup();v.draw();tap(v,"battleGearToggle");v.draw();
