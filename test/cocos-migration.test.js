@@ -216,6 +216,40 @@ test('Creator A/B combat feedback lights the ground and blooms within the mobile
   renderCheck(ctx,sink,v);
   assert.deepEqual(colors(),[]);
 });
+test('Creator bundles the painted escort scene with directional boat shadows and tip-first swords',async()=>{
+  const target=process.env.COCOS_BUILD_TARGET;
+  const load=target&&await builtCreatorModules(target);
+  const {Game:RuntimeGame,View:RuntimeView}=load?load('chunks:///_virtual/GameRuntime.ts'):{Game,View};
+  const Context=load?load('chunks:///_virtual/DrawContext.js').DrawContext:DrawContext;
+  const assets=await artAssets(),sink=new RecordingSink(),ctx=new Context(sink,true);
+  const g=new RuntimeGame(null,seeded(71)),v=new RuntimeView({getContext:()=>ctx},g,assets);
+  g.start();g.profile.unlocked=9;g.enter(9);
+  const boat=g.world.objects.find(o=>o.type==='escort');
+  g.camera.x=boat.x;g.camera.y=700;boat.y=700;
+  renderCheck(ctx,sink,v);
+  const commands=sink.commands;
+  const terrain=commands.findIndex(c=>c.surface==='terrain');
+  const crossing=commands.findIndex(c=>c.style==='#c4ccdb');
+  const lantern=commands.findIndex(c=>c.kind==='glow'&&c.color==='#ffd4ac');
+  const hullShadow=commands.findIndex(c=>c.style==='#15173545');
+  const hull=commands.findIndex(c=>c.style==='#eeacac');
+  assert.ok(terrain>=0&&terrain<crossing&&crossing<lantern&&lantern<hullShadow&&hullShadow<hull);
+  const route=commands.find(c=>c.stroke&&['#ffad8a88','#f4dc9888'].includes(c.style));
+  assert.ok(route&&route.paths.length>1);
+  assert.ok(commands[hullShadow].paths[0].points[0].x<v.pos(boat.x,boat.y).x-40);
+  assert.ok(commands.some(c=>c.kind==='text'&&c.text.startsWith('引路灵舟')));
+  sink.commands=[];
+  v.drawSword(200,400,0);
+  const blade=sink.commands.find(c=>c.image===assets.cloudwakeIcons);
+  assert.ok(blade&&blade.points[2].x>blade.points[1].x);
+  assert.ok(Math.abs(blade.points[2].y-blade.points[1].y)<1e-8);
+});
+test('Creator text and measurement bypass the shared character atlas',async()=>{
+  const source=await readFile(new URL('../cocos/assets/scripts/native/CocosRenderer.ts',import.meta.url),'utf8');
+  assert.doesNotMatch(source,/Label\.CacheMode\.CHAR/);
+  assert.match(source,/this\.measure\.cacheMode=Label\.CacheMode\.NONE/);
+  assert.match(source,/else if\(kind==='text'\)\{comp=node\.addComponent\(Label\);comp\.cacheMode=Label\.CacheMode\.NONE;/);
+});
 test('Generated Creator runtime follows short drags and reversals without leaving movement active on cancel',async()=>{
   const generated=await readFile(new URL('../cocos/assets/scripts/generated/GameRuntime.ts',import.meta.url));
   const runtime=await import('data:text/javascript;base64,'+generated.toString('base64'));

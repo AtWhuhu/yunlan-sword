@@ -9,16 +9,26 @@ export function projectShadow(points, foot) {
 
 export function skillLights(game, project, qualityColor, width, height, limit) {
   const lights = [];
-  const add = (x, y, z, radius, color, intensity) => {
+  const add = (x, y, z, radius, color, intensity, offsetX = 0) => {
     const p = project(x, y);
+    p.x += offsetX;
     if (intensity > .015 && p.x >= -radius && p.x <= width + radius &&
         p.y >= -radius && p.y <= height + radius) {
-      lights.push({ p, emitter: project(x, y, z), radius, color, intensity });
+      const emitter = project(x, y, z);
+      emitter.x += offsetX;
+      lights.push({ p, emitter, radius, color, intensity });
     }
   };
   if (game.swordIntent > 0) {
     const intent = game.swordIntent;
     add(game.player.x, game.player.y, 16, 64 + 32 * intent, '#ffe297', .28 * intent);
+  }
+  if (game.stage.type === 'escort') {
+    const boat = game.world.objects.find(o => o.type === 'escort');
+    if (boat) {
+      const hit = boat.hitFlash > 0;
+      add(boat.x, boat.y, 9, 69, hit ? '#ff9a86' : '#ffd4ac', hit ? .33 : .24, 47);
+    }
   }
   for (const f of game.effects) {
     const life = Math.max(0, Math.min(1, f.life / f.max));

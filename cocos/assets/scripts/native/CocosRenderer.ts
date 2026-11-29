@@ -119,7 +119,7 @@ export class CocosRenderer {
   constructor(public root:Node,private sans:Font,private serif:Font,effect?:EffectAsset,terrain?:Image) {
     const node=new Node('Text metrics');node.layer=Layers.Enum.UI_2D;
     node.addComponent(UITransform);this.measure=node.addComponent(Label);
-    this.measure.cacheMode=Label.CacheMode.CHAR;
+    this.measure.cacheMode=Label.CacheMode.NONE;
     node.parent=root;node.setPosition(-10000,-10000);
     this.measure.color=new Color(255,255,255,0);
     if(effect&&terrain) {
@@ -167,7 +167,7 @@ export class CocosRenderer {
       let comp:any;
       if(kind.startsWith('image'))comp=node.addComponent(QuadSprite);
       else if(kind.startsWith('graphics'))comp=node.addComponent(Graphics);
-      else if(kind==='text'){comp=node.addComponent(Label);comp.cacheMode=Label.CacheMode.CHAR;}
+      else if(kind==='text'){comp=node.addComponent(Label);comp.cacheMode=Label.CacheMode.NONE;}
       else {comp=node.addComponent(Mask);comp.type=Mask.Type.GRAPHICS_STENCIL;}
       if(kind.endsWith(':add'))blend(comp,true);
       e={node,comp,used:0};pool.push(e);

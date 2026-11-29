@@ -1,4 +1,4 @@
-import { projectShadow, skillLights } from './BattleLighting.js';
+import { projectShadow, skillLights, SUN } from './BattleLighting.js';
 
 // Coordinate/paint vocabulary shared with the approved interface. This is not a
 // browser Canvas: commands become native Cocos Graphics, Labels and textured
@@ -65,8 +65,8 @@ export function sampleGradient(gradient,x,y) {
 }
 const defaultState=()=>({matrix:identity(),globalAlpha:1,fillStyle:'#000000',strokeStyle:'#000000',
   lineWidth:1,lineCap:'butt',lineJoin:'miter',font:'14px sans-serif',textAlign:'left',textBaseline:'alphabetic',
-  globalCompositeOperation:'source-over',shadowColor:'transparent',shadowBlur:0,clips:[]});
-const fields=Object.keys(defaultState()).filter(k=>k!=='matrix'&&k!=='clips');
+  globalCompositeOperation:'source-over',shadowColor:'transparent',shadowBlur:0,clips:[],dash:[]});
+const fields=Object.keys(defaultState()).filter(k=>k!=='matrix'&&k!=='clips'&&k!=='dash');
 export class DrawContext {
   constructor(sink, lighting = false) { this.sink=sink;this.lighting=lighting;this.state=defaultState();this.stack=[];this.path=[];this.current=null; }
   save() { this.stack.push({...this.state,matrix:this.state.matrix.slice()}); }
@@ -120,6 +120,34 @@ export class DrawContext {
   }
   clip() { this.state.clips=[...this.state.clips,{paths:this.copyPath()}]; }
   copyPath() { return this.path.map(p=>({points:p.points.slice(),closed:p.closed})); }
+  setLineDash(values) {
+    if(values.some(v=>!Number.isFinite(v)||v<0))return;
+    this.state.dash=values.some(v=>v>0)?values.concat(values.length%2?values:[]):[];
+  }
+  dashedPath() {
+    const dash=this.state.dash,result=[];
+    const [a,b,c,d]=this.state.matrix,det=a*d-b*c;
+    if(!det)return this.copyPath();
+    for(const path of this.path) {
+      const points=path.closed?path.points.concat(path.points[0]):path.points;
+      let index=0,left=dash[0],line=null;
+      for(let i=1;i<points.length;i++) {
+        const p=points[i-1],q=points[i],dx=q.x-p.x,dy=q.y-p.y;
+        const length=Math.hypot(dx*d-dy*c,dy*a-dx*b)/Math.abs(det);
+        const at=t=>({x:p.x+dx*t/length,y:p.y+dy*t/length});
+        for(let pos=0;pos<length;) {
+          if(left<=0){index=(index+1)%dash.length;left=dash[index];if(index%2&&left>0)line=null;continue;}
+          const step=Math.min(left,length-pos);
+          if(index%2===0) {
+            if(!line){line={points:[at(pos)],closed:false};result.push(line);}
+            line.points.push(at(pos+step));
+          }
+          pos+=step;left-=step;
+        }
+      }
+    }
+    return result;
+  }
   emit(command) {
     if(this.state.globalAlpha<=0)return;
     const c={...command,alpha:this.state.globalAlpha,blend:this.state.globalCompositeOperation,clips:this.state.clips};
@@ -128,6 +156,20 @@ export class DrawContext {
   }
   beginShadowLayer() { this.actorLayer=[];this.shadows=[]; }
   shadowFoot(p) { return point(this.state.matrix,p.x,p.y); }
+  groundShadowOffset(height) {
+    const [a,b,c,d]=this.state.matrix,det=a*d-b*c;
+    const x=-SUN.x*height,y=-SUN.y*height;
+    return {x:(x*d-y*c)/det,y:(y*a-x*b)/det};
+  }
+  castPathShadow(x,y,draw) {
+    if(!this.shadows)return;
+    const actors=this.actorLayer;
+    this.actorLayer=this.shadows;
+    this.save();
+    this.transform(1,0,SUN.x,SUN.y,x,y);
+    try{draw('#15173545');}
+    finally{this.restore();this.actorLayer=actors;}
+  }
   endShadowLayer() {
     const actors=this.actorLayer,shadows=this.shadows;
     this.actorLayer=this.shadows=null;
@@ -151,7 +193,7 @@ export class DrawContext {
   paint(stroke=false) {
     const style=stroke?this.state.strokeStyle:this.state.fillStyle;
     const m=this.state.matrix;
-    this.emit({kind:'path',paths:this.copyPath(),style,stroke,
+    this.emit({kind:'path',paths:stroke&&this.state.dash.length?this.dashedPath():this.copyPath(),style,stroke,
       matrix:m.slice(),nativeLineWidth:this.state.lineWidth,
       lineWidth:this.state.lineWidth*(Math.hypot(m[0],m[1])+Math.hypot(m[2],m[3]))/2,
       lineCap:this.state.lineCap,lineJoin:this.state.lineJoin,shadowColor:this.state.shadowColor,shadowBlur:this.state.shadowBlur});
