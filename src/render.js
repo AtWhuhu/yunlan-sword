@@ -31,6 +31,7 @@ import { realmCost, skillCost, SKILL_MATERIALS } from "./profile.js";
 import { recoveryOptions } from "./recovery.js";
 import { isUnderpowered, recommendedPower } from "./combat-balance.js";
 import { clamp } from "./world.js";
+import { GROUND } from "./space.js";
 import { drawGrowth } from "./growth-view.js";
 import { GEAR_SETS } from "./late-content.js";
 import { drawTrialResult } from "./trials-view.js";
@@ -47,6 +48,8 @@ import {
   drawCloudwakeBag,
   drawCloudwakeNav,
 } from "./cloudwake-view.js";
+const DRAG_START_RADIUS = 4, DRAG_STEER_RADIUS = 6;
+
 export class View extends Scene {
   constructor(canvas, game, assets = {}) {
     super(canvas, game, assets);
@@ -1891,14 +1894,22 @@ export class View extends Scene {
     if (this.worldTouch?.id === id && this.game.active) {
       const t=this.worldTouch,dx=x-t.x,dy=y-t.y;
       const distance=Math.hypot(dx,dy);
-      if(!t.dragged&&distance>6){
+      if(!t.dragged&&distance>DRAG_START_RADIUS){
         t.dragged=true;
         if(!this.game.profile.movementHintSeen){
           this.game.profile.movementHintSeen=true;
           this.game.saveNow();
         }
       }
-      if(t.dragged){const n=Math.max(36,distance);this.game.setMove(dx/n,dy/n/.8);}
+      if (t.dragged) {
+        if (distance > DRAG_STEER_RADIUS) {
+          t.x = x - dx * DRAG_STEER_RADIUS / distance;
+          t.y = y - dy * DRAG_STEER_RADIUS / distance;
+        }
+        const worldX = dx / GROUND.sx, worldY = dy / GROUND.sy;
+        const length = Math.hypot(worldX, worldY) || 1;
+        this.game.setMove(worldX / length, worldY / length);
+      }
     }
     this.hover = this.hit(x, y)?.id || "";
   }
