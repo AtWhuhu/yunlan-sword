@@ -16,6 +16,10 @@ export function castLift(time, cast) {
   return t > 0 && t < .78 ? Math.sin(t / .78 * Math.PI) * [12,20,36][cast.index] : 0;
 }
 
+export function swordSpriteRotation(heading) {
+  return heading - 3 * Math.PI / 4;
+}
+
 export function drawCastEcho(v, f, t) {
   if(t>=1)return;
   const p=v.pos(f.x,f.y),a=f.angle||0,q=v.pos(f.tx??f.x+Math.cos(a)*100,f.ty??f.y+Math.sin(a)*100);
@@ -27,7 +31,7 @@ export function drawCastEcho(v, f, t) {
   const land=(x,y,n,size=180)=>stamp(3,x,y,size*(.6+n*.5),size*(.37+n*.18),0,Math.sin(n*Math.PI)*.85);
   const blade=(x,y,size,angle,opacity)=>{
     const img=v.assets.cloudwakeIcons;if(!img?.width)return;
-    const c=v.ctx;c.save();c.translate(x,y);c.rotate(angle);c.globalAlpha*=opacity;
+    const c=v.ctx;c.save();c.translate(x,y);c.rotate(swordSpriteRotation(angle));c.globalAlpha*=opacity;
     c.drawImage(img,0,0,256,256,-size/2,-size/2,size,size);c.restore();
   };
   // Every spell has its own path and rhythm; all stamps remain cosmetic.
@@ -39,10 +43,12 @@ export function drawCastEcho(v, f, t) {
     }
     if(t>.64)land(p.x+Math.cos(a)*85,p.y+Math.sin(a)*50,(t-.64)/.36,140);
   } else if(id==="orbit") {
-    const op=Math.sin(t*Math.PI),r=46+Math.sin(t*Math.PI)*38;
+    const op=Math.sin(t*Math.PI),r=46+op*38,sweep=Math.PI*1.8;
+    const radial=38*Math.PI*Math.cos(t*Math.PI),tangent=r*sweep;
     for(let i=0;i<6;i++) {
-      const yaw=i*Math.PI/3+t*Math.PI*1.8;
-      blade(p.x+Math.cos(yaw)*r,p.y-20+Math.sin(yaw)*r*.57,61,yaw+.78,op);
+      const yaw=i*Math.PI/3+t*sweep,cos=Math.cos(yaw),sin=Math.sin(yaw);
+      const heading=Math.atan2((radial*sin+tangent*cos)*.57,radial*cos-tangent*sin);
+      blade(p.x+cos*r,p.y-20+sin*r*.57,61,heading,op);
     }
     stamp(0,p.x,p.y-20,210,112,t*2.6,op*.65);
     stamp(3,p.x,p.y+4,190,92,0,op*.65);
@@ -52,7 +58,7 @@ export function drawCastEcho(v, f, t) {
     for(let i=0;i<3;i++) {
       const n=phase(.14+i*.18,.42);if(n===null)continue;
       const x=q.x+(i-1)*49,y=q.y+Math.abs(i-1)*13;
-      blade(x,y-125*(1-n)-32,145,-.75,Math.sin(n*Math.PI));
+      blade(x,y-125*(1-n)-32,145,Math.PI/2,Math.sin(n*Math.PI));
       stamp(0,x,y-80*(1-n)-25,92,155,Math.PI/2,Math.sin(n*Math.PI)*.8);
       if(n>.48)land(x,y,(n-.48)/.52,170);
     }
