@@ -71,6 +71,7 @@ export function drawGearProgression(v) {
       () => g.advance("acceptReroll"),
       "primary",
       !gear,
+      v.hasUpgrade("rerollAccept"),
     );
     v.button(
       "rerollReject",
@@ -93,6 +94,7 @@ export function drawGearProgression(v) {
       v.lateGear = null;
     },
     246,
+    (id) => v.hasUpgrade("sets", id),
   );
   const eligible = p.inventory.filter(
     (i) => i.slot === v.lateSlot && i.tier >= 2,
@@ -115,6 +117,7 @@ export function drawGearProgression(v) {
     },
     "secondary",
     !eligible.length,
+    v.hasUpgrade("sets", v.lateSlot),
   );
   if (!gear) {
     v.wrap(
@@ -137,6 +140,7 @@ export function drawGearProgression(v) {
     v.setMode,
     (id) => (v.setMode = id),
     341,
+    (id) => v.hasUpgrade(id === "imprint" ? id : "rerollGenerate", gear.uid),
   );
   if (v.setMode === "imprint") {
     v.setChoice ||= "night";
@@ -150,6 +154,8 @@ export function drawGearProgression(v) {
         33,
         () => (v.setChoice = id),
         id === v.setChoice ? "selected" : "secondary",
+        false,
+        v.hasUpgrade("imprintChoice", gear.uid, id),
       ),
     );
     const spec = GEAR_SETS[v.setChoice],
@@ -187,6 +193,8 @@ export function drawGearProgression(v) {
           () => g.advance("imprint", v.setChoice, gear.uid),
         ),
       "primary",
+      false,
+      v.hasUpgrade("imprintChoice", gear.uid, v.setChoice),
       gear.setId === v.setChoice,
     );
   } else {
@@ -201,8 +209,7 @@ export function drawGearProgression(v) {
       "center",
     );
     v.button("rerollGenerate", "消耗材料 · 生成候选", 25, 623, 382, 40, () =>
-      g.advance("reroll", gear.uid),
-    );
+      g.advance("reroll", gear.uid), "primary", false, v.hasUpgrade("rerollGenerate", gear.uid));
   }
   v.text(
     `纹铸石 ${q.setDust} · 洗炼砂 ${q.washSand} · 精英与日常产出`,
@@ -267,6 +274,7 @@ export function drawMeridians(v) {
       () => g.advance("meridian", n.id),
       "secondary",
       !cost,
+      v.hasUpgrade("meridians", n.id),
     );
   }
   v.button(
