@@ -10,6 +10,8 @@ import { QUALITY, GEM_TYPES } from "./equipment.js";
 import { project, unproject, GROUND } from "./space.js";
 import { range, clamp } from "./world.js";
 import { altarHoldTime } from "./combat-balance.js";
+import { drawThreeBridges } from "./three-bridges-art.js";
+import { drawSpiritBoat } from "./spirit-boat-art.js";
 const TAU = Math.PI * 2;
 export class Scene extends Painter {
   pos(x, y, z = 0) {
@@ -87,20 +89,8 @@ export class Scene extends Painter {
       road(layout.road, 155, "#b1ab89");
       road(layout.road, 130, "#cbcaab");
     } else {
-      if (g.stage.region === 1 && !g.inCamp) {
-        const stream = [];
-        for (let y = -1600; y <= 1600; y += 40)
-          stream.push({ x: Math.sin(y / 500) * 160, y });
-        road(stream, 260, "#65a0a7");
-        road(stream, 150, "#87bdc055");
-        for (const y of [-900, -100, 700]) {
-          c.fillStyle = "#baab80";
-          c.fillRect(-285, y - 80, 570, 160);
-          c.strokeStyle = "#e4cba2";
-          c.lineWidth = 8;
-          c.strokeRect(-285, y - 80, 570, 160);
-        }
-      }
+      if (g.stage.region === 1 && !g.inCamp)
+        drawThreeBridges(c, g.camera.y, (this.viewportHeight || H) / (2 * GROUND.sy), g.visualTime);
       if (g.stage.region === 5 && !g.inCamp) {
         c.beginPath();
         c.arc(0, 0, 1180, 0, TAU);
@@ -283,26 +273,11 @@ export class Scene extends Painter {
         es.attackers.length ? "#ff8e80cc" : "#c6f5dd99",
         es.attackers.length ? "#ff6e5a2a" : "#9cecca33",
       );
-      this.shadow(p.x, p.y, 34);
-      this.rect(
-        p.x - 30,
-        p.y - 35 + Math.sin(g.visualTime * 3) * 3,
-        60,
-        28,
-        12,
-        o.hitFlash > 0 ? "#85443e" : "#497d70",
-        o.hitFlash > 0 ? "#ff9b88" : "#ebd49b",
-      );
-      this.gearIcon(
-        "gem",
-        p.x,
-        p.y - 38 + Math.sin(g.visualTime * 3) * 3,
-        36,
-        "#e1ffd1",
-      );
+      this.shadow(p.x, p.y, 47);
+      drawSpiritBoat(this.ctx, p.x, p.y - 4, g.visualTime, o.hitFlash > 0);
       this.bar(
         p.x - 30,
-        p.y - 65,
+        p.y - 86,
         60,
         5,
         o.hp / o.maxHP,
@@ -317,8 +292,8 @@ export class Scene extends Painter {
               : "受攻 · 清敌护舟";
         const badgeColor = es.stopped ? "#ffad8a" : "#ff8e80",
           bx = clamp(p.x - 62, 8, W - 132);
-        this.rect(bx, p.y - 92, 124, 21, 6, "#142033dd", badgeColor + "aa");
-        this.text(badge, bx + 62, p.y - 81, 10, badgeColor, "center", "600");
+        this.rect(bx, p.y - 112, 124, 21, 6, "#142033dd", badgeColor + "aa");
+        this.text(badge, bx + 62, p.y - 101, 10, badgeColor, "center", "600");
       }
     } else if (o.type === "vanguard") {
       const op = g.stage.opener || MAP_OPENERS[g.stage.region],
