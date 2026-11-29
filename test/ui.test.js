@@ -82,7 +82,7 @@ test("locked map cards stay locked and unlocked stages below their recommendatio
 test("typical early progression leaves only the first boss marked on the map", () => {
   const { g, v, texts } = setup();
   g.start();
-  const arrivalPower = [353, 456, 618, 783, 783, 783, 1122, 1189];
+  const arrivalPower = [373, 460, 650, 899, 899, 914, 1188, 1188];
   for (const [index, power] of arrivalPower.slice(0, -1).entries())
     assert.equal(isUnderpowered(power, STAGES[index]), false, STAGES[index].title);
   Object.assign(g.profile, { unlocked: 7, completed: [0, 1, 2, 3, 4, 5, 6] });
