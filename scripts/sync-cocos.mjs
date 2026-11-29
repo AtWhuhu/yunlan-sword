@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
@@ -14,13 +14,15 @@ async function copy(from,to) {
   const data=await readFile(from);await mkdir(dirname(to),{recursive:true});await copyFile(from,to);
   records.push({source:from,target:to,bytes:data.length,sha256:createHash('sha256').update(data).digest('hex')});
 }
+await rm('cocos/assets/bundles',{recursive:true,force:true});
 const mappings={
-  world:{arena:'assets/arena.jpg',props:'assets/wechat/cloudwake-props.png',terrain:'assets/wechat/cloudwake-ground.png',
-    cloudwakeRooms:'assets/wechat/cloudwake-rooms.png',cloudwakeSpells:'assets/cloudwake-spells.png',
-    cloudwakeHub:'assets/wechat/cloudwake-hub.png',cloudwakeIcons:'assets/cloudwake-icons.png',cloudwakeIconOutlines:'assets/cloudwake-icon-outlines.png'},
-  characters:{actors:'assets/wechat/cloudwake-actors.png',heroes:'assets/wechat/cloudwake-combat-heroes.png',bosses:'assets/bosses.png',
-    cloudwakeGrowth:'assets/cloudwake-growth.png',cloudwakeGrowthOutlines:'assets/cloudwake-growth-outlines.png',
-    cloudwakeGems:'assets/cloudwake-gems.png',cloudwakeGemOutlines:'assets/cloudwake-gem-outlines.png',cloudwakeHeroes:'assets/wechat/cloudwake-heroes.png'},
+  world:{props:'assets/wechat/cloudwake-props.png',terrain:'assets/wechat/cloudwake-ground.jpg',
+    cloudwakeRooms:'assets/wechat/cloudwake-rooms.jpg',cloudwakeSpells:'assets/wechat/cloudwake-spells.png',
+    cloudwakeSkills:'assets/wechat/cloudwake-skills.png',cloudwakeSkillOutlines:'assets/wechat/cloudwake-skill-outlines.png',
+    cloudwakeHub:'assets/wechat/cloudwake-hub.jpg',cloudwakeIcons:'assets/wechat/cloudwake-icons.png',cloudwakeIconOutlines:'assets/wechat/cloudwake-icon-outlines.png'},
+  characters:{actors:'assets/wechat/cloudwake-actors.png',heroes:'assets/wechat/cloudwake-combat-heroes.png',bosses:'assets/wechat/bosses.png',
+    cloudwakeGrowth:'assets/wechat/cloudwake-growth.png',cloudwakeGrowthOutlines:'assets/wechat/cloudwake-growth-outlines.png',
+    cloudwakeGems:'assets/wechat/cloudwake-gems.png',cloudwakeGemOutlines:'assets/wechat/cloudwake-gem-outlines.png',cloudwakeHeroes:'assets/wechat/cloudwake-heroes.png'},
 };
 const resources={};
 for(const [bundle,images] of Object.entries(mappings)) {

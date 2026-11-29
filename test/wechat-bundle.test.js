@@ -80,11 +80,15 @@ test("WeChat bundle boots with asset subpackages, multitouch and local saving wi
   frame();
   assert.ok(texts.includes("云岚剑记"));
   assert.deepEqual(packages, ["characters", "world", "sound"]);
-  assert.equal(images.length, 16);
+  assert.equal(images.length, 17);
   assert.ok(images.some(i=>i.src.endsWith("characters/assets/cloudwake-gems.png")));
   assert.ok(images.some(i=>i.src.endsWith("world/assets/cloudwake-spells.png")));
+  assert.ok(images.some(i=>i.src.endsWith("world/assets/cloudwake-skills.png")));
+  assert.ok(images.some(i=>i.src.endsWith("world/assets/cloudwake-skill-outlines.png")));
   for (const name of [
-    "cloudwake-hub.png",
+    "cloudwake-hub.jpg",
+    "cloudwake-ground.jpg",
+    "cloudwake-rooms.jpg",
     "cloudwake-icons.png",
     "cloudwake-icon-outlines.png",
     "cloudwake-growth.png",
@@ -140,12 +144,12 @@ test("WeChat main bundle and generated asset packages stay within size budgets",
       bytes += (await stat(new URL(file, root))).size;
     total += bytes;
   }
-  assert.ok(total < 30 * 1024 * 1024);
+  assert.ok(total < 8 * 1024 * 1024, `expected compact WeChat package < 8 MiB, got ${(total / 1024 / 1024).toFixed(2)} MiB`);
 });
-test("WeChat upload assets use whitelisted PNG/TTF formats, not browser WebP/WOFF2", async () => {
+test("WeChat upload assets use whitelisted PNG/JPG/TTF formats, not browser WebP/WOFF2", async () => {
   const source = await readFile(new URL("../src/wechat.js", import.meta.url), "utf8");
   const images = [...source.matchAll(/"((?:characters|world)\/assets\/[^"]+)"/g)].map(m => m[1]);
-  assert.equal(images.length, 16);
+  assert.equal(images.length, 17);
   for (const path of images) {
     assert.match(path, /\.(png|jpg)$/);
     assert.ok((await stat(new URL(`../wechat/${path}`, import.meta.url))).size > 0);

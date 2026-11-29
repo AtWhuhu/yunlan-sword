@@ -14,6 +14,7 @@ import { C } from "./ui.js";
 import { drawGearProgression, drawMeridians } from "./progression-gear-view.js";
 import { drawTrials } from "./trials-view.js";
 import { drawSystemScene, drawGrowthItem } from "./system-art.js";
+import { enemyActorIndex } from "./scene.js";
 const names = { coins: "灵石", ore: "玄铁", feathers: "岚羽", ink: "识篆墨" };
 const costText = (p, action, id) => {
   const c = progressionCost(p, action, id);
@@ -247,15 +248,32 @@ export function drawProgression(v) {
         threshold = researchThresholds(key)[c.stars],
         ready = !!progressionCost(p, "research", key);
       v.rect(24, y, 384, 52, 8, "#232b44", "#938fb244");
-      v.circle(47, y + 25, 13, c.kills ? "#8991b2" : "#3f485f");
-      v.text(
-        kind === "boss" ? "王" : kind === "elite" ? "精" : String(i + 1),
-        47,
-        y + 29,
-        12,
-        C.ink,
-        "center",
-      );
+      v.circle(47, y + 26, 17, c.kills ? "#343e5d" : "#242c42", c.kills ? "#c8b9e688" : "#676f8e55");
+      const hasArt = kind === "boss" ? !!v.assets.bosses?.width : !!v.assets.actors?.width;
+      if (hasArt) {
+        const ctx = v.ctx;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(47, y + 26, 15.5, 0, Math.PI * 2);
+        ctx.clip();
+        if (kind === "boss") {
+          v.atlas("bosses", region, 3, 320, 320, 47, y + 41, 34, false, c.kills ? 1 : 0.28);
+        } else {
+          const actorIdx = enemyActorIndex(region, kind === "elite" ? 0 : kind, kind === "elite");
+          v.atlas("actors", actorIdx, 4, 256, 320, 47, y + 41, 34, false, c.kills ? 1 : 0.28);
+        }
+        ctx.restore();
+        if (!c.kills) v.text("?", 47, y + 26, 13, C.muted, "center", "600");
+      } else {
+        v.text(
+          kind === "boss" ? "王" : kind === "elite" ? "精" : String(i + 1),
+          47,
+          y + 29,
+          12,
+          C.ink,
+          "center",
+        );
+      }
       v.text(CREATURES[i], 72, y + 18, 13, c.kills ? C.gold : C.muted);
       v.text(
         `${"★".repeat(c.stars)}${"☆".repeat(3 - c.stars)} · 斩妖${c.kills}${threshold ? `/${threshold}` : " · 满星"}`,

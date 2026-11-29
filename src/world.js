@@ -42,15 +42,25 @@ export function makeWorld(stageId, camp = false) {
       protectedPoints.some((p) => range({ x, y }, p) < 165)
     )
       continue;
-    const type =
+    const base =
       random() < 0.68 ? (random() < 0.8 ? (stage.region % 2 ? 0 : 1) : 2) : 3;
+    // Region-themed scenic palettes from cloudwake-props (0..3, 8..12, 14):
+    // preserves exact PRNG draws and collision radii while diversifying region art.
+    const palette = [
+      [8, 0, 2, 3],    // 青崖古庭: spirit blossom, cloud pine, crag, fox statue
+      [1, 0, 2, 12],   // 碧篁幽林: bamboo, cloud pine, crag, lantern shrine
+      [8, 9, 9, 14],   // 霜华废墟: blossom tree, snow crag, snow crag, stone arch
+      [10, 2, 2, 11],  // 赤砂地脉: ember coral, crag, crag, crystal cluster
+      [8, 0, 11, 14],  // 浮岚天阙: blossom tree, cloud pine, crystal cluster, stone arch
+      [10, 9, 9, 11],  // 玄潮归墟: sea coral, tide rock, tide rock, crystal cluster
+    ][camp ? 0 : stage.region] || [0, 1, 2, 3];
     props.push({
       id: `p${i}`,
       x,
       y,
-      type,
-      size: type < 2 ? 130 + random() * 65 : 55 + random() * 45,
-      radius: type < 2 ? 24 : type === 2 ? 27 : 18,
+      type: palette[base],
+      size: base < 2 ? 130 + random() * 65 : 55 + random() * 45,
+      radius: base < 2 ? 24 : base === 2 ? 27 : 18,
     });
   }
   const objects = [];

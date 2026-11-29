@@ -76,7 +76,7 @@ export class View extends Scene {
     this.viewportHeight = H;
   }
   ready() {
-    return ["arena", "actors", "heroes", "props", "bosses", "terrain"].every(
+    return ["actors", "heroes", "props", "bosses", "terrain"].every(
       (key) =>
         this.assets[key]?.width > 0 && this.assets[key].complete !== false,
     );

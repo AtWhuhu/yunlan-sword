@@ -10,12 +10,13 @@ ROOT = Path(__file__).resolve().parents[1] / "assets"
 COLORS = ["#d1d8cb", "#8ee5a3", "#82bfff", "#d5a0fa", "#ffc978", "#ff9f8b"]
 
 
-def export(name, outline_name, columns, rows, suffix=".webp"):
+def export(name, outline_name, columns, rows, suffix=".webp", src_cell=256):
     source = Image.open(ROOT / f"{name}{suffix}").convert("RGBA")
-    source.save(ROOT / f"{name}.png", optimize=True)
-    # Guard the actual request: never redraw, tint, quantize or flatten the art.
-    restored = Image.open(ROOT / f"{name}.png").convert("RGBA")
-    assert source.tobytes() == restored.tobytes()
+    if suffix != ".png":
+        source.save(ROOT / f"{name}.png", optimize=True)
+        # Guard the actual request: never redraw, tint, quantize or flatten the source art.
+        restored = Image.open(ROOT / f"{name}.png").convert("RGBA")
+        assert source.tobytes() == restored.tobytes()
     cell = 128
     # Three quality groups per row keep textures below 2048 px in either axis.
     # Transparent padding prevents a rectangular cut at the edge of the halo.
@@ -23,7 +24,7 @@ def export(name, outline_name, columns, rows, suffix=".webp"):
     layers = Image.new("RGBA", (columns * cell * 3, rows * cell * 2))
     for index in range(columns * rows):
         x, y = index % columns, index // columns
-        alpha = source.crop((x * 256, y * 256, (x + 1) * 256, (y + 1) * 256)).getchannel("A")
+        alpha = source.crop((x * src_cell, y * src_cell, (x + 1) * src_cell, (y + 1) * src_cell)).getchannel("A")
         alpha = alpha.resize((inner, inner), Image.Resampling.LANCZOS)
         padded = Image.new("L", (cell, cell))
         padded.paste(alpha, (padding, padding))
@@ -44,3 +45,4 @@ def export(name, outline_name, columns, rows, suffix=".webp"):
 export("cloudwake-icons", "cloudwake-icon-outlines.png", 4, 4)
 export("cloudwake-growth", "cloudwake-growth-outlines.png", 3, 3)
 export("cloudwake-gems", "cloudwake-gem-outlines.png", 2, 2, ".png")
+export("cloudwake-skills", "cloudwake-skill-outlines.png", 3, 3, ".png", src_cell=128)

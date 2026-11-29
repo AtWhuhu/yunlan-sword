@@ -74,8 +74,10 @@ export function drawGrowth(v) {
       const y = 248 + i * 84,
         n = sets[id] || 0;
       v.rect(24, y, 384, 76, 9, "#232b44", "#938fb244");
-      v.circle(48, y + 28, 11, spec.color);
-      v.text(`${spec.name} · 已镶嵌${n}枚`, 70, y + 20, 14, C.ink);
+      v.gearIcon("gem", 48, y + 36, 30, spec.color, {
+        tier: unlocked && n >= 6 ? 4 : unlocked && n >= 3 ? 2 : 0,
+      });
+      v.text(`${spec.name} · 已镶嵌${n}枚`, 72, y + 20, 14, C.ink);
       v.text(
         `三枚：${resonance[id][0]}`,
         70,

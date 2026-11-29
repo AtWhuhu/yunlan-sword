@@ -43,7 +43,7 @@ function tap(v,id) {
   v.pointerDown(1,b.x+b.w/2,b.y+b.h/2+v.contentOffset());v.pointerUp(1);
 }
 test('Creator staging retains every source byte and all rules/layout inputs',async()=>{
-  const m=await manifest();assert.equal(Object.keys(m.resources).length,16);
+  const m=await manifest();assert.equal(Object.keys(m.resources).length,17);
   for(const r of m.assets) {
     const source=await readFile(new URL('../'+r.source,import.meta.url));
     const target=await readFile(new URL('../'+r.target,import.meta.url));

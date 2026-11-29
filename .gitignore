@@ -25,3 +25,4 @@ cocos/profiles/
 cocos/assets/bundles/
 cocos/assets/scripts/generated/
 cocos/runtime-manifest.json
+__pycache__/

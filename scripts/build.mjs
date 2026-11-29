@@ -49,40 +49,49 @@ await build({
 });
 for (const file of ["index.html", "style.css", "manifest.webmanifest"])
   await copyFile(file, "dist/" + file);
+const LEGACY_UNUSED = new Set([
+  "hero.png",
+  "hero.webp",
+  "heroes.png",
+  "actors.png",
+  "props.png",
+  "arena.jpg",
+  "terrain.png",
+  "terrain.jpg",
+]);
 await cp("assets", "dist/assets", {
   recursive: true,
   filter: (file) =>
-    basename(file) !== "wechat" &&
-    !file.endsWith("hero.png") &&
-    !file.endsWith("hero.webp") &&
-    !file.endsWith("arena.jpg") &&
-    !file.endsWith("terrain.png"),
+    basename(file) !== "wechat" && !LEGACY_UNUSED.has(basename(file)),
 });
-for (const file of (await readdir("assets")).filter(
-  (name) =>
-    [
-      "arena.jpg",
-      "cloudwake-actors.webp",
-      "cloudwake-combat-heroes.webp",
-      "cloudwake-props.webp",
-      "bosses.png",
-      "cloudwake-ground.webp",
-      "cloudwake-rooms.webp",
-      "cloudwake-growth.png",
-      "cloudwake-growth-outlines.png",
-      "cloudwake-gems.png",
-      "cloudwake-gem-outlines.png",
-      "cloudwake-spells.png",
-      "cloudwake-hub.webp",
-      "cloudwake-icons.png",
-      "cloudwake-icon-outlines.png",
-      "cloudwake-heroes.webp",
-    ].includes(name) || name.endsWith(".mp3"),
-))
-  await copyFile(
-    file.endsWith(".webp") ? `assets/wechat/${file.replace(/\.webp$/, ".png")}` : `assets/${file}`,
-    `wechat/${file.endsWith(".mp3") ? "sound" : ["cloudwake-actors.webp", "cloudwake-combat-heroes.webp", "cloudwake-growth.png", "cloudwake-growth-outlines.png", "cloudwake-gems.png", "cloudwake-gem-outlines.png", "bosses.png", "cloudwake-heroes.webp"].includes(file) ? "characters" : "world"}/assets/${file.replace(/\.webp$/, ".png")}`,
-  );
+const wechatPackages = {
+  characters: [
+    "cloudwake-actors.png",
+    "cloudwake-combat-heroes.png",
+    "cloudwake-growth.png",
+    "cloudwake-growth-outlines.png",
+    "cloudwake-gems.png",
+    "cloudwake-gem-outlines.png",
+    "bosses.png",
+    "cloudwake-heroes.png",
+  ],
+  world: [
+    "cloudwake-props.png",
+    "cloudwake-ground.jpg",
+    "cloudwake-rooms.jpg",
+    "cloudwake-hub.jpg",
+    "cloudwake-icons.png",
+    "cloudwake-icon-outlines.png",
+    "cloudwake-skills.png",
+    "cloudwake-skill-outlines.png",
+    "cloudwake-spells.png",
+  ],
+};
+for (const [pkg, files] of Object.entries(wechatPackages))
+  for (const file of files)
+    await copyFile(`assets/wechat/${file}`, `wechat/${pkg}/assets/${file}`);
+for (const file of (await readdir("assets")).filter((name) => name.endsWith(".mp3")))
+  await copyFile(`assets/${file}`, `wechat/sound/assets/${file}`);
 for (const name of ["characters", "world", "sound"]) {
   let size = 0;
   for (const file of await readdir(`wechat/${name}/assets`))
