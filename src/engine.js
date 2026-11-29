@@ -248,6 +248,17 @@ export class Game {
       this.saveNow();
     }
   }
+  keepsCacheProgress(stageId) {
+    return (
+      this.mode === "dead" &&
+      stageId === this.stageId &&
+      this.stage.type === "cache" &&
+      !this.inCamp &&
+      !this.mission?.finished &&
+      !this.mission?.farm &&
+      !this.mission?.challenge
+    );
+  }
   enter(
     stageId,
     {
@@ -314,6 +325,16 @@ export class Game {
       this.profile.coins -= fee;
       this.notify(`重游入境消耗${fee}灵石 · 斩妖另计`);
     }
+    const retryCache =
+      !camp &&
+      !checkpoint &&
+      !farming &&
+      !challenge &&
+      this.keepsCacheProgress(stageId);
+    const openedCaches = retryCache
+      ? new Set(this.world.objects.filter((o) => o.done).map((o) => o.id))
+      : null;
+    const retryDrops = retryCache ? this.drops : [];
     this.stageId = stageId;
     this.profile.stage = stageId;
     this.world = makeWorld(stageId, camp);
@@ -338,6 +359,10 @@ export class Game {
     this.particles = [];
     this.corpses = [];
     this.entityId = 0;
+    if (openedCaches) {
+      for (const o of this.world.objects) o.done = openedCaches.has(o.id);
+      this.drops = retryDrops.map((d) => ({ ...d, id: ++this.entityId }));
+    }
     this.spawnClock = 2;
     this.entryGrace = 3.2;
     this.petActor = null;

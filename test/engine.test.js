@@ -362,6 +362,21 @@ test("breakthrough and skill training are explicit transactions with realm gates
   assert.equal(p.essence, 0);
   assert.ok(trainSkill(p, 2).error);
 });
+test("skill training lists only the missing resources and their shortfalls", () => {
+  const p = newProfile();
+  p.realm = 1;
+  const cost = skillCost(p, 2);
+  p.cultivation = cost.cultivation - 47;
+  p.coins = cost.coins;
+  p.essence = 0;
+  const before = JSON.stringify(p);
+  assert.deepEqual(trainSkill(p, 2), { error: "缺少：修为 47 · 灵脉核心 1" });
+  assert.equal(JSON.stringify(p), before);
+  p.cultivation = cost.cultivation;
+  p.essence = cost.essence;
+  p.coins = cost.coins - 7;
+  assert.deepEqual(trainSkill(p, 2), { error: "缺少：灵石 7" });
+});
 test("all nine class skills deal real damage, consume stamina and respect cooldown", () => {
   for (const cls of CLASSES)
     for (let i = 0; i < 3; i++) {

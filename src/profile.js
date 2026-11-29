@@ -276,6 +276,11 @@ export function breakthrough(profile) {
   profile.realm++;
   return { realm: profile.realm };
 }
+export const SKILL_MATERIALS = {
+  cultivation: "修为",
+  coins: "灵石",
+  essence: "灵脉核心",
+};
 export function skillCost(profile, index) {
   const lv = profile.skillLevels[profile.classId][index];
   return {
@@ -292,12 +297,11 @@ export function trainSkill(profile, index) {
   const cost = skillCost(profile, index);
   if (profile.realm < cost.realm)
     return { error: `需达到${REALMS[cost.realm]}境` };
-  if (
-    profile.cultivation < cost.cultivation ||
-    profile.coins < cost.coins ||
-    profile.essence < cost.essence
-  )
-    return { error: "修习材料不足" };
+  const missing = Object.entries(SKILL_MATERIALS).flatMap(([key, name]) => {
+    const shortfall = cost[key] - profile[key];
+    return shortfall > 0 ? [`${name} ${shortfall}`] : [];
+  });
+  if (missing.length) return { error: `缺少：${missing.join(" · ")}` };
   profile.cultivation -= cost.cultivation;
   profile.coins -= cost.coins;
   profile.essence -= cost.essence;
