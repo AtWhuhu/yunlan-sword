@@ -35,7 +35,7 @@ import { drawTrialResult } from "./trials-view.js";
 import { drawProgression } from "./progression-view.js";
 import { drawStory } from "./story-view.js";
 import { storyReady } from "./story.js";
-import { drawFarming } from "./farming-view.js";
+import { drawFarming, drawFarmingResult } from "./farming-view.js";
 import { farmingRules, repeatEntryFee } from "./farming.js";
 import { drawHubBackdrop } from "./atmosphere.js";
 import { drawSystemScene, systemRoom } from "./system-art.js";
@@ -83,6 +83,8 @@ export class View extends Scene {
       this.mapRegion = Math.floor((this.game.profile?.unlocked || 0) / 8);
   }
   close() {
+    if (this.panel === "farmingResult" && this.game.profile?.farming.last)
+      this.game.profile.farming.last.unread = false;
     this.battleGearOpen = false;
     this.battleMoreOpen = false;
     this.panel = null;
@@ -1754,11 +1756,20 @@ export class View extends Scene {
   draw() {
     this.buttons = [];
     const g = this.game;
+    if (g.mode !== "home" && g.profile?.farming.last?.unread && this.panel !== "farmingResult") {
+      this.dialog = null;
+      this.open("farmingResult");
+    }
     this.ctx.clearRect(0, 0, W, this.viewportHeight);
     this.ctx.fillStyle = "#171e34";
     this.ctx.fillRect(0,0,W,this.viewportHeight);
     this.ctx.save();
     this.ctx.translate(0,this.contentOffset());
+    if (this.panel === "farmingResult" && g.profile?.farming.last) {
+      drawFarmingResult(this);
+      this.ctx.restore();
+      return;
+    }
     if (!this.panel && g.mode === "home") this.home();
     else if (!this.panel) {
       this.worldScene();
@@ -1885,6 +1896,7 @@ export class View extends Scene {
       else g.pause();
       return;
     }
+    if (this.panel === "farmingResult") return;
     if (code === "Enter") {
       if (g.mode === "home" && this.ready() && !this.panel) {
         g.start();

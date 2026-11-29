@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { Game } from "../src/engine.js";
 import { newProfile, cleanProfile } from "../src/profile.js";
 import { STAGES } from "../src/content.js";
-import { makeItem } from "../src/equipment.js";
+import { makeItem, forgeCost, forgeEquipment } from "../src/equipment.js";
 import { seeded } from "../src/world.js";
 import {
   beginFarming,
+  FARM_LIMIT,
   settleOffline,
   farmingQuote,
   farmingRules,
@@ -217,7 +218,8 @@ test("offline settlement is bounded, snapshot-based, idempotent and adds no simu
   const r = settleOffline(cleaned, start + 20 * 3600 * 1000);
   assert.ok(r.kills > 0 && r.kills <= 3600);
   assert.ok(r.spent <= 1000);
-  assert.ok(r.elapsed <= 10800);
+  assert.equal(cleaned.farming.config.seconds, FARM_LIMIT);
+  assert.ok(r.elapsed <= FARM_LIMIT);
   assert.equal(cleaned.played, played);
   assert.equal(cleaned.coins, before - r.spent + r.earned);
   const balance = cleaned.coins;
@@ -377,4 +379,81 @@ test("farming UI is reachable from the map, shows settings and exposes the stop 
   v.open("farming");
   v.draw();
   assert.ok(v.buttons.some((b) => b.id === "farmStop"));
+  g.farmRun.elapsed = FARM_LIMIT - 0.01;
+  g.uiPaused = false;
+  g.update(0.05);
+  v.draw();
+  assert.equal(g.profile.farming.last.elapsed, FARM_LIMIT);
+  assert.equal(v.panel, "farmingResult");
+  assert.ok(v.buttons.some((b) => b.id === "farmResultClose"));
+  assert.ok(!v.buttons.some((b) => b.id === "farmOnline"));
+  v.key("Escape", true);
+  v.draw();
+  assert.equal(v.panel, null);
+  assert.equal(g.profile.farming.last.unread, false);
+});
+test("offline rewards match delivered materials and open a one-time result after resuming", () => {
+  const g = game(), p = g.profile;
+  const sumGems = (profile) => Object.values(profile.gems).reduce((a, b) => a + b, 0);
+  const start = Date.now() - 1800 * 1000;
+  p.coins = 4000;
+  assert.ok(beginFarming(p, { power: 900, hp: 10000, def: 10000 },
+    { kind: "offline", stageId: 0, budget: 3000, seconds: 10800 }, start).done);
+  const resumed = new Game(JSON.parse(JSON.stringify(g.toSave())));
+  resumed.start();
+  const restored = resumed.profile;
+  const report = restored.farming.last;
+  assert.equal(report.elapsed, FARM_LIMIT);
+  assert.equal(report.reason, "达到时限");
+  assert.equal(report.rewards.cultivation, restored.cultivation - p.cultivation);
+  assert.equal(report.rewards.ore, restored.ore - p.ore);
+  assert.equal(report.rewards.essence, restored.essence - p.essence);
+  assert.equal(report.rewards.gems, sumGems(restored) - sumGems(p));
+  assert.equal(report.rewards.potions, restored.potions - p.potions + report.potionsUsed);
+  assert.ok(report.rewards.cultivation >= 3 * report.kills);
+  assert.ok(report.rewards.ore >= Math.floor(report.kills / 4));
+  assert.equal(report.unread, true);
+  assert.deepEqual(cleanProfile(resumed.toSave()).farming.last.rewards, report.rewards);
+});
+
+test("online funded kills and actual pickups appear in the settlement ledger", () => {
+  const g = game(), p = g.profile;
+  const before = { cultivation: p.cultivation, ore: p.ore };
+  g.startFarming({ kind: "online", stageId: 0 });
+  for (let i = 0; i < 4; i++) g.kill(g.spawn({ x: g.player.x, y: g.player.y + 25 }));
+  g.drop(g.player.x, g.player.y, "ore", { amount: 2 });
+  g.stopFarming();
+  const report = p.farming.last;
+  assert.equal(report.kills, 4);
+  assert.equal(report.rewards.cultivation, 12);
+  assert.equal(report.rewards.cultivation, p.cultivation - before.cultivation);
+  assert.equal(report.rewards.ore, p.ore - before.ore);
+  assert.ok(report.rewards.ore >= 3);
+});
+
+test("offline patrol reaches the cap and settles even with the panel open", () => {
+  const g = game();
+  g.startFarming({ kind: "offline", budget: 1000, seconds: 300 });
+  g.uiPaused = true;
+  g.profile.farming.pending.startAt -= 300000;
+  g.update(0.05);
+  assert.equal(g.profile.farming.pending, null);
+  assert.equal(g.profile.farming.last.elapsed, 300);
+  assert.equal(g.profile.farming.last.reason, "达到时限");
+});
+
+test("upgrading a higher-level weapon repeatedly creates scaled stone outlays", () => {
+  const p = newProfile();
+  const weapon = makeItem(p, seeded(16), 24, { slot: "weapon" });
+  const opening = 10000;
+  p.inventory.push(weapon);
+  p.coins = opening;
+  p.ore = 100;
+  const first = forgeCost(weapon);
+  assert.ok(first.coins > forgeCost({ ...weapon, level: 1 }).coins);
+  assert.equal(forgeEquipment(p, weapon.uid).error, undefined);
+  const second = forgeCost(weapon);
+  assert.ok(second.coins > first.coins);
+  assert.equal(forgeEquipment(p, weapon.uid).error, undefined);
+  assert.equal(p.coins, opening - first.coins - second.coins);
 });

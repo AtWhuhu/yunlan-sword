@@ -252,7 +252,7 @@ export function realmCost(profile) {
   const r = profile.realm;
   return {
     cultivation: 280 + r * r * 260 + r * 280,
-    coins: 200 + r * r * 160 + r * 170,
+    coins: 200 + r * r * 240 + r * 170,
     essence: r + 1,
   };
 }
@@ -276,7 +276,7 @@ export function skillCost(profile, index) {
   const lv = profile.skillLevels[profile.classId][index];
   return {
     cultivation: (lv ? 90 + lv * lv * 65 : 160) * (index + 1),
-    coins: 60 + lv * 90,
+    coins: 60 + lv * 70 + lv * lv * 30,
     essence: index === 2 && lv === 0 ? 1 : 0,
     realm: index === 2 ? 1 : Math.max(0, lv - 1),
   };

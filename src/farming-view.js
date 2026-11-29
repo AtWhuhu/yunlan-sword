@@ -9,13 +9,38 @@ import {
 import { C } from "./ui.js";
 
 const duration = (seconds) =>
-  `${Math.floor(seconds / 60)}分${Math.floor(seconds % 60)}息`;
+  `${Math.floor(seconds / 60)}分${Math.floor(seconds % 60)}秒`;
+const signed = (value) => `${value >= 0 ? "+" : ""}${value}`;
+
+export function drawFarmingResult(v) {
+  const run = v.game.profile.farming.last,
+    rewards = run.rewards,
+    net = run.earned - run.spent,
+    place = REGIONS[STAGES[run.stageId].region].name;
+  v.panelBase("巡猎结算", `${place} · ${run.kind === "offline" ? "离线巡猎" : "在线挂机"} · ${run.reason}`);
+  v.rect(24, 201, 384, 204, 12, "#2a304b", C.gold + "66");
+  v.text(`用时 ${duration(run.elapsed)} · 斩妖 ${run.kills}`, 40, 230, 17, C.gold);
+  v.text(`修为 +${rewards.cultivation}`, 40, 263, 15, C.jade);
+  v.text(`玄铁 +${rewards.ore}  ·  灵脉核心 +${rewards.essence}`, 40, 298, 14, C.ink);
+  v.text(`灵晶 +${rewards.gems}  ·  回春丹 +${rewards.potions}（用 ${run.potionsUsed}）`, 40, 331, 14, C.ink);
+  v.text(`装备留存 ${run.kept} 件  ·  售出 ${run.sold} 件`, 40, 364, 14, C.ink);
+  v.rect(24, 425, 384, 177, 12, "#2a304b", C.gold + "66");
+  v.text(`灵石净变动 ${signed(net)}`, 40, 452, 17, C.gold);
+  v.text(`预留 ${run.budget}  ·  消耗 ${run.spent}  ·  未用退回 ${run.refunded}`, 40, 486, 14, C.ink);
+  v.text(`斩妖与售装所得 +${run.earned}`, 40, 516, 13, C.jade);
+  v.wrap(
+    "入场和斩妖扣预算，未用全退。每次最多15分钟；预算不足、气血危险或行囊与宝库均满会提前结束。",
+    40, 544, 350, 12, C.muted, 19,
+  );
+  v.button("farmResultClose", "收起结算", 47, 632, 338, 45, () => v.close());
+}
+
 export function drawFarming(v) {
   const g = v.game,
     p = g.profile,
     run = p.farming.pending,
     config = p.farming.config;
-  v.panelBase("云游猎场", "刷材料与装备 · 灵石只部分返还，长期为净消耗");
+  v.panelBase("云游猎场", "巡猎积攒修为与玄铁 · 单次最多15分钟");
   if (run) {
     const preview =
       run.kind === "offline" ? offlinePreview(run) : { elapsed: run.elapsed };
@@ -79,17 +104,9 @@ export function drawFarming(v) {
       () => {
         if (run.kind === "offline") g.settleFarming();
         else g.stopFarming();
-        v.open("farming");
       },
     );
-    v.text(
-      "入场费不退；未消耗预算全退，不会超预算扣款",
-      216,
-      649,
-      11,
-      C.muted,
-      "center",
-    );
+    v.text("最多15分钟 · 入场费不退 · 未用预算全退", 216, 649, 11, C.muted, "center");
     return;
   }
   v.farmRegion ??= Math.floor(config.stageId / 8);
@@ -167,7 +184,7 @@ export function drawFarming(v) {
   );
   v.text(`整笔预算预留，另保留至少 ${config.reserve} 灵石`, 28, 478, 12, C.ink);
   v.wrap(
-    "只卖新拾取且未培养的选定品质装备；穿戴、锻造、镶嵌与天品始终保留。短次掉落有波动，长期仍净消耗。",
+    "普妖3修为、精英40修为，每斩4只额外得1玄铁。仅出售符合品质的新拾取装备，所得不补入预算。",
     28,
     505,
     376,
@@ -179,7 +196,7 @@ export function drawFarming(v) {
   const start = (kind) =>
     v.confirm(
       "预留巡猎预算",
-      `将预留${config.budget}灵石，其中入场${rules.entry}不退，按斩妖类型消耗；未用全退，最多${duration(config.seconds)}。${kind === "offline" ? "离线按出发配置估算，返回即结算，不是录制的实战。" : "自动战斗有风险，危险时会停止。"}当前历练将离开，已拾取物品保留。`,
+      `预留${config.budget}灵石，入场扣${rules.entry}，斩妖再扣，未用全退。本次至多${config.seconds / 60}分钟。${kind === "offline" ? "离线按出发时武力估算，返回即结算。" : "气血危险时自动撤离。"}将离开当前历练，已拾取物品保留。`,
       () => {
         const result = g.startFarming({ ...config, stageId, kind });
         if (!result.error) {

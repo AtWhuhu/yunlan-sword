@@ -13,14 +13,29 @@ import {
   salvageEquipment,
   mergeGem,
 } from "../src/equipment.js";
-import { breakthrough, trainSkill, claimAchievement } from "../src/profile.js";
+import { newProfile, breakthrough, trainSkill, claimAchievement } from "../src/profile.js";
 import { ACHIEVEMENTS } from "../src/content.js";
+import { beginFarming, settleOffline } from "../src/farming.js";
 import { writeFile } from "node:fs/promises";
 const role = process.argv[2] || "sword",
   seed = Number(process.argv[3] || 17339),
   g = new Game(null, seeded(seed));
 g.selectedClass = role;
 g.start();
+const minutes = process.env.SIM_MINUTES ? Number(process.env.SIM_MINUTES) : 180;
+let balance = g.profile.coins,
+  earned = 0,
+  spent = 0;
+const openingBalance = balance;
+Object.defineProperty(g.profile, "coins", {
+  enumerable: true,
+  get: () => balance,
+  set: (next) => {
+    earned += Math.max(0, next - balance);
+    spent += Math.max(0, balance - next);
+    balance = next;
+  },
+});
 let route = [],
   routeKey = "",
   routeWorld = null,
@@ -63,9 +78,12 @@ function upgrade() {
     for (const key of gems)
       while (p.gems[key] > 0 && !socketEquipment(p, item.uid, key).error) {}
   }
-  const weapon = p.inventory.find((i) => i.uid === p.equipped.weapon);
-  if (weapon)
-    for (let n = 0; n < 4; n++) if (forgeEquipment(p, weapon.uid).error) break;
+  for (const slot of (process.env.SIM_MINUTES ? SLOTS : ["weapon"])) {
+    const item = p.inventory.find((i) => i.uid === p.equipped[slot]);
+    if (item)
+      for (let n = 0; n < (slot === "weapon" ? 4 : 1); n++)
+        if (forgeEquipment(p, item.uid).error) break;
+  }
   for (let n = 0; n < 8 && p.potions < 15 && p.coins >= 80; n++) {
     p.coins -= 80;
     p.potions += 3;
@@ -88,7 +106,7 @@ function go(target, radius = 48, force = false) {
     a = Math.atan2(next.y - g.player.y, next.x - g.player.x);
   g.setMove(Math.cos(a), Math.sin(a));
 }
-for (let frame = 0; frame < 20 * 60 * 180; frame++) {
+for (let frame = 0; frame < 20 * 60 * minutes; frame++) {
   if (g.mode === "dead") {
     attempts++;
     console.error(
@@ -110,6 +128,7 @@ for (let frame = 0; frame < 20 * 60 * 180; frame++) {
       power: g.stats.power,
       hp: Math.round(g.player.hp),
       potions: g.profile.potions,
+      coins: balance,
       deaths: attempts,
     };
     results.push(entry);
@@ -202,9 +221,34 @@ const report = {
   finalPower: g.stats.power,
   finalRealm: g.profile.realm,
   kills: g.profile.stats.kills,
+  stones: { opening: openingBalance, earned, spent, closing: balance },
   stages: results,
 };
 console.log(JSON.stringify(report));
 if (process.argv[4])
   await writeFile(process.argv[4], JSON.stringify(report, null, 2));
-if (results.length !== 48) process.exitCode = 1;
+if (!process.env.SIM_MINUTES && results.length !== 48) process.exitCode = 1;
+
+if (process.env.SIM_MINUTES) {
+  const p = newProfile(role, seeded(seed));
+  p.completed = [0, 1];
+  p.unlocked = 2;
+  p.coins = 30000;
+  const opening = p.coins;
+  let earned = 0, spent = 0, kills = 0;
+  for (let start = 0; start < minutes * 60; start += 900) {
+    const seconds = Math.min(900, minutes * 60 - start);
+    const now = 1e6 + start * 1000 + seed;
+    const { error } = beginFarming(p, { power: 900, hp: 1000, def: 100 },
+      { kind: "offline", stageId: 0, budget: 3000, seconds }, now);
+    if (error) throw Error(error);
+    const run = settleOffline(p, now + seconds * 1000);
+    earned += run.earned;
+    spent += run.spent;
+    kills += run.kills;
+  }
+  console.log(JSON.stringify({
+    offlineMinutes: minutes, kills, cultivation: p.cultivation, ore: p.ore,
+    stones: { opening, earned, spent, closing: p.coins },
+  }));
+}

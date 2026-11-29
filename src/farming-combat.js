@@ -4,7 +4,7 @@ import { range } from "./world.js";
 export function updateFarming(g, dt) {
   const run = g.farmRun;
   if (!run) return true;
-  run.elapsed += dt;
+  run.elapsed = Math.min(run.seconds, run.elapsed + dt);
   releaseReservations(run, g.enemies);
   let reason = g.farmStopReason;
   if (run.elapsed >= run.seconds) reason = "达到时限";

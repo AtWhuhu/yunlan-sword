@@ -11,14 +11,16 @@ const integer = (value, fallback = 0, min = 0, max = 1e9) =>
     : fallback;
 const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 export const FARM_BUDGETS = [300, 1000, 3000, 10000, 30000];
-export const FARM_SECONDS = [300, 900, 1800, 3600, 10800];
+export const FARM_LIMIT = 15 * 60;
+export const FARM_SECONDS = [300, FARM_LIMIT];
+const newYield = () => ({ cultivation: 0, ore: 0, essence: 0, gems: 0, potions: 0 });
 export function newFarming() {
   return {
     sequence: 0,
     config: {
       stageId: 0,
       budget: 300,
-      seconds: 900,
+      seconds: FARM_LIMIT,
       sellFloor: 1,
       reserve: 100,
     },
@@ -30,7 +32,7 @@ function configuration(raw = {}) {
   return {
     stageId: integer(raw.stageId, 0, 0, 47),
     budget: integer(raw.budget, 300, 1, 50000),
-    seconds: integer(raw.seconds, 900, 300, 10800),
+    seconds: integer(raw.seconds, FARM_LIMIT, 300, FARM_LIMIT),
     sellFloor: integer(raw.sellFloor, 1, -1, 4),
     reserve: integer(raw.reserve, 100, 100, 9999),
   };
@@ -67,7 +69,7 @@ export function cleanFarming(raw, p) {
   if (!raw || typeof raw !== "object") return data;
   data.sequence = integer(raw.sequence);
   data.config = configuration(raw.config || {});
-  const sanitize = (run) => {
+  const sanitize = (run, finished = false) => {
     if (
       !run ||
       !["online", "offline"].includes(run.kind) ||
@@ -83,6 +85,9 @@ export function cleanFarming(raw, p) {
     if (budget < rules.entry) return null;
     const spent = integer(run.spent, rules.entry, rules.entry, budget),
       maxHP = integer(run.snapshot?.maxHP, 360, 1, 1e6);
+    if (finished) config.seconds = integer(run.seconds, FARM_LIMIT, 300, 10800);
+    const rewards = newYield();
+    for (const key of Object.keys(rewards)) rewards[key] = integer(run.rewards?.[key]);
     return {
       ...config,
       id: typeof run.id === "string" ? run.id.slice(0, 60) : "recovered",
@@ -95,6 +100,7 @@ export function cleanFarming(raw, p) {
       kills: integer(run.kills, 0, 0, Math.floor(budget / rules.normal)),
       sold: integer(run.sold),
       kept: integer(run.kept),
+      rewards,
       elapsed: Math.max(
         0,
         Math.min(
@@ -118,7 +124,7 @@ export function cleanFarming(raw, p) {
     };
   };
   data.pending = sanitize(raw.pending);
-  const last = sanitize(raw.last);
+  const last = sanitize(raw.last, true);
   if (last)
     data.last = {
       ...last,
@@ -128,6 +134,7 @@ export function cleanFarming(raw, p) {
           : "已结束",
       endedAt: integer(raw.last.endedAt, 0, 0, 9e15),
       refunded: last.budget - last.spent,
+      unread: raw.last.unread === true,
     };
   return data;
 }
@@ -171,6 +178,7 @@ export function beginFarming(p, stats, options = {}, now = Date.now()) {
     kills: 0,
     sold: 0,
     kept: 0,
+    rewards: newYield(),
     elapsed: 0,
     potionsUsed: 0,
     reserved: {},
@@ -238,6 +246,18 @@ export function earnFarmCoins(p, amount) {
   p.coins += amount;
   if (p.farming.pending) p.farming.pending.earned += amount;
 }
+export function trackFarmYield(run, kind, amount) {
+  if (run && owns(run.rewards, kind)) run.rewards[kind] += amount;
+}
+export function awardFarmKillYield(p, run, enemy) {
+  const cultivation = enemy.elite ? 40 : 3;
+  p.cultivation += cultivation;
+  trackFarmYield(run, "cultivation", cultivation);
+  if (run.kills % 4 === 0) {
+    p.ore++;
+    trackFarmYield(run, "ore", 1);
+  }
+}
 export function receiveFarmItem(p, run, item) {
   if (canAutoSell(p, item, run.sellFloor)) {
     earnFarmCoins(p, saleValue(item));
@@ -279,6 +299,7 @@ export function finishFarming(p, reason = "主动停止", now = Date.now()) {
     refunded,
     reason,
     endedAt: now,
+    unread: true,
   };
   p.farming.pending = null;
   return p.farming.last;
@@ -332,18 +353,29 @@ export function settleOffline(p, now = Date.now()) {
     run.elapsed = (i + 1) * interval;
     earnFarmCoins(p, coins);
     p.stats.kills++;
-    p.cultivation += elite ? 20 : 1;
+    awardFarmKillYield(p, run, enemy);
     if (elite) p.stats.eliteKills++;
     awardKillGrowth(p, enemy, stage.id);
     if (item) receiveFarmItem(p, run, item);
-    if (elite || random() < 0.17) p.ore += elite ? 3 : 1;
+    if (elite || random() < 0.17) {
+      const amount = elite ? 3 : 1;
+      p.ore += amount;
+      trackFarmYield(run, "ore", amount);
+    }
     if (random() < 0.025) {
       const keys = Object.keys(GEM_TYPES),
         key = `${keys[Math.floor(random() * keys.length)]}:1`;
       p.gems[key] = (p.gems[key] || 0) + 1;
+      trackFarmYield(run, "gems", 1);
     }
-    if (random() < (elite ? 0.12 : 0.008)) p.potions++;
-    if (elite && random() < 0.4) p.essence++;
+    if (random() < (elite ? 0.12 : 0.008)) {
+      p.potions++;
+      trackFarmYield(run, "potions", 1);
+    }
+    if (elite && random() < 0.4) {
+      p.essence++;
+      trackFarmYield(run, "essence", 1);
+    }
     const ratio = Math.max(0.35, run.snapshot.power / stage.power);
     const damage = Math.max(
       0.3,
