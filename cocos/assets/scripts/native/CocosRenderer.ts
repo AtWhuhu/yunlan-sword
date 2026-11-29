@@ -139,9 +139,9 @@ export class CocosRenderer {
       this.lightQuad={texture,width:1,height:1};
     }
   }
-  trackPerformance(dt:number,battle:boolean) {
-    if(!battle||this.lowQuality||!this.lightQuad)return;
-    this.slowFrames=dt>1/29 && dt<.25 ? this.slowFrames+1 : Math.max(0,this.slowFrames-1);
+  trackPerformance(dt:number,battle:boolean,resumed=false) {
+    if(!battle||this.lowQuality||!this.lightQuad||resumed)return;
+    this.slowFrames=dt>1/29 ? this.slowFrames+1 : Math.max(0,this.slowFrames-1);
     if(this.slowFrames>=60)this.lowQuality=true;
   }
   beginFrame() {

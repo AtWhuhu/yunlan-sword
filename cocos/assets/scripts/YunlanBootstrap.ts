@@ -22,6 +22,7 @@ export class YunlanBootstrap extends Component {
   private renderer:CocosRenderer|null=null;
   private mixer:any;
   private ready=false;
+  private resumed=false;
   private storageFailed=false;
   private viewportHeight=H;
   private displayRoot:Node|null=null;
@@ -131,7 +132,7 @@ export class YunlanBootstrap extends Component {
   private keyDown=(e:EventKeyboard)=>this.key(e,true);
   private keyUp=(e:EventKeyboard)=>this.key(e,false);
   private hide=()=>{if(!this.ready)return;this.screen.releaseInputs();if(this.simulation.mode==='playing'&&!this.simulation.paused)this.simulation.pause();this.persist();this.mixer.suspend();};
-  private show=()=>{if(this.ready)this.mixer.resume();};
+  private show=()=>{if(this.ready){this.resumed=true;this.mixer.resume();}};
   private bindInput() {
     input.on(Input.EventType.TOUCH_START,this.touchStart,this);input.on(Input.EventType.TOUCH_MOVE,this.touchMove,this);
     input.on(Input.EventType.TOUCH_END,this.touchEnd,this);input.on(Input.EventType.TOUCH_CANCEL,this.touchCancel,this);
@@ -196,7 +197,8 @@ export class YunlanBootstrap extends Component {
   }
   update(dt:number) {
     if(!this.ready)return;
-    this.renderer!.trackPerformance(dt,this.simulation.active&&!this.simulation.inCamp);
+    this.renderer!.trackPerformance(dt,this.simulation.active&&!this.simulation.inCamp,this.resumed);
+    this.resumed=false;
     this.simulation.update(Math.min(.05,dt));this.screen.draw();this.renderer!.endFrame();this.events();
   }
   onDestroy() {

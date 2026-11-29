@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
+import { transform } from 'esbuild';
 import { packageWeChatBundles } from '../scripts/package-cocos-wechat.mjs';
 import { Game } from '../src/engine.js';
 import { View } from '../src/render.js';
@@ -192,6 +193,21 @@ test('Creator battle relights the ground, projects the exact actor silhouette an
   v.open('settings');
   renderCheck(ctx,sink,v);
   assert.ok(!sink.commands.some(c=>c.surface||c.kind==='glow'));
+});
+test('Creator lighting falls back at sustained four FPS and ignores the first frame after resume',async()=>{
+  const source=await readFile(new URL('../cocos/assets/scripts/native/CocosRenderer.ts',import.meta.url),'utf8');
+  const {code}=await transform(source,{loader:'ts',format:'cjs',tsconfigRaw:{compilerOptions:{experimentalDecorators:true}}});
+  const module={exports:{}};
+  runInContext(code,createContext({module,require:id=>id==='cc'?{_decorator:{ccclass:()=>cls=>cls},Sprite:class {}}:{}}));
+  const {trackPerformance}=module.exports.CocosRenderer.prototype;
+  const renderer={lightQuad:{},slowFrames:0,lowQuality:false};
+  for(let i=0;i<59;i++)trackPerformance.call(renderer,.25,true);
+  assert.equal(renderer.lowQuality,false);
+  trackPerformance.call(renderer,2,true,true);
+  assert.equal(renderer.lowQuality,false);
+  assert.equal(renderer.slowFrames,59);
+  trackPerformance.call(renderer,.25,true);
+  assert.equal(renderer.lowQuality,true);
 });
 test('Creator A/B combat feedback lights the ground and blooms within the mobile budget',async()=>{
   const assets=await artAssets(),sink=new RecordingSink(),ctx=new DrawContext(sink,true);
