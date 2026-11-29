@@ -173,6 +173,65 @@ test("a full bag and full vault do not destroy a ground item", () => {
   assert.equal(g.drops[0], d);
   assert.equal(g.profile.inventory.length, 120);
 });
+test("all three classes get one blue opening weapon even with no random drops", () => {
+  for (const [role, suffix, trait] of [
+    ["sword", "剑", "echo"],
+    ["thunder", "镜", "chase"],
+    ["spear", "枪", "pierce"],
+  ]) {
+    const g = game(role);
+    g.random = () => 0.5;
+    const kill = (game) => game.kill(game.spawn({ x: 0, y: 0 }));
+    g.profile.settings.salvageFloor = 4;
+    kill(g);
+    kill(g);
+    assert.equal(g.drops.filter((d) => d.kind === "item").length, 0);
+    const resumed = new Game(g.toSave(), g.random);
+    resumed.start();
+    kill(resumed);
+    const [blue] = resumed.drops.filter((d) => d.kind === "item");
+    assert.equal(blue.item.tier, 2);
+    assert.equal(blue.item.slot, "weapon");
+    assert.ok(blue.item.name.endsWith(suffix));
+    assert.equal(blue.item.trait, trait);
+    const reloaded = new Game(resumed.toSave(), g.random);
+    reloaded.start();
+    const drop = reloaded.drops.find((d) => d.kind === "item");
+    assert.equal(drop.item.uid, blue.item.uid);
+    assert.ok(reloaded.pickup(drop));
+    const offer = reloaded.quickEquipOffer();
+    assert.equal(offer.item.uid, blue.item.uid);
+    assert.ok(offer.gain > 0);
+    const before = reloaded.stats.power;
+    assert.ok(reloaded.quickEquip(blue.item.uid));
+    assert.equal(reloaded.profile.equipped.weapon, blue.item.uid);
+    assert.equal(reloaded.stats.power - before, offer.gain);
+    assert.equal(reloaded.quickEquipOffer(), null);
+    const again = new Game(reloaded.toSave(), g.random);
+    again.start();
+    again.enter(0);
+    for (let i = 0; i < 4; i++) kill(again);
+    assert.equal(again.drops.filter((d) => d.kind === "item").length, 0);
+  }
+});
+test("battle and bulk equip keep cultivated slots; a manual equip still works", () => {
+  for (const mods of [{ forge: 1 }, { gems: ["ruby:1"] }, { refined: true }]) {
+    const g = game(), p = g.profile;
+    const worn = p.inventory.find((item) => item.uid === p.equipped.weapon);
+    const replacement = makeItem(p, g.random, 0, { tier: 4, level: 8, slot: "weapon" });
+    g.drop(0, 0, "item", { item: replacement });
+    assert.ok(g.pickup(g.drops.at(-1)));
+    assert.equal(g.quickEquipOffer().item.uid, replacement.uid);
+    Object.assign(worn, mods);
+    g.refreshStats();
+    assert.equal(g.quickEquip(replacement.uid), false);
+    assert.equal(g.equipBest(), 0);
+    assert.equal(p.equipped.weapon, worn.uid);
+    assert.ok(g.equip(replacement.uid));
+    g.bulkSalvage(4);
+    assert.ok(p.inventory.includes(worn));
+  }
+});
 test("equipping changes actual combat statistics, not only a display score", () => {
   const g = game();
   const before = { ...g.stats },
@@ -260,6 +319,25 @@ test("socket, unsocket, gem merge and salvage conserve gems and currency", () =>
   assert.ok(salvageEquipment(p, spare.uid).ore);
   assert.equal(p.gems["ruby:2"], 2);
   assert.ok(salvageEquipment(p, item.uid).error);
+});
+test("socket preview is non-mutating and matches actual power for equipped and spare items", () => {
+  const g = game("thunder"), p = g.profile;
+  const spare = makeItem(p, g.random, 0, { slot: "weapon", tier: 2 });
+  p.inventory.push(spare);
+  p.gems["ruby:1"] = 2;
+  for (const uid of [p.equipped.weapon, spare.uid]) {
+    const item = p.inventory.find((i) => i.uid === uid);
+    const snapshot = JSON.stringify(p);
+    const preview = g.previewSocket(uid, "ruby:1");
+    assert.equal(JSON.stringify(p), snapshot);
+    assert.equal(preview.before, g.stats.power);
+    assert.equal(preview.itemBefore, itemPower(item));
+    assert.equal(preview.after > preview.before, uid === p.equipped.weapon);
+    assert.ok(g.transact("socket", uid, "ruby:1").item);
+    assert.equal(preview.after, g.stats.power);
+    assert.equal(preview.itemAfter, itemPower(item));
+  }
+  assert.ok(g.previewSocket(spare.uid, "ruby:1").error);
 });
 test("breakthrough and skill training are explicit transactions with realm gates", () => {
   const p = newProfile(),

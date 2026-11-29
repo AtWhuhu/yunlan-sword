@@ -489,7 +489,7 @@ export class Scene extends Painter {
       c = this.ctx;
     for (const d of g.drops) {
       const p = this.pos(d.x, d.y);
-      if (p.x < -40 || p.x > W + 40 || p.y < 70 || p.y > H) continue;
+      if (p.x < -40 || p.x > W + 40 || p.y < 70 || p.y > (this.viewportHeight || H)) continue;
       const bob = Math.sin(g.visualTime * 3 + d.id) * 3,
         color =
           d.kind === "item"
@@ -500,11 +500,21 @@ export class Scene extends Painter {
                 ? "#c9d4c2"
                 : "#f0c895";
       this.ellipse(p.x, p.y, 15, 7, `${color}33`, `${color}77`);
-      if (d.kind === "item" && d.item.tier >= 3) {
-        const beam = c.createLinearGradient(p.x, p.y - 72, p.x, p.y);
+      if (d.kind === "item") {
+        const tall = 43 + d.item.tier * 15,
+          half = 4 + d.item.tier * 2,
+          beam = c.createLinearGradient(p.x, p.y - tall, p.x, p.y);
         beam.addColorStop(0, color + "00");
-        beam.addColorStop(1, color + "80");
-        this.rect(p.x - 6, p.y - 75, 12, 75, 0, beam);
+        beam.addColorStop(0.4, color + "77");
+        beam.addColorStop(1, color + "e6");
+        c.beginPath();
+        c.moveTo(p.x - half / 3, p.y - tall);
+        c.lineTo(p.x + half / 3, p.y - tall);
+        c.lineTo(p.x + half, p.y);
+        c.lineTo(p.x - half, p.y);
+        c.closePath();
+        c.fillStyle = beam;
+        c.fill();
       }
       this.gearIcon(
         d.kind === "item"

@@ -950,7 +950,21 @@ export class View extends Scene {
       681,
       304,
       38,
-      () => g.transact("socket", item.uid, this.selectedGem),
+      () => {
+        const key = this.selectedGem,
+          preview = g.previewSocket(item.uid, key);
+        if (preview.error) {
+          g.notify(preview.error, "#ffc4a2");
+          return;
+        }
+        const [type, rank] = key.split(":"),
+          { before, after, itemBefore, itemAfter } = preview;
+        this.confirm(
+          "确认镶嵌",
+          `将${GEM_TYPES[type].name} ${rank}阶镶入${item.name}。\n角色武力 ${before} → ${after}（+${after - before}）\n灵器武力 ${itemBefore} → ${itemAfter}（+${itemAfter - itemBefore}）`,
+          () => g.transact("socket", item.uid, key),
+        );
+      },
       "primary",
       !this.selectedGem,
     );
@@ -1714,7 +1728,9 @@ export class View extends Scene {
     this.rect(0, 0, W, H, 0, "#0c101adf");
     this.rect(29, 270, 374, 257, 14, "#242a43", "#d4c39088");
     this.text(d.title, 216, 308, 23, C.gold, "center", "600");
-    this.wrap(d.message, 52, 352, 328, 13, C.muted, 23);
+    let y = 352;
+    for (const line of d.message.split("\n"))
+      y = this.wrap(line, 52, y, 328, 13, C.muted, 23);
     this.button("confirmYes", "确认", 228, 454, 151, 39, () => {
       this.dialog = null;
       this.game.uiPaused = !!(this.panel || this.battleMoreOpen || this.battleGearOpen);

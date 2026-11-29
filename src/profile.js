@@ -80,6 +80,7 @@ export function newProfile(classId = "sword", random = Math.random) {
     inventory: [],
     vault: [],
     equipped: {},
+    starterWeaponPending: true,
     gems: {},
     growth: newGrowth(),
     farming: newFarming(),
@@ -153,6 +154,7 @@ export function cleanProfile(raw) {
   const ids = new Set();
   p.inventory = cleanItems(raw.inventory, 120, ids);
   p.vault = cleanItems(raw.vault, 600, ids);
+  p.starterWeaponPending = raw.starterWeaponPending === true;
   for (const item of [...p.inventory, ...p.vault])
     p.seq = Math.max(p.seq, integer(+item.uid.slice(1)));
   p.equipped = {};

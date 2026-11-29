@@ -82,6 +82,16 @@ export function drawBattleHud(v) {
   }
   if(!g.profile.settings.pickup&&g.drops.some(d=>range(d,g.player)<100)&&!v.battleGearOpen&&!v.battleMoreOpen)
     v.button("pickup","拾取附近",162,h-180,108,40,()=>g.collectNearby(),"secondary");
+  if(g.active&&!g.inCamp&&!v.battleGearOpen&&!v.battleMoreOpen&&!v.battleSkillsOpen) {
+    const offer=g.quickEquipOffer();
+    if(offer) {
+      const {item,gain}=offer,y=battleDockY(v)-89,color=QUALITY[item.tier].color;
+      const name=item.name.length>13?item.name.slice(0,12)+"…":item.name;
+      plate(v,55,y,322,39,10);
+      v.text(`${QUALITY[item.tier].name} · ${name}`,68,y+19,11,color);
+      v.button("quickEquip",`装备 +${gain}`,262,y+2,112,35,()=>g.quickEquip(item.uid));
+    }
+  }
 }
 function drawDock(v) {
   const y=battleDockY(v),g=v.game;plate(v,15,y,402,51,16);

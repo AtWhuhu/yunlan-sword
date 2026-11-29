@@ -108,6 +108,42 @@ test("each inventory, crafting, skill and map panel renders usable on-canvas con
   assert.ok(v.buttons.some((b) => b.id === "forgeDetail"));
   assert.ok(!v.buttons.some((b) => b.id === "equipBest"));
 });
+test("the battle equip and socket confirmation show deltas and apply only on tap", () => {
+  const { g, v, texts } = setup();
+  g.start();
+  v.viewportHeight = 934;
+  const p = g.profile;
+  const weapon = makeItem(p, seeded(8), 0, { slot: "weapon", tier: 2, level: 2 });
+  g.drop(0, 0, "item", { item: weapon });
+  g.pickup(g.drops.at(-1));
+  const gain = g.quickEquipOffer().gain;
+  const tap = (id) => {
+    const button = v.buttons.find((b) => b.id === id);
+    assert.ok(button && !button.disabled);
+    v.click(button.x + button.w / 2, button.y + button.h / 2);
+    v.draw();
+  };
+  v.draw();
+  assert.ok(texts.includes(`装备 +${gain}`));
+  assert.notEqual(p.equipped.weapon, weapon.uid);
+  tap("quickEquip");
+  assert.equal(p.equipped.weapon, weapon.uid);
+  assert.ok(!v.buttons.some((b) => b.id === "quickEquip"));
+  p.gems["ruby:1"] = 1;
+  v.open("forge");
+  v.forgeTab = "socket";
+  v.draw();
+  const { before, after } = g.previewSocket(weapon.uid, "ruby:1");
+  tap("socketNow");
+  assert.match(v.dialog.message, new RegExp(`角色武力 ${before} → ${after}（\\+${after - before}）`));
+  assert.deepEqual(weapon.gems, []);
+  tap("confirmNo");
+  assert.equal(p.gems["ruby:1"], 1);
+  tap("socketNow");
+  tap("confirmYes");
+  assert.deepEqual(weapon.gems, ["ruby:1"]);
+  assert.equal(g.stats.power, after);
+});
 test("multitouch movement stays held while another finger casts or releases a skill", () => {
   const { g, v } = setup();
   g.start();
