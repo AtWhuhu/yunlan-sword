@@ -1,35 +1,31 @@
-"""Generate two short original combat cues without external samples."""
-import math
-from pathlib import Path
-import random
-import struct
-import subprocess
+"""Generate two crisp, punchy organic combat cues (hit crunch & pack clear).
 
-assets = Path(__file__).resolve().parents[1] / "assets"
-rate = 22050
-rng = random.Random(93823)
+Run with: /usr/bin/python3 scripts/compose-combat-cues.py
+"""
+import numpy as np
+from compose_music import RENDER_SR, bandpass, synth_dsp_sfx, synth_midi_sfx
+
+rng = np.random.default_rng(93823)
 
 
-def crunch(t):
-    thud = math.sin(math.tau * (178 * t - 305 * t * t)) * math.exp(-52 * t)
-    grit = rng.uniform(-1, 1) * math.exp(-75 * t)
-    return (0.46 * thud + 0.36 * grit) * min(1, t * 1800)
+def fx_crunch(n):
+    t = np.arange(n) / RENDER_SR
+    body = np.sin(2 * np.pi * (165 * t - 260 * t * t)) * np.exp(-44 * t) * 0.55
+    snap = bandpass(rng.normal(size=n), 950, 4600) * np.exp(-62 * t) * 0.45
+    atk = np.minimum(1.0, t * 1800)
+    s = (body + snap) * atk
+    return np.column_stack([s, s])
 
 
-def pack_clear(t):
-    sweep = math.sin(math.tau * (110 * t - 155 * t * t)) * math.exp(-19 * t)
-    ring = sum(
-        math.sin(math.tau * f * (t - at)) * math.exp(-22 * (t - at))
-        * min(1, (t - at) * 300)
-        for f, at in [(440, 0.025), (659, 0.052), (880, 0.081)] if t > at
-    )
-    return 0.45 * sweep + 0.18 * ring
+def sfx_pack_clear(song):
+    song.program(0, 116, pan=64, vol=110, reverb=64)  # Taiko punch
+    song.program(1, 8, pan=68, vol=98, reverb=78)     # Celesta clear ring
+    song.note(0, 45, 0.0, 0.25, 108)
+    for i, p in enumerate([74, 81, 86]):
+        song.note(1, p, 0.03 + i * 0.055, 0.35, 84 + i * 6)
 
 
-for name, cue, duration in [("crunch", crunch, 0.115), ("pack-clear", pack_clear, 0.29)]:
-    pcm = b"".join(struct.pack("<h", int(30000 * cue(i / rate))) for i in range(int(rate * duration)))
-    subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(rate), "-ac", "1",
-         "-i", "pipe:0", "-codec:a", "libmp3lame", "-q:a", "5", str(assets / f"sfx-{name}.mp3")],
-        input=pcm, check=True,
-    )
+if __name__ == "__main__":
+    synth_dsp_sfx("crunch", 0.12, fx_crunch)
+    synth_midi_sfx("pack-clear", 0.32, sfx_pack_clear)
+    print("Composed crisp organic combat cues")

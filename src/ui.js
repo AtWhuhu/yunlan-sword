@@ -229,7 +229,7 @@ export class Painter {
   }
   gearIcon(slot, x, y, size = 32, color = C.gold, options = {}) {
     drawItemIcon(this, () => this.rawGearIcon(slot,x,y,size,color,options), x,y,size,color,
-      {...options,outlined:!!this.assets.cloudwakeIcons?.width});
+      {...options,outlined:!!(this.assets.cloudwakeIcons?.width || this.assets.cloudwakeSkills?.width)});
   }
   rawGearIcon(slot, x, y, size = 32, color = C.gold, options = {}) {
     const gemIndex=Object.values(GEM_TYPES).findIndex(g=>g.color.toLowerCase()===String(color).toLowerCase());
@@ -239,9 +239,30 @@ export class Painter {
       this.ctx.drawImage(this.assets.cloudwakeGems,gemIndex%2*256,Math.floor(gemIndex/2)*256,
         256,256,x-n/2,y-n/2,n,n);return;
     }
+    const skillIndex = {
+      cleave: 0, orbit: 1, meteor: 2,
+      chain: 3, thunder: 3, storm: 4, judgment: 5,
+      thrust: 6, spin: 7, dragon: 8,
+    }[slot];
+    if (skillIndex !== undefined && this.assets.cloudwakeSkills?.width) {
+      const n = size * 1.32, cell = this.assets.cloudwakeSkills.width / 3;
+      drawSpriteOutline(this, this.assets.cloudwakeSkillOutlines, skillIndex, 3, 3, x, y, n, options.tier ?? effectTier(color));
+      this.ctx.drawImage(
+        this.assets.cloudwakeSkills,
+        (skillIndex % 3) * cell,
+        Math.floor(skillIndex / 3) * cell,
+        cell,
+        cell,
+        x - n / 2,
+        y - n / 2,
+        n,
+        n,
+      );
+      return;
+    }
     const atlas = this.assets.cloudwakeIcons;
-    const index = {weapon:0,sword:0,robe:1,crown:2,boots:3,ring:4,charm:5,coins:6,
-      crystal:7,flight:8,pet:9,mind:10,forge:11,story:12,potion:13,map:14,orbit:15}[slot];
+    const index = {weapon:0,sword:0,cleave:0,thrust:0,robe:1,crown:2,boots:3,ring:4,charm:5,coins:6,
+      crystal:7,flight:8,pet:9,mind:10,forge:11,story:12,potion:13,map:14,orbit:15,storm:15,spin:15}[slot];
     if(atlas?.width && index !== undefined) {
       const n = size * 1.30;
       drawSpriteOutline(this,this.assets.cloudwakeIconOutlines,index,4,4,x,y,n,options.tier??effectTier(color));

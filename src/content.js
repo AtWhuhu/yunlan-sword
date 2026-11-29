@@ -29,7 +29,7 @@ export const CLASSES = [
         cost: 20,
         cd: 5,
         factor: 2.4,
-        icon: "sword",
+        icon: "cleave",
       },
       {
         id: "orbit",
@@ -69,7 +69,7 @@ export const CLASSES = [
         cost: 22,
         cd: 5.5,
         factor: 2.8,
-        icon: "thunder",
+        icon: "chain",
       },
       {
         id: "storm",
@@ -78,7 +78,7 @@ export const CLASSES = [
         cost: 30,
         cd: 13,
         factor: 0.85,
-        icon: "orbit",
+        icon: "storm",
       },
       {
         id: "judgment",
@@ -87,7 +87,7 @@ export const CLASSES = [
         cost: 44,
         cd: 23,
         factor: 3,
-        icon: "meteor",
+        icon: "judgment",
       },
     ],
   },
@@ -109,7 +109,7 @@ export const CLASSES = [
         cost: 18,
         cd: 4.8,
         factor: 3.1,
-        icon: "sword",
+        icon: "thrust",
       },
       {
         id: "spin",
@@ -118,7 +118,7 @@ export const CLASSES = [
         cost: 29,
         cd: 11.5,
         factor: 3.8,
-        icon: "orbit",
+        icon: "spin",
       },
       {
         id: "dragon",
@@ -127,7 +127,7 @@ export const CLASSES = [
         cost: 43,
         cd: 22,
         factor: 5.6,
-        icon: "meteor",
+        icon: "dragon",
       },
     ],
   },
@@ -136,7 +136,7 @@ export const REGIONS = [
   {
     name: "青崖古庭",
     subtitle: "山门旧事",
-    terrain: 1,
+    terrain: 0,
     color: "#90c7a7",
     tree: 1,
     boss: "镇庭墨将",
@@ -148,7 +148,7 @@ export const REGIONS = [
   {
     name: "碧篁幽林",
     subtitle: "木灵异变",
-    terrain: 0,
+    terrain: 1,
     color: "#91d48b",
     tree: 0,
     boss: "千根木魁",
@@ -184,7 +184,7 @@ export const REGIONS = [
   {
     name: "浮岚天阙",
     subtitle: "云阶问心",
-    terrain: 1,
+    terrain: 4,
     color: "#eee3af",
     tree: 1,
     boss: "金翎天卫",
@@ -196,7 +196,7 @@ export const REGIONS = [
   {
     name: "玄潮归墟",
     subtitle: "海底来信",
-    terrain: 2,
+    terrain: 5,
     color: "#8ecbdb",
     tree: 0,
     boss: "沧渊潮龙",

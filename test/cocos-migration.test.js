@@ -50,12 +50,24 @@ async function builtCreatorModules(target) {
     return exports;
   };
 }
+function jpegSize(data) {
+  for(let i=2;i+9<data.length;){
+    if(data[i]!==0xff){i++;continue;}
+    const marker=data[i+1];
+    if((marker>=0xc0&&marker<=0xc3)||(marker>=0xc5&&marker<=0xc7)||(marker>=0xc9&&marker<=0xcb)||(marker>=0xcd&&marker<=0xcf))
+      return {width:data.readUInt16BE(i+7),height:data.readUInt16BE(i+5)};
+    const len=data.readUInt16BE(i+2);
+    if(len<2)break;
+    i+=2+len;
+  }
+  return {width:1024,height:1536};
+}
 async function artAssets() {
   const m=await manifest(),assets={error:false};
   for(const [name,resource] of Object.entries(m.resources)) {
     const record=m.assets.find(r=>r.target.includes('/'+resource.bundle+'/'+resource.path+'.'));
     const data=await readFile(new URL('../'+record.source,import.meta.url));
-    assets[name]=data[0]===137?{width:data.readUInt32BE(16),height:data.readUInt32BE(20)}:{width:1024,height:1536};
+    assets[name]=data[0]===137?{width:data.readUInt32BE(16),height:data.readUInt32BE(20)}:jpegSize(data);
   }
   return assets;
 }
@@ -76,7 +88,7 @@ function tap(v,id) {
   v.pointerDown(1,b.x+b.w/2,b.y+b.h/2+v.contentOffset());v.pointerUp(1);
 }
 test('Creator staging retains every source byte and all rules/layout inputs',async()=>{
-  const m=await manifest();assert.equal(Object.keys(m.resources).length,16);
+  const m=await manifest();assert.equal(Object.keys(m.resources).length,17);
   for(const r of m.assets) {
     const source=await readFile(new URL('../'+r.source,import.meta.url));
     const target=await readFile(new URL('../'+r.target,import.meta.url));

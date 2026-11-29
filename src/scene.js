@@ -13,6 +13,20 @@ import { altarHoldTime } from "./combat-balance.js";
 import { drawThreeBridges } from "./three-bridges-art.js";
 import { drawSpiritBoat } from "./spirit-boat-art.js";
 const TAU = Math.PI * 2;
+// Each of the 6 regions uses thematic monsters across all 12 cells of cloudwake-actors:
+// [skin0, skin1, skin2, skin3, elite]
+const REGION_ACTORS = [
+  [1, 4, 2, 9, 6],   // 青崖古庭: boar, wolf, spear imp, lantern wisp, crystal golem
+  [10, 8, 5, 9, 6],  // 碧篁幽林: thorn sprite, beetle, spirit fox, lantern wisp, crystal golem
+  [0, 5, 11, 3, 7],  // 霜华废墟: crystal cub, spirit fox, shadow bat, cloud orb, spirit bell
+  [1, 8, 2, 10, 6],  // 赤砂地脉: boar, beetle, spear imp, coral sprite, crystal golem
+  [3, 11, 2, 9, 7],  // 浮岚天阙: cloud orb, shadow bat, spear imp, lantern wisp, spirit bell
+  [0, 10, 8, 3, 7],  // 玄潮归墟: crystal cub, coral sprite, beetle, cloud orb, spirit bell
+];
+export function enemyActorIndex(region, skin = 0, elite = false) {
+  const row = REGION_ACTORS[region] || REGION_ACTORS[0];
+  return elite ? row[4] : row[skin % 4] ?? row[0];
+}
 export class Scene extends Painter {
   pos(x, y, z = 0) {
     const p=project(x,y,z,this.game.camera);
@@ -499,15 +513,7 @@ export class Scene extends Painter {
       ? ["bosses", g.stage.region, 3, 320, 320]
       : [
           "actors",
-          e.elite
-            ? 6
-            : e.skin === 0
-              ? 4
-              : e.skin === 1
-                ? 5
-                : e.skin === 2
-                  ? 6
-                  : 5,
+          enemyActorIndex(g.stage.region, e.skin, e.elite),
           4,
           256,
           320,
