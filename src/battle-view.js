@@ -3,6 +3,7 @@ import { REALMS } from "./content.js";
 import { SLOTS, SLOT_NAMES, QUALITY } from "./equipment.js";
 import { range, clamp } from "./world.js";
 import { qualityFrame } from "./item-effects.js";
+import { storyReady } from "./story.js";
 
 const height=v=>v.viewportHeight||800;
 export const battleDockY=v=>height(v)-72;
@@ -23,6 +24,17 @@ export function closeBattleDrawer(v) {
   v.battleGearOpen=false;v.battleMoreOpen=false;
   v.game.uiPaused=!!(v.panel||v.itemId||v.dialog);
 }
+function guideBattle(v) {
+  const g=v.game;
+  if(g.mission.finished){g.mode="victory";return;}
+  if(g.inCamp&&storyReady(g.profile)){v.open("story");return;}
+  const o=g.objective(),target=o.waypoint||o.target;
+  if(g.inCamp&&target&&range(target,g.player)<145){v.open("map");return;}
+  if(target){g.moveTo(target.x,target.y);return;}
+  if(g.mission.farm&&!g.farmRun){v.open("bag");return;}
+  g.notify(g.mission.challenge?"守住此处，等待下一波来敌":
+    g.stage.type==="survive"?"守住此处，直到历练计时结束":"暂未发现目标，留意下一批来敌");
+}
 export function drawBattleHud(v) {
   const g=v.game,p=g.profile,c=v.ctx,h=height(v);
   const shade=c.createLinearGradient(0,0,0,180);
@@ -41,17 +53,13 @@ export function drawBattleHud(v) {
   v.circle(312,121,22,"#24334adf","#d0c8e45e");v.gearIcon("map",312,121,25);
   v.hotspot("minimap",287,96,50,50,()=>v.open("map"));
   v.button("pause","Ⅱ",360,98,49,46,()=>g.pause(),"secondary");
-  const o=g.objective();plate(v,15,105,270,55,12);
-  v.text(o.title,29,121,12,C.ink,"left","600");
-  v.text(o.detail.length>21?o.detail.slice(0,20)+"…":o.detail,29,143,10,C.muted);
-  v.hotspot("questinfo",15,105,211,55,()=>v.open(g.inCamp?"map":"story"));
-  v.button("navigate",g.mission.finished?"捷报":"引路 ›",230,110,49,44,()=>{
-    if(g.mission.finished)g.mode="victory";
-    else if(o.target){const t=o.waypoint||o.target;g.moveTo(t.x,t.y);}
-    else v.open("map");
-  },"secondary");
+  const o=g.objective();plate(v,15,105,270,81,12);
+  v.text(o.title,29,128,14,C.ink,"left","600");
+  v.wrap(o.detail,29,155,238,13,C.ink,17);
+  v.hotspot("questinfo",15,105,270,81,()=>v.open(g.inCamp?"map":"story"));
+  v.button("navigate",g.mission.finished?"捷报":"引路",222,108,57,38,()=>guideBattle(v),"secondary");
   const boss=g.enemies.find(e=>e.boss&&e.hp>0);
-  if(boss){plate(v,92,171,248,31,10);v.text(g.region.boss,216,180,10,C.gold,"center");v.bar(104,191,224,5,boss.hp/boss.maxHP,"#e5a29a");}
+  if(boss){plate(v,92,197,248,31,10);v.text(g.region.boss,216,206,10,C.gold,"center");v.bar(104,217,224,5,boss.hp/boss.maxHP,"#e5a29a");}
   const waypoint=o.waypoint||o.target;
   if(waypoint&&range(waypoint,g.player)>120&&!boss) {
     const target=v.pos(waypoint.x,waypoint.y),hero=v.pos(g.player.x,g.player.y),
@@ -62,6 +70,10 @@ export function drawBattleHud(v) {
   if(v.battleGearOpen)drawBattleEquipment(v);
   else if(v.battleMoreOpen)drawMore(v);
   else if(v.battleSkillsOpen)drawSkills(v);
+  else if(g.active&&!p.movementHintSeen) {
+    plate(v,121,h-220,190,36,10);
+    v.text("按住空地拖动行走",216,h-202,14,C.ink,"center");
+  }
   drawDock(v);
   if(g.inCamp) {
     const near=g.world.objects.find(o=>range(o,g.player)<145);
@@ -73,14 +85,16 @@ export function drawBattleHud(v) {
 }
 function drawDock(v) {
   const y=battleDockY(v),g=v.game;plate(v,15,y,402,51,16);
-  for(const x of [143,297])v.line({x,y:y+15},{x,y:y+37},"#d2cce135");
-  v.gearIcon("robe",47,y+25,25);v.text("装备",72,y+25,13,v.battleGearOpen?C.gold:C.ink);
-  v.hotspot("battleGearToggle",15,y,128,51,()=>toggle(v,"gear"));
-  v.gearIcon("mind",174,y+25,25);v.text("法诀",197,y+25,13,C.ink);
-  v.text(g.profile.settings.autoSkills?"· 自动":"· 手动",232,y+25,10,g.profile.settings.autoSkills?"#b9dccc":C.muted);
-  v.hotspot("battleSkillsToggle",145,y,150,51,()=>toggle(v,"skills"));
-  v.text("···  更多",355,y+25,13,v.battleMoreOpen?C.gold:C.ink,"center");
-  v.hotspot("battleMoreToggle",299,y,118,51,()=>toggle(v,"more"));
+  for(const x of [109,237,344])v.line({x,y:y+15},{x,y:y+37},"#d2cce135");
+  v.gearIcon("robe",42,y+25,25);v.text("装备",64,y+25,13,v.battleGearOpen?C.gold:C.ink);
+  v.hotspot("battleGearToggle",15,y,94,51,()=>toggle(v,"gear"));
+  v.gearIcon("mind",131,y+25,25);v.text("法诀",151,y+25,13,C.ink);
+  v.text(g.profile.settings.autoSkills?"· 自动":"· 手动",183,y+25,10,g.profile.settings.autoSkills?"#b9dccc":C.muted);
+  v.hotspot("battleSkillsToggle",109,y,128,51,()=>toggle(v,"skills"));
+  v.button("battlePotion",`回春丹 ×${g.profile.potions}`,241,y+4,98,42,()=>g.usePotion(),"secondary",
+    !g.active||g.potionCooldown>0);
+  v.text("··· 更多",380,y+25,13,v.battleMoreOpen?C.gold:C.ink,"center");
+  v.hotspot("battleMoreToggle",344,y,73,51,()=>toggle(v,"more"));
 }
 export function drawBattleEquipment(v) {
   const y=battleGearY(v),p=v.game.profile;plate(v,13,y,406,282,20);
@@ -126,6 +140,5 @@ function drawMore(v) {
   entries.forEach(([id,name,icon],i)=>{const x=29+i%3*128,yy=y+81+Math.floor(i/3)*64;
     v.rect(x,yy,118,56,10,"#23304c99","#c9c5dd38");v.gearIcon(icon,x+25,yy+27,26);v.text(name,x+47,yy+27,12,C.ink);
     v.hotspot(`battleEntry${id}`,x,yy,118,56,()=>v.open(id));});
-  v.button("battlePotion",`回春丹 ${p.potions}`,30,y+283,177,43,()=>{closeBattleDrawer(v);g.usePotion();},"secondary");
-  v.button("recall","保存并归宗",222,y+283,177,43,()=>v.confirm("返回宗门","已拾取物品保留，当前历练需要重试。",()=>{g.returnCamp();v.close();}),"secondary");
+  v.button("recall","保存并归宗",30,y+283,369,43,()=>v.confirm("返回宗门","已拾取物品保留，当前历练需要重试。",()=>{g.returnCamp();v.close();}),"secondary");
 }

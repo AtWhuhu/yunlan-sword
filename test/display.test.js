@@ -41,6 +41,67 @@ test("a tap navigates, dragging moves until release, cancellation never becomes 
   v.pointerDown(3,200,400);v.pointerCancel(3);assert.equal(g.moveTarget,null);
   const charges=g.dodgeCharges;v.key("Space",true);v.key("Space",false);assert.equal(g.dodgeCharges,charges);
 });
+test("the battlefield hint stays through taps and disappears after the first saved drag",()=>{
+  const {g,v,calls}=setup(),hint="按住空地拖动行走";
+  const showsHint=view=>{
+    calls.length=0;
+    view.draw();
+    return calls.some(([fn,text])=>fn==="fillText"&&text===hint);
+  };
+  assert.ok(showsHint(v));
+  v.pointerDown(1,216,350);v.pointerMove(1,220,350);v.pointerUp(1);
+  assert.ok(showsHint(v));
+  v.pointerDown(2,216,350);v.pointerMove(2,245,350);v.pointerUp(2);
+  assert.ok(!showsHint(v));
+  const restored=new Game(JSON.parse(JSON.stringify(g.toSave())),seeded(9));
+  restored.start();
+  assert.ok(!showsHint(new View(v.canvas,restored)));
+});
+test("the battle dock uses and counts potions without opening a drawer",()=>{
+  const {g,v,calls}=setup();
+  const initial=g.profile.potions;
+  g.player.hp=g.stats.hp*.3;
+  v.draw();
+  tap(v,"battlePotion");
+  assert.equal(g.profile.potions,initial-1);
+  assert.ok(g.player.hp>g.stats.hp*.3);
+  calls.length=0;
+  v.draw();
+  assert.ok(calls.some(([fn,value])=>fn==="fillText"&&value===`回春丹 ×${initial-1}`));
+  assert.ok(v.buttons.find(b=>b.id==="battlePotion").disabled);
+  tap(v,"battleMoreToggle");v.draw();
+  assert.equal(v.buttons.filter(b=>b.id==="battlePotion").length,1);
+});
+test("引路 follows the current hunt target and sends camp players to a ready story reward",()=>{
+  const {g,v}=setup();
+  v.draw();
+  assert.equal(g.objective().target,g.nearest(Infinity));
+  tap(v,"navigate");
+  assert.ok(g.moveTarget);
+  assert.equal(v.panel,null);
+  g.profile.unlocked=6;
+  g.enter(6);
+  v.draw();tap(v,"navigate");
+  assert.equal(g.moveTarget,null);
+  assert.match(g.notices[0].text,/直到历练计时结束/);
+  g.returnCamp();
+  g.profile.completed=[0];
+  v.draw();tap(v,"navigate");v.draw();
+  assert.equal(v.panel,"story");
+  assert.ok(!v.buttons.find(b=>b.id==="story-0-0").disabled);
+});
+test("long objective guidance wraps without dropping text at portrait size",()=>{
+  const {g,v,ctx,calls}=setup();
+  v.viewportHeight=936;g.viewportHeight=936;
+  g.mission.farm=true;
+  ctx.measureText=s=>({width:[...s].reduce((n,ch)=>n+(/\p{Script=Han}/u.test(ch)?13:7),0)});
+  const lines=[];
+  v.draw();
+  for(const [fn,value,x,y] of calls)
+    if(fn==="fillText"&&x===29&&y>=155&&y<186)lines.push(value);
+  assert.ok(lines.length>1);
+  assert.equal(lines.join(""),g.objective().detail);
+});
 test("drawers dismiss by downward swipe and UI taps do not issue world navigation",()=>{
   const {g,v}=setup();v.draw();tap(v,"battleGearToggle");v.draw();
   v.pointerDown(1,210,440);v.pointerMove(1,210,490);v.pointerUp(1);v.draw();

@@ -1886,7 +1886,9 @@ export class Game {
         ratio:
           Math.min(1, m.kills / s.target) * 0.8 +
           ((m.commanders || 0) / (1 + Math.floor(s.region / 2))) * 0.2,
-        target: this.enemies.find((e) => e.huntCaptain && e.hp > 0),
+        target:
+          this.enemies.find((e) => e.huntCaptain && e.hp > 0 && e.aggro !== "return") ||
+          this.nearest(Infinity),
       };
     if (s.type === "survive")
       return {

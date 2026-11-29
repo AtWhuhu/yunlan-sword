@@ -86,4 +86,21 @@ test("story is reachable from the map and its first ready reward has a visible a
   v.open("story");
   v.draw();
   assert.ok(v.buttons.some((b) => b.id === "story-0-0"));
+  g.profile.completed = [0, 2, 7, 8, 10];
+  for (const node of STORY_NODES.slice(0, 4)) assert.ok(g.claimStory(node.id).done);
+  v.draw();
+  v.buttons.find((b) => b.id === "tab5").action();
+  assert.equal(v.storyChapter, 5);
+  v.close();
+  const button = v.button.bind(v);
+  const primary = [];
+  v.button = (...args) => {
+    if (args[7] === "primary") primary.push(args[0]);
+    button(...args);
+  };
+  v.open("story");
+  v.draw();
+  assert.equal(v.storyChapter, 1);
+  assert.deepEqual(primary, ["story-1-1"]);
+  assert.equal(v.buttons.find((b) => b.id === "story-1-1").disabled, false);
 });
