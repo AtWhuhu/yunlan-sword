@@ -30,25 +30,48 @@ export function skillLights(game, project, qualityColor, width, height, limit) {
       add(boat.x, boat.y, 9, 69, hit ? '#ff9a86' : '#ffd4ac', hit ? .33 : .24, 47);
     }
   }
+  const spellColor = {
+    cleave: '#88ffd4',
+    orbit: '#96ffe0',
+    meteor: '#c4ffb8',
+    chain: '#c996ff',
+    storm: '#b882ff',
+    judgment: '#d7a8ff',
+    thrust: '#ffc078',
+    spin: '#ffa35c',
+    dragon: '#ffb963',
+  };
   for (const f of game.effects) {
     const life = Math.max(0, Math.min(1, f.life / f.max));
-    const color = f.type === 'castEcho' ? game.cls.color :
-      (f.color !== game.cls.color && f.color) || qualityColor(f.tier) || game.cls.color;
+    const color = f.type === 'castEcho'
+      ? (spellColor[f.spell] || game.cls.color)
+      : (f.color !== game.cls.color && f.color) || qualityColor(f.tier) || game.cls.color;
     if (f.type === 'castEcho') {
-      add(f.x, f.y, 30, 115, color, .78 * life);
+      const ranged = ['meteor', 'storm', 'judgment', 'chain'].includes(f.spell) &&
+        Number.isFinite(f.tx) && Number.isFinite(f.ty);
+      const lx = ranged ? (f.x * .3 + f.tx * .7) : f.x;
+      const ly = ranged ? (f.y * .3 + f.ty * .7) : f.y;
+      const flicker = f.style === 'thunder' ? (.88 + .12 * Math.sin(game.visualTime * 42)) : 1;
+      const radius = f.index === 2 ? 152 : f.index === 1 ? 132 : 118;
+      add(lx, ly, f.spell === 'judgment' || f.spell === 'meteor' ? 46 : 30,
+        radius, color, .84 * life * flicker);
     } else if (['lightning', 'slash', 'spin', 'thrust', 'meteor', 'judgment', 'seal'].includes(f.type)) {
-      add(f.tx ?? f.x, f.ty ?? f.y, f.type === 'judgment' ? 52 : 20,
-        Math.min(160, 55 + (f.r || 80) * .35), color, .46 * life);
+      const flicker = f.type === 'lightning' || f.type === 'judgment'
+        ? (.86 + .14 * Math.sin(game.visualTime * 48)) : 1;
+      add(f.tx ?? f.x, f.ty ?? f.y, f.type === 'judgment' ? 54 : 22,
+        Math.min(172, 62 + (f.r || 80) * .38), color, .54 * life * flicker);
     }
   }
   for (const a of game.areas) {
-    add(a.x, a.y, 15, Math.min(155, a.r * .6 + 25), qualityColor(a.tier) || game.cls.color,
-      .2 + .045 * Math.sin(game.visualTime * 8));
+    const areaColor = a.kind === 'storm' ? '#c292ff' : a.kind === 'orbit' ? '#8cffd0' : (qualityColor(a.tier) || game.cls.color);
+    add(a.x, a.y, 16, Math.min(165, a.r * .65 + 28), areaColor,
+      .24 + .06 * Math.sin(game.visualTime * 9));
   }
   for (const shot of game.projectiles) {
     if (shot.delay > 0 || shot.owner !== 'hero' || shot.tier === undefined) continue;
-    const radius = shot.boosted ? Math.min(110, 56 + (shot.width ?? 29) * .62) : 53;
-    add(shot.x, shot.y, 25, radius, qualityColor(shot.tier) || game.cls.color, shot.boosted ? .34 : .19);
+    const radius = shot.kind === 'dragon' ? 124 : shot.boosted ? Math.min(115, 58 + (shot.width ?? 29) * .64) : 54;
+    const shotColor = shot.kind === 'dragon' ? '#ffb55e' : (qualityColor(shot.tier) || game.cls.color);
+    add(shot.x, shot.y, 26, radius, shotColor, shot.boosted ? .38 : .21);
   }
   return lights.sort((a,b) => b.intensity - a.intensity).slice(0,limit);
 }

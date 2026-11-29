@@ -107,6 +107,7 @@ export function newProfile(classId = "sword", random = Math.random) {
       shake: true,
       pickup: true,
       autoSkills: true,
+      autoHunt: false,
       salvageFloor: 0,
     },
     checkpoint: null,
@@ -181,7 +182,9 @@ export function cleanProfile(raw) {
     p.settings[key] =
       key === "salvageFloor"
         ? integer(raw.settings?.[key], 0, 4)
-        : raw.settings?.[key] !== false;
+        : key === "autoHunt"
+          ? raw.settings?.[key] === true
+          : raw.settings?.[key] !== false;
   p.growth = cleanGrowth(raw.growth, p);
   p.farming = cleanFarming(raw.farming, p);
   p.progression = cleanProgression(raw.progression, p);

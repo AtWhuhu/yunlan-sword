@@ -49,14 +49,7 @@ export function updateFarming(g, dt) {
     }
   }
   if (distance < 370 && g.profile.settings.autoSkills) {
-    for (let i = 0; i < 3; i++)
-      if (
-        g.profile.skillLevels[g.profile.classId][i] > 0 &&
-        g.cooldowns[i] <= 0 &&
-        g.player.stamina >= g.cls.skills[i].cost
-      )
-        g.cast(i,{automatic:true});
-    if (g.profile.growth.artifact && g.artifactCooldown <= 0) g.castArtifact();
+    g.autoSkills();
   }
   if (
     distance < 100 &&

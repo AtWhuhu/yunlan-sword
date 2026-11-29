@@ -57,6 +57,15 @@ export function drawBattleHud(v) {
   v.circle(312,121,22,"#24334adf","#d0c8e45e");v.gearIcon("map",312,121,25);
   v.hotspot("minimap",287,96,50,50,()=>v.open("map"));
   v.button("pause","Ⅱ",360,98,49,46,()=>g.pause(),"secondary");
+  if(!g.inCamp&&!g.mission?.finished){
+    const hunting=!!p.settings.autoHunt;
+    v.button("autoHuntToggle",hunting?"寻怪中":"自动寻怪",295,152,114,34,()=>{
+      p.settings.autoHunt=!p.settings.autoHunt;
+      if(!p.settings.autoHunt){g.moveTarget=null;g.moveRoute=[];}
+      g.saveNow();
+      g.notify(p.settings.autoHunt?"已开启自动寻怪":"已关闭自动寻怪");
+    },hunting?"selected":"secondary");
+  }
   const o=g.objective();plate(v,15,105,270,81,12);
   v.text(o.title,29,128,14,C.ink,"left","600");
   v.wrap(o.detail.match(objectiveToken)||[],29,155,238,13,C.ink,17);

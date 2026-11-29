@@ -247,9 +247,9 @@ def master_and_save_mp3(
         data = np.tanh(data * (0.94 / peak * 1.15)) / np.tanh(1.15) * 0.92
 
     if loop:
-        # Short 15ms cosine edge micro-taper exceeds LAME's MDCT/resampler ringing
-        # window so non-gapless browser/WeChat MP3 decoders wrap with zero click.
-        taper = min(int(sr * 0.015), len(data) // 40)
+        # Short 22ms cosine edge micro-taper exceeds LAME's MDCT/resampler ringing
+        # window so even heavy Taiko downbeats wrap with zero audible click.
+        taper = min(int(sr * 0.022), len(data) // 40)
         if taper > 0:
             ramp = 0.5 * (1.0 - np.cos(np.pi * np.arange(taper) / taper))[:, None]
             data[:taper] *= ramp
@@ -698,6 +698,247 @@ def build_boss(song: MidiSong, off: float):
         song.expressive_note(0, p, off + bar * 4 + bt, dur, vel, slide=slide, vib=0.16)
 
 
+def build_frost(song: MidiSong, off: float):
+    """霜华废墟 (Frostblossom Ruins) — Crystalline F# minor pentatonic, 78 BPM, 12 bars (~36.9s)."""
+    if off == 0:
+        song.program(0, 77, pan=54, vol=102, reverb=92, chorus=28)   # Shakuhachi (Lonely winter Xiao)
+        song.program(1, 8, pan=84, vol=88, reverb=94, chorus=34)     # Celesta (Falling snow crystals)
+        song.program(2, 46, pan=40, vol=86, reverb=88, chorus=22)    # Orchestral Harp (Glacial ripples)
+        song.program(3, 49, pan=64, vol=68, reverb=96, chorus=36)    # Slow Strings (Cold mist pad)
+        song.program(4, 42, pan=48, vol=72, reverb=74, chorus=12)    # Cello anchor
+        song.program(5, 11, pan=94, vol=64, reverb=94, chorus=32)    # Vibraphone frost shimmer
+        song.program(6, 14, pan=30, vol=58, reverb=96, chorus=20)    # Distant temple bell
+
+    # F# minor pentatonic: F#4=66, A4=69, B4=71, C#5=73, E5=76, F#5=78, A5=81
+    chords = [
+        (42, [54, 57, 61, 66]), (45, [57, 61, 64, 69]), (47, [59, 62, 66, 71]), (49, [61, 64, 68, 73]),
+        (42, [54, 57, 61, 66]), (38, [50, 57, 62, 66]), (40, [52, 59, 64, 68]), (49, [61, 64, 68, 73]),
+        (47, [59, 66, 71, 74]), (45, [57, 64, 69, 73]), (40, [52, 59, 64, 71]), (42, [54, 61, 66, 69]),
+    ]
+    xiao_lead = [
+        (0, 0.5, 73, 1.5, 78, -1.0), (0, 2.0, 76, 1.0, 82, 0), (0, 3.0, 78, 1.8, 84, 0.5),
+        (1, 1.0, 76, 1.5, 78, 0), (1, 2.5, 73, 1.4, 74, -0.5),
+        (2, 0.0, 71, 1.5, 76, -0.5), (2, 1.5, 73, 1.0, 80, 0), (2, 2.5, 76, 1.5, 82, 0),
+        (3, 0.0, 73, 2.8, 76, 0),
+        (4, 0.5, 78, 1.5, 84, -1.0), (4, 2.0, 81, 1.0, 88, 0), (4, 3.0, 78, 1.0, 82, 0),
+        (5, 0.0, 76, 1.5, 80, 0), (5, 1.5, 73, 1.0, 76, 0), (5, 2.5, 71, 1.5, 74, -0.5),
+        (6, 0.0, 73, 2.0, 78, 0), (6, 2.0, 71, 1.8, 74, 0),
+        (7, 0.0, 68, 2.5, 72, 0),
+        (8, 0.5, 74, 1.5, 82, -0.5), (8, 2.0, 73, 1.0, 78, 0), (8, 3.0, 71, 1.0, 76, 0),
+        (9, 0.0, 73, 1.5, 80, 0), (9, 1.5, 76, 1.0, 82, 0), (9, 2.5, 73, 1.4, 76, 0),
+        (10, 0.0, 71, 1.5, 74, -0.5), (10, 1.5, 69, 1.0, 72, 0), (10, 2.5, 68, 1.4, 70, 0),
+        (11, 0.0, 66, 2.8, 74, 0),
+    ]
+    for bar, (bass, notes) in enumerate(chords):
+        b0 = off + bar * 4
+        song.cc(3, b0, 11, 74)
+        song.cc(3, b0 + 2.0, 11, 98)
+        song.cc(3, b0 + 3.8, 11, 72)
+        for p in notes[:3]:
+            song.note(3, p, b0, 4.1, 54)
+        song.note(4, bass, b0, 3.8, 66)
+        # Crystalline snow-drop Celesta pattern
+        snow = [notes[3] + 12, notes[2] + 12, notes[1] + 12, notes[3] + 12, notes[2] + 12, notes[0] + 12]
+        for k, bt in enumerate([0.0, 0.75, 1.5, 2.0, 2.75, 3.5]):
+            song.note(1, snow[k], b0 + bt, 1.1, 66 if k in (0, 3) else 52)
+        # Glacial Harp arpeggios
+        for k, idx in enumerate([0, 1, 2, 3, 2, 1, 3, 2]):
+            song.note(2, notes[idx], b0 + k * 0.5, 1.2, 62 if k % 4 == 0 else 48)
+        if bar % 2 == 1:
+            song.note(5, notes[3] + 12, b0 + 2.0, 2.4, 56)
+        if bar in (0, 4, 8):
+            song.note(6, notes[0] + 12, b0, 3.4, 58)
+        if bar in (3, 7, 11):
+            song.gliss(2, [81, 78, 76, 73, 71, 69, 66], b0 + 3.0, 0.85, 60)
+
+    for bar, bt, p, dur, vel, slide in xiao_lead:
+        song.expressive_note(0, p, off + bar * 4 + bt, dur, vel, slide=slide, vib=0.14)
+
+
+def build_volcano(song: MidiSong, off: float):
+    """赤砂地脉 (Crimson Forge Veins) — Fiery D Phrygian/pentatonic, 112 BPM, 16 bars (~34.3s)."""
+    if off == 0:
+        song.program(0, 110, pan=58, vol=102, reverb=70, chorus=24)  # Fiddle (Blazing Erhu lead)
+        song.program(1, 73, pan=74, vol=92, reverb=72, chorus=20)    # Concert Flute (High fire wind)
+        song.program(2, 106, pan=90, vol=98, reverb=54, chorus=12)   # Shamisen (Forge Pipa riffs)
+        song.program(3, 48, pan=64, vol=82, reverb=74, chorus=24)    # String Ensemble 1
+        song.program(4, 43, pan=48, vol=92, reverb=54, chorus=8)     # Contrabass molten pulse
+        song.program(5, 116, pan=64, vol=114, reverb=66, chorus=0)   # Heavy Taiko furnace drum
+        song.program(6, 47, pan=40, vol=94, reverb=70, chorus=0)     # Timpani magma rumble
+        song.program(7, 14, pan=82, vol=86, reverb=84, chorus=16)    # Anvil Tubular Bell
+        song.program(9, 0, pan=64, vol=78, reverb=56, chorus=0)      # Percussion/cymbals
+
+    # D Phrygian / minor: Dm - Eb - Dm - C - Bb - A - Dm - A | Gm - Eb - Dm - C - Bb - Eb - C - A
+    chords = [
+        (38, [50, 57, 62, 65]), (39, [51, 55, 58, 63]), (38, [50, 57, 62, 65]), (36, [48, 55, 60, 64]),
+        (34, [46, 53, 58, 62]), (33, [45, 52, 57, 61]), (38, [50, 57, 62, 65]), (33, [45, 52, 57, 64]),
+        (43, [55, 58, 62, 67]), (39, [51, 58, 63, 67]), (38, [50, 57, 62, 65]), (36, [48, 55, 60, 67]),
+        (34, [46, 53, 58, 65]), (39, [51, 55, 58, 67]), (36, [48, 55, 60, 64]), (33, [45, 52, 57, 61]),
+    ]
+    erhu_lead = [
+        (0, 0.0, 74, 1.0, 96, -1.0), (0, 1.0, 77, 0.5, 92, 0), (0, 1.5, 74, 1.0, 94, 0), (0, 2.5, 75, 1.5, 98, 0.5),
+        (1, 0.0, 74, 1.0, 92, 0), (1, 1.0, 72, 1.0, 90, 0), (1, 2.0, 69, 2.0, 94, -0.5),
+        (2, 0.0, 74, 1.0, 96, 0), (2, 1.0, 77, 1.0, 98, 0), (2, 2.0, 79, 2.0, 102, 0.5),
+        (3, 0.0, 77, 1.0, 94, 0), (3, 1.0, 76, 1.0, 92, 0), (3, 2.0, 72, 1.8, 90, 0),
+        (4, 0.0, 74, 1.5, 96, 0), (4, 1.5, 77, 1.0, 98, 0), (4, 2.5, 81, 1.5, 104, 0.5),
+        (5, 0.0, 79, 1.0, 96, 0), (5, 1.0, 77, 1.0, 94, 0), (5, 2.0, 76, 2.0, 96, 0),
+        (6, 0.0, 74, 1.5, 98, -0.5), (6, 1.5, 72, 1.0, 92, 0), (6, 2.5, 74, 1.5, 96, 0),
+        (7, 0.0, 73, 2.6, 94, 0),
+        (8, 0.0, 79, 1.5, 100, -1.0), (8, 1.5, 82, 1.0, 104, 0), (8, 2.5, 81, 1.5, 102, 0),
+        (9, 0.0, 79, 1.0, 98, 0), (9, 1.0, 75, 1.0, 96, 0), (9, 2.0, 79, 2.0, 100, 0),
+        (10, 0.0, 81, 1.0, 102, 0), (10, 1.0, 79, 1.0, 98, 0), (10, 2.0, 77, 1.0, 96, 0), (10, 3.0, 74, 1.0, 94, 0),
+        (11, 0.0, 76, 2.8, 96, 0.5),
+        (12, 0.0, 77, 1.5, 98, 0), (12, 1.5, 74, 1.0, 94, 0), (12, 2.5, 75, 1.5, 98, 0),
+        (13, 0.0, 79, 1.5, 102, 0), (13, 1.5, 77, 1.0, 98, 0), (13, 2.5, 75, 1.5, 96, 0),
+        (14, 0.0, 74, 1.0, 96, 0), (14, 1.0, 72, 1.0, 92, 0), (14, 2.0, 74, 1.8, 96, 0),
+        (15, 0.0, 73, 2.8, 94, 0),
+    ]
+    for bar, (bass, notes) in enumerate(chords):
+        b0 = off + bar * 4
+        # Heavy forge bass pulse
+        for bt, p, vel in [(0.0, bass, 98), (1.0, bass, 86), (1.75, bass + 7, 88), (2.0, bass, 94), (3.0, bass + 7, 86)]:
+            song.note(4, p, b0 + bt, 0.5, vel)
+        for bt in (0.0, 2.0, 3.5):
+            song.note(6, bass, b0 + bt, 0.5, 92 if bt == 0.0 else 80)
+        for p in notes[1:]:
+            song.note(3, p, b0, 2.0, 74 if bar < 8 else 82)
+            song.note(3, p, b0 + 2.0, 2.0, 70 if bar < 8 else 78)
+        # Fiery Shamisen syncopated pattern
+        for k, bt in enumerate([0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5]):
+            song.note(2, notes[k % 4] + 12, b0 + bt, 0.35, 92 if k % 2 == 0 else 76)
+        # High Flute fiery accents on bars 8-15
+        if bar >= 8 and bar % 2 == 0:
+            song.expressive_note(1, notes[3] + 12, b0 + 2.0, 1.8, 86, slide=-0.5, vib=0.14)
+        # Heavy forge Taiko rhythm (boom - boom-ba - boom!)
+        for bt, p, vel in [(0.0, 38, 112), (1.25, 43, 86), (2.0, 38, 104), (2.75, 43, 84), (3.25, 45, 92)]:
+            song.note(5, p, b0 + bt, 0.42, vel)
+        # Metallic forge anvil bell strikes
+        if bar in (0, 4, 8, 12):
+            song.note(7, 69 if bar in (0, 8) else 74, b0, 2.4, 82)
+            song.note(9, 52 if bar in (0, 8) else 49, b0, 1.4, 72)
+
+    for bar, bt, p, dur, vel, slide in erhu_lead:
+        song.expressive_note(0, p, off + bar * 4 + bt, dur, vel, slide=slide, vib=0.18)
+
+
+def build_sky(song: MidiSong, off: float):
+    """浮岚天阙 (Celestial Cloud Spire) — Radiant E major pentatonic, 96 BPM, 12 bars (~30.0s)."""
+    if off == 0:
+        song.program(0, 73, pan=56, vol=104, reverb=86, chorus=26)   # Concert Flute (Soaring sky Dizi)
+        song.program(1, 107, pan=86, vol=94, reverb=82, chorus=20)   # Koto (Cloud Guzheng)
+        song.program(2, 46, pan=38, vol=92, reverb=88, chorus=22)    # Orchestral Harp waterfalls
+        song.program(3, 48, pan=64, vol=78, reverb=90, chorus=28)    # Majestic Strings
+        song.program(4, 42, pan=50, vol=74, reverb=68, chorus=12)    # Cello foundation
+        song.program(5, 8, pan=94, vol=72, reverb=92, chorus=30)     # Celesta starlight
+        song.program(6, 14, pan=34, vol=68, reverb=94, chorus=20)    # Celestial Bell
+        song.program(7, 116, pan=64, vol=72, reverb=72, chorus=0)    # Gentle ceremonial Taiko
+
+    # E major pentatonic: E4=64, F#4=66, G#4=68, B4=71, C#5=73, E5=76, F#5=78, G#5=80, B5=83
+    chords = [
+        (40, [52, 59, 64, 68]), (44, [56, 59, 64, 71]), (45, [57, 61, 64, 68]), (47, [59, 64, 66, 71]),
+        (40, [52, 59, 64, 68]), (49, [61, 64, 68, 73]), (45, [57, 64, 68, 73]), (47, [59, 66, 71, 75]),
+        (49, [61, 68, 73, 76]), (45, [57, 64, 68, 76]), (42, [54, 61, 66, 71]), (47, [59, 66, 71, 76]),
+    ]
+    dizi_lead = [
+        (0, 0.0, 76, 1.5, 90, -1.0), (0, 1.5, 78, 0.5, 88, 0), (0, 2.0, 80, 2.0, 94, 0.5),
+        (1, 0.0, 83, 1.5, 96, 0), (1, 1.5, 80, 1.0, 90, 0), (1, 2.5, 78, 1.5, 88, 0),
+        (2, 0.0, 76, 1.5, 90, -0.5), (2, 1.5, 73, 1.0, 86, 0), (2, 2.5, 76, 1.5, 90, 0),
+        (3, 0.0, 78, 2.8, 90, 0.5),
+        (4, 0.0, 80, 1.5, 94, -1.0), (4, 1.5, 83, 1.0, 98, 0), (4, 2.5, 85, 1.5, 100, 0.5),
+        (5, 0.0, 83, 1.5, 96, 0), (5, 1.5, 80, 1.0, 92, 0), (5, 2.5, 76, 1.5, 88, 0),
+        (6, 0.0, 78, 1.0, 90, 0), (6, 1.0, 80, 1.0, 92, 0), (6, 2.0, 83, 2.0, 96, 0),
+        (7, 0.0, 80, 2.8, 92, 0),
+        (8, 0.0, 85, 1.5, 98, -0.5), (8, 1.5, 83, 1.0, 94, 0), (8, 2.5, 80, 1.5, 92, 0),
+        (9, 0.0, 76, 1.5, 90, 0), (9, 1.5, 78, 1.0, 92, 0), (9, 2.5, 80, 1.5, 94, 0),
+        (10, 0.0, 78, 1.5, 88, 0), (10, 1.5, 76, 1.0, 86, 0), (10, 2.5, 73, 1.5, 84, 0),
+        (11, 0.0, 76, 2.6, 90, 0.5),
+    ]
+    for bar, (bass, notes) in enumerate(chords):
+        b0 = off + bar * 4
+        for p in notes[:3]:
+            song.note(3, p, b0, 4.1, 62 if bar < 4 else 72)
+        song.note(4, bass, b0, 1.9, 74)
+        song.note(4, bass + 7, b0 + 2.0, 1.9, 68)
+        # Radiant rising Harp waterfalls
+        song.gliss(2, [notes[0], notes[1], notes[2], notes[3], notes[0] + 12, notes[1] + 12], b0, 0.42, 74)
+        song.gliss(2, [notes[1], notes[2], notes[3], notes[1] + 12], b0 + 2.0, 0.34, 64)
+        # Koto shimmering upper rhythm
+        for k, idx in enumerate([2, 3, 1, 2, 3, 2, 1, 3]):
+            song.note(1, notes[idx] + 12, b0 + k * 0.5, 0.9, 68 if k % 4 == 0 else 56)
+        if bar % 2 == 0:
+            song.note(5, notes[3] + 12, b0 + 1.0, 1.8, 62)
+        if bar in (0, 4, 8):
+            song.note(6, notes[0] + 24, b0, 3.0, 68)
+        song.note(7, 45, b0, 0.55, 68)
+        song.note(7, 45, b0 + 2.5, 0.45, 52)
+
+    for bar, bt, p, dur, vel, slide in dizi_lead:
+        song.expressive_note(0, p, off + bar * 4 + bt, dur, vel, slide=slide, vib=0.16)
+
+
+def build_abyss(song: MidiSong, off: float):
+    """玄潮归墟 (Abyssal Tide Sanctum) — Deep G minor/Dorian pentatonic, 84 BPM, 12 bars (~34.3s)."""
+    if off == 0:
+        song.program(0, 77, pan=54, vol=104, reverb=90, chorus=28)   # Shakuhachi (Haunting ocean Xiao)
+        song.program(1, 46, pan=84, vol=92, reverb=88, chorus=26)    # Orchestral Harp (Rolling currents)
+        song.program(2, 107, pan=36, vol=84, reverb=82, chorus=20)   # Koto (Deep tide plucks)
+        song.program(3, 49, pan=64, vol=76, reverb=94, chorus=34)    # Slow Strings (Abyssal depth)
+        song.program(4, 43, pan=48, vol=88, reverb=70, chorus=14)    # Contrabass tidal swell
+        song.program(5, 11, pan=92, vol=68, reverb=92, chorus=34)    # Vibraphone bioluminescence
+        song.program(6, 116, pan=64, vol=84, reverb=78, chorus=0)    # Rolling tide Taiko
+        song.program(7, 47, pan=40, vol=82, reverb=78, chorus=0)     # Deep Timpani surge
+
+    # G minor / Dorian: Gm - F - Eb - D - Gm - Cm - F - D - Eb - F - Cm - D
+    chords = [
+        (43, [55, 58, 62, 67]), (41, [53, 57, 60, 65]), (39, [51, 55, 58, 62]), (38, [50, 57, 62, 65]),
+        (43, [55, 58, 62, 67]), (36, [48, 55, 60, 63]), (41, [53, 60, 65, 69]), (38, [50, 57, 62, 66]),
+        (39, [51, 58, 62, 67]), (41, [53, 60, 65, 69]), (36, [48, 55, 60, 67]), (38, [50, 57, 62, 65]),
+    ]
+    xiao_lead = [
+        (0, 0.5, 74, 1.5, 84, -1.0), (0, 2.0, 77, 1.0, 88, 0), (0, 3.0, 79, 1.8, 92, 0.5),
+        (1, 1.0, 77, 1.5, 84, 0), (1, 2.5, 74, 1.4, 80, -0.5),
+        (2, 0.0, 70, 1.5, 82, -1.0), (2, 1.5, 74, 1.0, 86, 0), (2, 2.5, 77, 1.5, 88, 0),
+        (3, 0.0, 74, 2.8, 84, 0),
+        (4, 0.5, 79, 1.5, 90, -1.0), (4, 2.0, 82, 1.0, 94, 0), (4, 3.0, 79, 1.0, 88, 0),
+        (5, 0.0, 75, 1.5, 86, 0), (5, 1.5, 74, 1.0, 82, 0), (5, 2.5, 72, 1.5, 80, -0.5),
+        (6, 0.0, 74, 1.5, 84, 0), (6, 1.5, 77, 1.0, 88, 0), (6, 2.5, 79, 1.5, 90, 0),
+        (7, 0.0, 78, 2.6, 86, 0.5),
+        (8, 0.0, 79, 1.5, 90, 0), (8, 1.5, 77, 1.0, 86, 0), (8, 2.5, 74, 1.5, 84, 0),
+        (9, 0.0, 72, 1.5, 82, -0.5), (9, 1.5, 74, 1.0, 84, 0), (9, 2.5, 77, 1.5, 88, 0),
+        (10, 0.0, 75, 1.5, 84, 0), (10, 1.5, 74, 1.0, 80, 0), (10, 2.5, 70, 1.5, 78, -0.5),
+        (11, 0.0, 74, 2.8, 84, 0),
+    ]
+    for bar, (bass, notes) in enumerate(chords):
+        b0 = off + bar * 4
+        # Ocean swell strings CC11 wave
+        song.cc(3, b0, 11, 70)
+        song.cc(3, b0 + 2.0, 11, 108)
+        song.cc(3, b0 + 3.8, 11, 68)
+        for p in notes[:3]:
+            song.note(3, p, b0, 4.1, 62)
+        song.note(4, bass, b0, 2.4, 84)
+        song.note(4, bass + 7, b0 + 2.5, 1.4, 74)
+        # Rolling Harp wave up-and-down
+        wave_pat = [0, 1, 2, 3, 2, 3, 2, 1]
+        for k, idx in enumerate(wave_pat):
+            song.note(1, notes[idx], b0 + k * 0.5, 1.3, 68 if k in (0, 3) else 54)
+        # Deep Koto counterpoint
+        song.note(2, notes[2], b0 + 1.0, 1.2, 70)
+        song.note(2, notes[3], b0 + 2.5, 1.2, 68)
+        # Bioluminescent Vibraphone
+        if bar % 2 == 0:
+            song.note(5, notes[3] + 12, b0 + 1.5, 2.4, 60)
+        # Tidal Taiko & Timpani pulse
+        song.note(6, 38, b0, 0.65, 84)
+        song.note(7, bass, b0 + 2.0, 0.8, 76)
+        song.note(6, 43, b0 + 3.25, 0.45, 68)
+        if bar in (3, 7, 11):
+            song.gliss(1, [notes[0], notes[1], notes[2], notes[3], notes[0] + 12, notes[2] + 12], b0 + 3.1, 0.75, 68)
+
+    for bar, bt, p, dur, vel, slide in xiao_lead:
+        song.expressive_note(0, p, off + bar * 4 + bt, dur, vel, slide=slide, vib=0.16)
+
+
 # ---------------------------------------------------------------------------
 # Organic, Non-8bit Sound Effects (FluidSynth acoustic + filtered physical DSP)
 # ---------------------------------------------------------------------------
@@ -833,14 +1074,31 @@ def generate_all_sfx():
     synth_midi_sfx("victory", 1.55, sfx_victory)
 
 
+MUSIC_TRACKS = {
+    "camp": (72, 12, build_camp, 0.135),
+    "mountain": (92, 16, build_mountain, 0.145),
+    "forest": (82, 12, build_forest, 0.135),
+    "frost": (78, 12, build_frost, 0.135),
+    "volcano": (112, 16, build_volcano, 0.155),
+    "sky": (96, 12, build_sky, 0.145),
+    "abyss": (84, 12, build_abyss, 0.145),
+    "battle": (118, 16, build_battle, 0.155),
+    "boss": (128, 16, build_boss, 0.160),
+}
+
+
 if __name__ == "__main__":
+    import sys
+
+    selected = sys.argv[1:] or [*MUSIC_TRACKS.keys(), "sfx"]
     print(f"Using SoundFont: {SF2}")
-    print("Composing five distinct Xianxia acoustic music loops...")
-    render_seamless_loop("music-camp", 72, 12, build_camp, bitrate="64k", target_rms=0.135)
-    render_seamless_loop("music-mountain", 92, 16, build_mountain, bitrate="64k", target_rms=0.145)
-    render_seamless_loop("music-forest", 82, 12, build_forest, bitrate="64k", target_rms=0.135)
-    render_seamless_loop("music-battle", 118, 16, build_battle, bitrate="64k", target_rms=0.155)
-    render_seamless_loop("music-boss", 128, 16, build_boss, bitrate="64k", target_rms=0.160)
-    print("Composing nine acoustic sound effects...")
-    generate_all_sfx()
+    for key in selected:
+        if key == "sfx":
+            print("Composing nine acoustic sound effects...")
+            generate_all_sfx()
+        elif key in MUSIC_TRACKS:
+            bpm, bars, fn, rms = MUSIC_TRACKS[key]
+            render_seamless_loop(f"music-{key}", bpm, bars, fn, bitrate="64k", target_rms=rms)
+        else:
+            raise SystemExit(f"Unknown track: {key}")
     print("Done!")
