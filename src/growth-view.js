@@ -44,6 +44,8 @@ export function drawGrowth(v) {
     SYSTEMS.map((x) => [x.id, x.name]),
     v.growthTab,
     (id) => (v.growthTab = id),
+    197,
+    (id) => v.hasUpgrade(id),
   );
   const system = SYSTEMS.find((x) => x.id === v.growthTab),
     unlocked = growthUnlocked(p, system.id);
@@ -102,7 +104,7 @@ export function drawGrowth(v) {
     v.button("growthSocket", "镶嵌／拆卸", 28, 641, 180, 38, () => {
       v.forgeTab = "socket";
       v.open("forge");
-    });
+    }, "primary", false, v.hasUpgrade("workshopSocket"));
     v.button(
       "growthGemMerge",
       "灵晶三合一",
@@ -115,6 +117,8 @@ export function drawGrowth(v) {
         v.open("forge");
       },
       "secondary",
+      false,
+      v.hasUpgrade("gemMerge"),
     );
   } else if (system.id === "pets") {
     v.petChoice ||= "ember";
@@ -128,6 +132,8 @@ export function drawGrowth(v) {
         32,
         () => (v.petChoice = id),
         id === v.petChoice ? "selected" : "secondary",
+        false,
+        v.hasUpgrade("pets", id),
       ),
     );
     const id = v.petChoice,
@@ -148,8 +154,7 @@ export function drawGrowth(v) {
     v.text(spec.desc, 216, 472, 12, C.muted, "center");
     if (!owned) {
       v.button("petHatch", "选定孵化", 82, 515, 268, 40, () =>
-        g.grow("hatch", id),
-      );
+        g.grow("hatch", id), "primary", false, v.hasUpgrade("petHatch", id));
       v.text(cost(p, "hatch", id), 216, 576, 12, C.gold, "center");
     } else {
       v.text(
@@ -169,6 +174,8 @@ export function drawGrowth(v) {
         37,
         () => g.grow("summon", id),
         "secondary",
+        false,
+        v.hasUpgrade("petSummon", id),
       );
       v.button(
         "petLevel",
@@ -180,6 +187,7 @@ export function drawGrowth(v) {
         () => g.grow("petLevel", id),
         "primary",
         owned.level >= 15,
+        v.hasUpgrade("petLevel", id),
       );
       v.button(
         "petStar",
@@ -191,6 +199,7 @@ export function drawGrowth(v) {
         () => g.grow("petStar", id),
         "primary",
         owned.star >= 5,
+        v.hasUpgrade("petStar", id),
       );
       v.text(`升级：${cost(p, "petLevel", id)}`, 38, 594, 12, C.muted);
       v.text(`升星：${cost(p, "petStar", id)}`, 38, 619, 12, C.muted);
@@ -216,6 +225,8 @@ export function drawGrowth(v) {
         32,
         () => (v.artifactChoice = id),
         id === v.artifactChoice ? "selected" : "secondary",
+        false,
+        v.hasUpgrade("artifacts", id),
       ),
     );
     const id = v.artifactChoice,
@@ -236,8 +247,7 @@ export function drawGrowth(v) {
     v.wrap(spec.desc, 45, 484, 342, 13, C.muted, 23);
     if (!owned)
       v.button("artifactAwaken", "唤醒法宝", 82, 550, 268, 40, () =>
-        g.grow("awaken", id),
-      );
+        g.grow("awaken", id), "primary", false, v.hasUpgrade("artifactAwaken", id));
     else {
       v.button(
         "artifactEquip",
@@ -248,6 +258,8 @@ export function drawGrowth(v) {
         40,
         () => g.grow("artifactEquip", id),
         "secondary",
+        false,
+        v.hasUpgrade("artifactEquip", id),
       );
       v.button(
         "artifactLevel",
@@ -259,6 +271,7 @@ export function drawGrowth(v) {
         () => g.grow("artifactLevel", id),
         "primary",
         owned.level >= 9,
+        v.hasUpgrade("artifactLevel", id),
       );
     }
     v.text(
@@ -298,6 +311,7 @@ export function drawGrowth(v) {
           () => g.grow("mindLearn", node.id),
           rank ? "selected" : "secondary",
           rank >= 3 || used >= total,
+          v.hasUpgrade("mind", node.id),
         );
         v.wrap(node.desc, x + 8, y + 48, 106, 10, C.muted, 16);
         v.text(
