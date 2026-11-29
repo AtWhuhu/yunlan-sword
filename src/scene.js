@@ -412,6 +412,11 @@ export class Scene extends Painter {
         !!moving,
       );
     this.ellipse(p.x, p.y, 29, 14, "#a2e5bf12", "#d6f2c48c");
+    if (g.swordIntent > 0) {
+      const intent = g.swordIntent;
+      this.ellipse(p.x, p.y, 31 + intent * 9, 15 + intent * 4,
+        `rgba(255,202,128,${intent * 0.18})`, `rgba(255,226,151,${intent * 0.86})`, 1 + intent * 2);
+    }
     if (g.player.shield > 0)
       this.ellipse(p.x, p.y - 40, 39, 53, "#ffe2a91a", "#f4d696a9", 2);
     const pose =

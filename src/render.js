@@ -28,6 +28,7 @@ import {
   mergeCandidates,
 } from "./equipment.js";
 import { realmCost, skillCost, SKILL_MATERIALS } from "./profile.js";
+import { SKILL_SEALS, acceptsSkillSeal, skillSealSlots } from "./skill-seals.js";
 import { recoveryOptions } from "./recovery.js";
 import { isUnderpowered, recommendedPower } from "./combat-balance.js";
 import { clamp } from "./world.js";
@@ -60,6 +61,7 @@ export class View extends Scene {
     this.bagFilter = "all";
     this.forgeTab = "forge";
     this.cultivationTab = "realm";
+    this.sealPicker = null;
     this.selectedEquipment = null;
     this.selectedGem = null;
     this.selectedRecipe = null;
@@ -82,6 +84,7 @@ export class View extends Scene {
     this.panel = panel;
     this.page = 0;
     this.itemId = null;
+    this.sealPicker = null;
     this.game.uiPaused = true;
     this.releaseInputs();
     if (panel === "map")
@@ -1048,12 +1051,15 @@ export class View extends Scene {
         ["progression", "进阶阁"],
       ],
       this.cultivationTab,
-      (id) =>
-        ["growth", "progression"].includes(id)
+      (id) => {
+        this.sealPicker = null;
+        return ["growth", "progression"].includes(id)
           ? this.open(id)
-          : (this.cultivationTab = id),
+          : (this.cultivationTab = id);
+      },
     );
     if (this.cultivationTab === "skills") {
+      if (this.sealPicker) return this.drawSkillSeals();
       g.cls.skills.forEach((skill, i) => {
         const lv = p.skillLevels[p.classId][i],
           cost = skillCost(p, i),
@@ -1078,6 +1084,12 @@ export class View extends Scene {
           C.muted,
         );
         this.text(skill.desc, 39, y + 77, 12, C.ink);
+        const sealSlots = skillSealSlots(lv);
+        this.button(
+          `sealSkill${i}`, `法诀印 ${p.skillSeals[p.classId][i].filter(Boolean).length}/${sealSlots}`,
+          284, y + 51, 110, 33, () => { this.sealPicker = {index:i, slot:0}; },
+          "secondary", !sealSlots,
+        );
         Object.entries(SKILL_MATERIALS).forEach(([key, name], column) => {
           if (!cost[key]) return;
           this.text(
@@ -1193,7 +1205,7 @@ export class View extends Scene {
       p.realm >= 7,
     );
     this.text(
-      "首关首通保底核心；领主随机掉落，首领额外赠送",
+      p.realm ? "爆体：击杀妖灵引发连锁溅伤" : "首次破境领悟爆体；首关首通赠送核心",
       216,
       464,
       10,
@@ -1247,6 +1259,36 @@ export class View extends Scene {
         },
         "secondary",
       );
+  }
+  drawSkillSeals() {
+    const g = this.game, p = g.profile, {index, slot} = this.sealPicker;
+    const skill = g.cls.skills[index];
+    const slots = p.skillSeals[p.classId][index];
+    const capacity = skillSealSlots(p.skillLevels[p.classId][index]);
+    this.text(`${skill.name} · 法诀印`, 29, 241, 17, C.gold);
+    this.button("sealBack", "返回法诀", 293, 222, 111, 36, () => { this.sealPicker = null; }, "secondary");
+    for (let i = 0; i < capacity; i++)
+      this.button(
+        `sealSlot${i}`, SKILL_SEALS[slots[i]]?.name || `空印位 ${i+1}`,
+        29 + i * 125, 269, 115, 39, () => { this.sealPicker.slot = i; },
+        slot === i ? "selected" : "secondary",
+      );
+    this.text(`法诀一、三、五重开启印位 · 玄铁 ${p.ore} · 灵石 ${p.coins}`, 29, 328, 11, C.muted);
+    Object.entries(SKILL_SEALS).forEach(([id, seal], row) => {
+      const y = 348 + row * 59;
+      const installed = slots.includes(id), compatible = acceptsSkillSeal(skill.id, id);
+      this.rect(26, y, 380, 53, 8, "#232b44", "#938fb255");
+      this.text(seal.name, 38, y + 16, 14, compatible ? C.ink : C.muted);
+      this.text(`${seal.detail} · 玄铁 ${seal.ore} / 灵石 ${seal.coins}`, 38, y + 37, 10, C.muted);
+      this.button(
+        `fitSeal${id}`, !compatible ? "不适配" : installed ? "已镶入" : slots[slot] ? "替换" : "镶入",
+        316, y + 7, 79, 39,
+        () => g.transact("skillSeal", index, slot, id),
+        "secondary", !compatible || installed || p.ore < seal.ore || p.coins < seal.coins,
+      );
+    });
+    this.button("removeSkillSeal", "卸下当前印", 276, 652, 126, 37,
+      () => g.transact("skillSeal", index, slot, null), "secondary", !slots[slot]);
   }
   map() {
     const g = this.game,

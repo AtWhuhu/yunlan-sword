@@ -372,10 +372,13 @@ export function withProgression(p, b = {}) {
     if (counts.night >= 4) add("chain", 1);
     if (counts.night >= 6) add("chain", 2);
     if (counts.ember >= 2) add("crit", 0.025);
-    if (counts.ember >= 4) b.burst = true;
+    if (counts.ember >= 4) {
+      add("burstRange", 26);
+      add("burstAmp", 0.22);
+    }
     if (counts.ember >= 6) {
       add("burstAmp", 0.4);
-      add("burstReduction", 1.5);
+      add("burstRange", 18);
     }
     if (counts.clear >= 2) add("hpMul", 0.08);
     if (counts.clear >= 4) add("ward", 0.1);
