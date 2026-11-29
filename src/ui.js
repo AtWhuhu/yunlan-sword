@@ -109,15 +109,16 @@ export class Painter {
     let line = "",
       yy = y;
     this.ctx.font = `${size}px ${FONT}`;
-    for (const ch of String(value)) {
+    for (const token of Array.isArray(value) ? value : String(value)) {
       if (
-        this.ctx.measureText(line + ch).width > maxWidth &&
-        !/[，。、；：！？）]/.test(ch)
+        line &&
+        this.ctx.measureText(line + token).width > maxWidth &&
+        !/[，。、；：！？）]/.test(token)
       ) {
         this.text(line, x, yy, size, color);
-        line = ch;
+        line = token;
         yy += lineHeight;
-      } else line += ch;
+      } else line += token;
     }
     if (line) this.text(line, x, yy, size, color);
     return yy + lineHeight;

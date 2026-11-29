@@ -1,5 +1,5 @@
 import { C } from "./ui.js";
-import { REALMS } from "./content.js";
+import { REALMS, W } from "./content.js";
 import { SLOTS, SLOT_NAMES, QUALITY } from "./equipment.js";
 import { range, clamp } from "./world.js";
 import { qualityFrame } from "./item-effects.js";
@@ -8,6 +8,10 @@ import { storyReady } from "./story.js";
 const height=v=>v.viewportHeight||800;
 export const battleDockY=v=>height(v)-72;
 export const battleGearY=v=>battleDockY(v)-292;
+const bossCastY=236,bossCastHeight=33;
+export const guardNameplateMinY=bossCastY+bossCastHeight+7;
+export const guardNameplateHeight=21;
+const objectiveToken=/[+-]?\d+(?:,\d{3})*(?:\.\d+)?(?: *\/ *\d+(?:,\d{3})*(?:\.\d+)?)?(?: *(?:[%％波名息步妖处]|灵石))?|./gsu;
 function plate(v,x,y,w,h,r=15) {
   const c=v.ctx,g=c.createLinearGradient(x,y,x+w,y+h);
   g.addColorStop(0,"#303b56ec");g.addColorStop(1,"#19253ded");v.rect(x,y,w,h,r,g,"#d4cfe34f");
@@ -55,7 +59,7 @@ export function drawBattleHud(v) {
   v.button("pause","Ⅱ",360,98,49,46,()=>g.pause(),"secondary");
   const o=g.objective();plate(v,15,105,270,81,12);
   v.text(o.title,29,128,14,C.ink,"left","600");
-  v.wrap(o.detail,29,155,238,13,C.ink,17);
+  v.wrap(o.detail.match(objectiveToken)||[],29,155,238,13,C.ink,17);
   v.hotspot("questinfo",15,105,270,81,()=>v.open(g.inCamp?"map":"story"));
   v.button("navigate",g.mission.finished?"捷报":"引路",222,108,57,38,()=>guideBattle(v),"secondary");
   const boss=g.enemies.find(e=>e.boss&&e.hp>0);
@@ -68,9 +72,9 @@ export function drawBattleHud(v) {
       const cast=[...g.hazards,...g.projectiles].reduce((next,attack)=>
         attack.bossId===boss.id && attack.delay>0 && (!next||attack.delay<next.delay) ? attack : next,null);
       if(cast) {
-        v.rect(94,236,244,33,9,"#40272def","#ffb296");
-        v.text(`首领蓄势 · ${cast.warning}`,216,248,12,"#ffe0cb","center","600");
-        v.bar(105,259,222,5,1-cast.delay/cast.originalDelay,"#ffad85");
+        v.rect(94,bossCastY,244,bossCastHeight,9,"#40272def","#ffb296");
+        v.text(`首领蓄势 · ${cast.warning}`,216,bossCastY+12,12,"#ffe0cb","center","600");
+        v.bar(105,bossCastY+23,222,5,1-cast.delay/cast.originalDelay,"#ffad85");
       }
     }
   } else if(o.escort&&!g.mission.finished){
@@ -87,13 +91,16 @@ export function drawBattleHud(v) {
   const guard=waypoint?.guardFor&&waypoint.guardFor===boss?.id;
   if(waypoint&&range(waypoint,g.player)>120&&(!boss||guard)) {
     const target=v.pos(waypoint.x,waypoint.y),hero=v.pos(g.player.x,g.player.y),
-      a=Math.atan2(target.y-hero.y,target.x-hero.x),x=clamp(target.x,guard?34:28,guard?398:404),y=clamp(target.y,guard?285:210,h-205),
+      a=Math.atan2(target.y-hero.y,target.x-hero.x),x=clamp(target.x,guard?34:28,guard?398:404),
+      y=clamp(target.y,guard?guardNameplateMinY+guardNameplateHeight+12:210,h-205),
       warn=o.escort&&(o.escort.stopped||o.escort.attackers.length),
       arrowColor=o.escort?.stopped?"#ffad8a":o.escort?.attackers.length?"#ff8e80":C.gold,
-      steps=Math.ceil(range(waypoint,g.player)/40);
+      steps=Math.ceil(range(waypoint,g.player)/40),
+      boatOnScreen=o.escort&&target.x>=-8&&target.x<=W+8&&target.y>=0&&target.y<=h;
     c.save();c.translate(x,y);c.rotate(a);c.beginPath();c.moveTo(8,0);c.lineTo(-5,-5);c.lineTo(-2,0);c.lineTo(-5,5);c.closePath();c.fillStyle=arrowColor;c.fill();c.restore();
     if(guard) v.rect(x-30,y+7,60,19,5,"#21273fef","#ffdc8390");
-    v.text(warn?`${o.escort.stopped?"灵舟停":"灵舟受攻"} · ${steps}步`:`${guard?"护阵使 · ":""}${steps}步`,x,y+16,9,arrowColor,"center");
+    if(!boatOnScreen)
+      v.text(warn?`${o.escort.stopped?"灵舟停":"灵舟受攻"} · ${steps}步`:`${guard?"护阵使 · ":""}${steps}步`,x,y+16,9,arrowColor,"center");
   }
   if(v.battleGearOpen)drawBattleEquipment(v);
   else if(v.battleMoreOpen)drawMore(v);

@@ -17,11 +17,14 @@ const rewardText = (r) =>
 const start = (v, kind, id) => {
   const launch = () => {
     if (v.game.beginTrial(kind, id).ok) v.close();
+    else v.game.uiPaused = true;
   };
+  const mission = v.game.mission ?? v.game.profile.checkpoint?.mission;
   if (
-    v.game.mission?.challenge &&
-    !v.game.mission.finished &&
-    v.game.mode !== "dead"
+    mission?.challenge &&
+    !mission.finished &&
+    v.game.mode !== "dead" &&
+    !(v.game.mode === "home" && v.game.profile.checkpoint?.dead)
   )
     v.confirm(
       "重新入境",
