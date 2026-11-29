@@ -1,5 +1,5 @@
 import {
-  SLOTS, equipItem, forgeCost, itemPower, forgeEquipment, mergeCandidates, mergeEquipment,
+  SLOTS, equipItem, forgeCost, gemFits, itemPower, socketLimit, forgeEquipment, mergeCandidates, mergeEquipment,
   previewEquip,
 } from "./equipment.js";
 import { breakthrough, characterStats, realmCost } from "./profile.js";
@@ -60,6 +60,53 @@ function equipSetPair(profile) {
   for (const item of best) equipItem(profile, item);
   return 2;
 }
+// Refills every worn socket from the pouch plus the gems already worn, picking the
+// gem that raises power most at each step. Displaced gems go back to the pouch.
+export function socketBestGems(profile) {
+  const worn = SLOTS.map((slot) => profile.inventory.find((i) => i.uid === profile.equipped[slot]))
+    .filter(Boolean);
+  const before = characterStats(profile).power,
+    original = worn.map((item) => item.gems),
+    pool = { ...profile.gems };
+  for (const item of worn) {
+    for (const key of item.gems) pool[key] = (pool[key] || 0) + 1;
+    item.gems = [];
+  }
+  for (;;) {
+    let best = null,
+      bestPower = characterStats(profile).power;
+    for (const item of worn) {
+      if (item.gems.length >= socketLimit(item)) continue;
+      const top = new Map();
+      for (const key of Object.keys(pool)) {
+        const [type, rank] = key.split(":");
+        if (pool[key] > 0 && gemFits(item, key) && !(+top.get(type)?.split(":")[1] >= +rank))
+          top.set(type, key);
+      }
+      for (const key of top.values()) {
+        item.gems.push(key);
+        const power = characterStats(profile).power;
+        item.gems.pop();
+        if (power > bestPower) {
+          best = [item, key];
+          bestPower = power;
+        }
+      }
+    }
+    if (!best) break;
+    best[0].gems.push(best[1]);
+    pool[best[1]]--;
+  }
+  const same = (a, b) => [...a].sort().join() === [...b].sort().join();
+  const changes = worn.filter((item, i) => !same(item.gems, original[i])).length;
+  if (!changes || characterStats(profile).power <= before) {
+    worn.forEach((item, i) => (item.gems = original[i]));
+    return 0;
+  }
+  profile.gems = pool;
+  return changes;
+}
+
 export function equipBestItems(profile) {
   let changes = equipSingles(profile);
   for (let round = 0; round < 3; round++) {

@@ -276,12 +276,14 @@ export class View extends Scene {
         "行囊只列未佩戴的装备，红点：基础属性高过已佩戴的同部位装备；已佩戴装备上的红点：可以锻造或镶嵌。点「一键择优」会把每个部位换成武力最高的一件；已穿的套装部位只换同套系装备。",
       ],
     ];
-    let y = 204;
+    let y = 200;
     for (const [title, body] of notes) {
       this.text(title, 27, y, 14, C.gold, "left", "600");
-      y = this.wrap(body, 27, y + 25, 377, 11, C.muted, 18) + 17;
+      y = this.wrap(body, 27, y + 23, 377, 11, C.muted, 16) + 13;
     }
-    this.button("guideBack", "返回行囊", 113, Math.max(y + 4, 690), 206, 36, () => this.open("bag"), "secondary");
+    const navTop = this.viewportHeight - this.contentOffset() - 56;
+    this.button("guideBack", "返回行囊", 113, Math.min(Math.max(y + 4, 690), navTop - 44), 206, 36, () => this.open("bag"), "secondary");
+    this.guideTextBottom = y;
   }
   vault() {
     const g = this.game,
@@ -1047,7 +1049,7 @@ export class View extends Scene {
       "镶嵌所选灵晶",
       64,
       681,
-      304,
+      148,
       38,
       () => {
         const key = this.selectedGem,
@@ -1069,6 +1071,8 @@ export class View extends Scene {
       !this.selectedGem,
       this.hasUpgrade("socketGem", item.uid, this.selectedGem),
     );
+    this.button("socketBest", "一键镶嵌最优", 220, 681, 148, 38, () => g.socketBest(),
+      "secondary", false, this.hasUpgrade("socketBest"));
   }
   gemMergeScreen() {
     const g = this.game,

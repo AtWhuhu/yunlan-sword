@@ -6,7 +6,7 @@ import { ARTIFACTS, MIND_NODES, PETS, planGrowth } from "./growth.js";
 import { FLIGHTS, GEAR_SETS, MERIDIANS, TITLES } from "./late-content.js";
 import { breakthrough, characterStats, trainSkill } from "./profile.js";
 import { progressionCost, progressionUnlocked, titleAvailable, withProgression } from "./progression.js";
-import { equipBestItems } from "./recovery.js";
+import { equipBestItems, socketBestGems } from "./recovery.js";
 import { placeSkillSeal, SKILL_SEALS, skillSealSlots } from "./skill-seals.js";
 
 const afford = (cost, balance) =>
@@ -59,6 +59,12 @@ export function upgradeAvailability(p, equipmentGain) {
     inventory: p.inventory.map((item) => ({ ...item, gems: [...item.gems] })),
   };
   if (equipBestItems(best) && gainsPower(best)) add("equipBest");
+  const gemmed = {
+    ...p,
+    gems: { ...p.gems },
+    inventory: p.inventory.map((item) => ({ ...item, gems: [...item.gems] })),
+  };
+  if (socketBestGems(gemmed)) add("socketBest");
   for (const { key, items } of mergeCandidates(p)) {
     if (items.length < 3 || p.coins < 35 * (items[0].tier + 1)) continue;
     const uids = items.slice(0, 3).map((item) => item.uid);
@@ -175,7 +181,8 @@ export function upgradeAvailability(p, equipmentGain) {
   }
   if (any("train", "sealSkill")) add("skills");
   if (workshop.some((item) => has("forge", item.uid))) add("workshopForge");
-  if (workshop.some((item) => has("socket", item.uid))) add("workshopSocket");
+  if (has("socketBest") || workshop.some((item) => has("socket", item.uid)))
+    add("workshopSocket");
   if (any("workshopSocket", "gemMerge")) add("gems");
   if (any("pets", "artifacts", "mind", "gems")) add("growth");
   if (any("flight", "sets", "collection", "meridians")) add("progression");

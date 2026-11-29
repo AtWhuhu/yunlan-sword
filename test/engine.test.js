@@ -13,6 +13,7 @@ import {
 } from "../src/profile.js";
 import {
   makeItem,
+  gemFits,
   itemStats,
   itemPower,
   forgeCost,
@@ -667,4 +668,21 @@ test("gems only fit their parts and misfits go back to the pouch", () => {
   g.equip(next.uid);
   assert.deepEqual(next.gems, ["jade:2"]);
   assert.equal(p.gems["ruby:3"], 1);
+});
+test("one-touch socketing fills worn sockets with the best fitting gems", () => {
+  const g = game(), p = g.profile;
+  const weapon = p.inventory.find((i) => i.uid === p.equipped.weapon);
+  weapon.gems = ["ruby:1"];
+  p.gems = { "ruby:4": 1, "amber:3": 1, "jade:5": 1 };
+  g.refreshStats();
+  const count = (prof) =>
+    Object.values(prof.gems).reduce((a, b) => a + b, 0) +
+    prof.inventory.reduce((n, i) => n + i.gems.length, 0);
+  const total = count(p), before = g.stats.power;
+  assert.ok(g.socketBest() > 0);
+  assert.ok(weapon.gems.includes("ruby:4"));
+  assert.ok(g.stats.power > before);
+  assert.equal(count(p), total);
+  for (const item of p.inventory) for (const key of item.gems) assert.ok(gemFits(item, key));
+  assert.equal(g.socketBest(), 0);
 });

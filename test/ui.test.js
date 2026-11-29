@@ -266,6 +266,11 @@ test("each inventory, crafting, skill and map panel renders usable on-canvas con
   v.open("gearGuide");
   assert.doesNotThrow(() => v.draw());
   assert.ok(v.buttons.some((b) => b.id === "guideBack"));
+  v.viewportHeight = 800;
+  v.draw();
+  const back = v.buttons.find((b) => b.id === "guideBack");
+  assert.ok(back.y + back.h <= 800 - v.contentOffset() - 56);
+  assert.ok(v.guideTextBottom <= back.y);
 });
 test("the battle equip and socket confirmation show deltas and apply only on tap", () => {
   const { g, v, texts } = setup();
