@@ -130,12 +130,13 @@ export class View extends Scene {
   panelBase(title, subtitle) {
     const c = this.ctx;
     this.backdrop();
+    const off = this.contentOffset();
     c.fillStyle = "#171f36b8";
-    c.fillRect(0, 0, W, 738);
-    drawSystemScene(this, systemRoom(this), 0, 0, W, 185, 0.45);
-    const veil=c.createLinearGradient(0,0,0,185);
+    c.fillRect(0, -off, W, this.viewportHeight);
+    drawSystemScene(this, systemRoom(this), 0, -off, W, 185 + off, 0.45, false);
+    const veil=c.createLinearGradient(0,-off,0,185);
     veil.addColorStop(0,"#11182a38");veil.addColorStop(1,"#151e36f2");
-    c.fillStyle=veil;c.fillRect(0,0,W,185);
+    c.fillStyle=veil;c.fillRect(0,-off,W,185+off);
     this.text("云 岚 仙 籍  /  山 海 行 记", 22, 28, 10, C.muted);
     this.heading(title, 22, 65, 28);
     this.line({ x: 24, y: 82 }, { x: 138, y: 82 }, "#e0d6ed66");
@@ -456,7 +457,7 @@ export class View extends Scene {
       return;
     }
     this.buttons = [];
-    this.rect(0, 0, W, H, 0, "#0b101cd9");
+    this.rect(0, -this.contentOffset(), W, this.viewportHeight, 0, "#0b101cd9");
     const color = QUALITY[item.tier].color;
     this.rect(18, 84, 396, 638, 15, "#1d253a", color + "99");
     this.ellipse(113,276,63,16,color+"18",color+"88",1.5);
@@ -1550,7 +1551,7 @@ export class View extends Scene {
       won = g.mode === "victory",
       first = g.mission.firstClear ?? !p.completed.includes(g.stageId);
     this.buttons = [];
-    this.rect(0, 0, W, H, 0, "#0d131fde");
+    this.rect(0, -this.contentOffset(), W, this.viewportHeight, 0, "#0d131fde");
     this.rect(23, 154, 386, 499, 15, "#1e253d", "#d8c799aa");
     this.chip(won ? "六 境 历 练" : "道 途 尚 长", 155, 178, 122);
     this.text(
@@ -1723,8 +1724,8 @@ export class View extends Scene {
         158,
         37,
         () => {
-          g.returnCamp();
-          this.close();
+          if (g.returnCamp()) this.close();
+          else this.open("bag");
         },
         "secondary",
       );
@@ -1732,7 +1733,7 @@ export class View extends Scene {
   }
   paused() {
     this.buttons = [];
-    this.rect(0, 0, W, H, 0, "#101624d9");
+    this.rect(0, -this.contentOffset(), W, this.viewportHeight, 0, "#101624d9");
     this.rect(40, 256, 352, 283, 15, "#1e253d", "#d3c39888");
     this.text("暂歇片刻", 216, 302, 29, C.gold, "center", "600");
     this.text("战斗已暂停，进度已保存", 216, 342, 12, C.muted, "center");
@@ -1763,7 +1764,7 @@ export class View extends Scene {
   dialogScreen() {
     const d = this.dialog;
     this.buttons = [];
-    this.rect(0, 0, W, H, 0, "#0c101adf");
+    this.rect(0, -this.contentOffset(), W, this.viewportHeight, 0, "#0c101adf");
     this.rect(29, 270, 374, 257, 14, "#242a43", "#d4c39088");
     this.text(d.title, 216, 308, 23, C.gold, "center", "600");
     let y = 352;
@@ -1864,7 +1865,7 @@ export class View extends Scene {
     this.ctx.restore();
   }
   contentOffset() {
-    return this.game.mode === "playing" && !this.panel ? 0 : (this.viewportHeight-H)/2;
+    return this.game.mode === "playing" && !this.panel ? 0 : this.topPad||0;
   }
   pointerDown(id, x, y) {
     y -= this.contentOffset();

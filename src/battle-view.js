@@ -185,5 +185,5 @@ function drawMore(v) {
   entries.forEach(([id,name,icon],i)=>{const x=29+i%3*128,yy=y+81+Math.floor(i/3)*64;
     v.rect(x,yy,118,56,10,"#23304c99","#c9c5dd38");v.gearIcon(icon,x+25,yy+27,26);v.text(name,x+47,yy+27,12,C.ink);
     v.hotspot(`battleEntry${id}`,x,yy,118,56,()=>v.open(id));});
-  v.button("recall","保存并归宗",30,y+283,369,43,()=>v.confirm("返回宗门","已拾取物品保留，当前历练需要重试。",()=>{g.returnCamp();v.close();}),"secondary");
+  v.button("recall","保存并归宗",30,y+283,369,43,()=>v.confirm("返回宗门","已拾取物品保留，当前历练需要重试。",()=>{if(!g.returnCamp())v.open("bag");else v.close();}),"secondary");
 }

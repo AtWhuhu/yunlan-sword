@@ -2,7 +2,7 @@
 // the approved Cloudwake art, never from reference-game screenshots.
 import { drawItemIcon, drawSpriteOutline } from "./item-effects.js";
 import { QUALITY } from "./equipment.js";
-export function drawSystemScene(v, index, x, y, w, h, dim = 0) {
+export function drawSystemScene(v, index, x, y, w, h, dim = 0, frame = true) {
   const img = v.assets.cloudwakeRooms,
     c = v.ctx;
   if (!img?.width) return false;
@@ -30,6 +30,7 @@ export function drawSystemScene(v, index, x, y, w, h, dim = 0) {
     c.fillRect(x, y, w, h);
   }
   c.restore();
+  if (!frame) return true;
   v.rect(x, y, w, h, 8, null, "#c9c7df6b");
   for (const xx of [x + 5, x + w - 5])
     for (const yy of [y + 5, y + h - 5]) {

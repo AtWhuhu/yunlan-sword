@@ -366,9 +366,10 @@ export function drawCloudwakeHome(v) {
 }
 
 export function drawCloudwakeNav(v) {
-  const g = v.game;
-  v.rect(0, 744, W, 56, 0, gradient(v, 0, 744, 56, "#29324bf7", "#151e34"));
-  rule(v, 744, 0, W);
+  const g = v.game,
+    navTop = (v.viewportHeight || 800) - (v.contentOffset?.() || 0) - 56;
+  v.rect(0, navTop, W, 56, 0, gradient(v, 0, navTop, 56, "#29324bf7", "#151e34"));
+  rule(v, navTop, 0, W);
   const tabs = [
     ["home", "归山", "home"],
     ["bag", "行囊", "robe"],
@@ -382,25 +383,25 @@ export function drawCloudwakeNav(v) {
     if (selected) {
       v.rect(
         x + 14,
-        745,
+        navTop + 1,
         58,
         54,
         0,
-        gradient(v, x, 745, 54, "#caa3c524", "#caa3c500"),
+        gradient(v, x, navTop + 1, 54, "#caa3c524", "#caa3c500"),
       );
-      v.line({ x: x + 29, y: 745 }, { x: x + 57, y: 745 }, P.coral, 2);
+      v.line({ x: x + 29, y: navTop + 1 }, { x: x + 57, y: navTop + 1 }, P.coral, 2);
     }
-    artIcon(v, icon, x + W / 10, 764, 33, selected ? 1 : 0.65);
+    artIcon(v, icon, x + W / 10, navTop + 20, 33, selected ? 1 : 0.65);
     v.text(
       label,
       x + W / 10,
-      789,
+      navTop + 45,
       11.5,
       selected ? P.coral : P.muted,
       "center",
       selected ? "600" : "normal",
     );
-    v.hotspot(`nav${id}`, x, 745, W / 5, 55, () => {
+    v.hotspot(`nav${id}`, x, navTop + 1, W / 5, 55, () => {
       if (id === "home") {
         v.close();
         g.home();
@@ -463,11 +464,12 @@ export function drawCloudwakeBag(v) {
   const g = v.game,
     p = g.profile,
     c = v.ctx;
-  v.rect(0, 0, W, H, 0, gradient(v, 0, 0, H, "#30354e", "#171f36"));
+  const bagOff = v.contentOffset?.() || 0;
+  v.rect(0, -bagOff, W, v.viewportHeight || H, 0, gradient(v, 0, -bagOff, v.viewportHeight || H, "#30354e", "#171f36"));
   // The hub vista is a quiet material layer, not a second interactive scene.
   c.save();
   c.globalAlpha = 0.13;
-  imageCover(v, v.assets.cloudwakeHub, 0, 0, W, 365);
+  imageCover(v, v.assets.cloudwakeHub, 0, -bagOff, W, 365 + bagOff);
   c.restore();
   button(v, "closePanel", "‹", 20, 22, 34, 34, () => v.close());
   heading(v, "行囊", 67, 37, 26);

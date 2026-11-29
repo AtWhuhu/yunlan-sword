@@ -85,6 +85,9 @@ const view = new View(canvas, game, assets),
   );
 view.touch = true;
 view.viewportHeight=info.windowHeight/scale;
+// Header controls start at y=22; shift menus so they sit just under the native capsule.
+const capsule=wx.getMenuButtonBoundingClientRect?.();
+view.topPad=capsule?.bottom?Math.max(0,Math.min(view.viewportHeight-H,capsule.bottom/scale+4-22)):0;
 game.viewportHeight=view.viewportHeight;
 try {
   wx.setInnerAudioOption?.({ obeyMuteSwitch: true, mixWithOther: true });

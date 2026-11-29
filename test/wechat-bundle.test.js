@@ -70,7 +70,7 @@ test("WeChat bundle boots with asset subpackages, multitouch and local saving wi
   };
   const scale = 390 / 432,
     vh=844/scale,
-    offsetY = (844 - 800 * scale) / 2,
+    offsetY = 0,
     point = (identifier, x, y) => ({
       identifier,
       clientX: x * scale,

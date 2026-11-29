@@ -161,7 +161,7 @@ export function drawTrialResult(v) {
     c = g.mission.challenge,
     won = g.mode === "victory";
   v.buttons = [];
-  v.rect(0, 0, 432, 800, 0, "#0d131fde");
+  v.rect(0, -(v.contentOffset?.() || 0), 432, v.viewportHeight || 800, 0, "#0d131fde");
   v.rect(23, 154, 386, 499, 15, "#1e253d", "#d8c799aa");
   v.text(won ? "试炼已清" : "暂歇再试", 216, 229, 32, C.gold, "center");
   v.text(challengeName(c), 216, 280, 17, C.ink, "center");
@@ -225,6 +225,7 @@ export function drawTrialResult(v) {
     38,
     () => {
       if (g.returnCamp()) v.close();
+      else v.open("bag");
     },
     "secondary",
   );

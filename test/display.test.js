@@ -329,7 +329,7 @@ test("mobile battle fills its viewport and panel input retains its translated co
   const {g,v,calls}=setup();v.viewportHeight=936;g.viewportHeight=936;v.draw();
   assert.ok(v.buttons.find(b=>b.id==="battleGearToggle").y>850);
   assert.ok(calls.some(c=>c[0]==="rect"&&c[1]===0&&c[2]===0&&c[3]===432&&c[4]===936));
-  v.open("bag");v.draw();assert.equal(v.contentOffset(),68);tap(v,"closePanel");assert.equal(v.panel,null);
+  v.open("bag");v.draw();assert.equal(v.contentOffset(),0);tap(v,"closePanel");assert.equal(v.panel,null);
 });
 test("grade effects differ by rank and preview motion uses visual time while combat is paused",()=>{
   const {g,v,ctx,calls}=setup();qualityGlow(ctx,0,0,60,0,0);const low=calls.filter(c=>c[0]==="arc").length;

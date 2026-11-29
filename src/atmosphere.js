@@ -54,31 +54,33 @@ export function drawAtmosphere(v, quiet = false) {
 export function drawHubBackdrop(v, shade = true) {
   const c = v.ctx,
     img = v.assets.cloudwakeHub,
-    t = v.game.visualTime || 0;
-  v.rect(0, 0, 432, 800, 0, "#434465");
+    t = v.game.visualTime || 0,
+    off = v.contentOffset ? v.contentOffset() : 0,
+    vh = (v.viewportHeight || 800) - off;
+  v.rect(0, -off, 432, vh + off, 0, "#434465");
   if (img?.width) {
-    const scale = Math.max(452 / img.width, 820 / img.height);
+    const scale = Math.max(452 / img.width, (vh + off + 20) / img.height);
     const w = img.width * scale,
       h = img.height * scale;
     c.drawImage(
       img,
       (432 - w) / 2 + Math.sin(t * 0.09) * 5,
-      (800 - h) / 2 + Math.sin(t * 0.07) * 3,
+      (vh - off - h) / 2 + Math.sin(t * 0.07) * 3,
       w,
       h,
     );
   }
   drawAtmosphere(v, !shade);
   if (shade) {
-    const top = c.createLinearGradient(0, 0, 0, 196);
+    const top = c.createLinearGradient(0, -off, 0, 196);
     top.addColorStop(0, "#111a35dc");
     top.addColorStop(1, "#18203900");
     c.fillStyle = top;
-    c.fillRect(0, 0, 432, 196);
-    const bottom = c.createLinearGradient(0, 459, 0, 800);
+    c.fillRect(0, -off, 432, 196 + off);
+    const bottom = c.createLinearGradient(0, 459, 0, vh);
     bottom.addColorStop(0, "#17203b00");
     bottom.addColorStop(1, "#151d35");
     c.fillStyle = bottom;
-    c.fillRect(0, 459, 432, 341);
+    c.fillRect(0, 459, 432, vh - 459);
   }
 }
