@@ -63,6 +63,16 @@ export const STAT_NAMES = {
   haste: "攻速",
   leech: "吸血",
 };
+export const AFFIX_STYLE_NAMES = {
+  atk: "锋锐",
+  def: "厚土",
+  hp: "养元",
+  haste: "流光",
+  crit: "月影",
+};
+export function levelText(item) {
+  return `${item.level}级`;
+}
 export function statText(key, value) {
   return ["crit", "haste", "leech"].includes(key)
     ? `${(value * 100).toFixed(1)}%`
@@ -333,17 +343,39 @@ export function planSocket(profile, uid, key) {
     +rank > 5
   )
     return { error: "请选择装备与灵晶" };
-  if (item.gems.length >= socketLimit(item))
-    return { error: "孔位已满，可先拆卸灵晶" };
   if (!(profile.gems[key] > 0)) return { error: "这枚灵晶已经用完" };
-  return { item };
+  if (item.gems.length < socketLimit(item)) return { item, replace: -1 };
+  const replace = weakestGemBelow(item.gems, type, +rank);
+  if (replace < 0) return { error: "孔位已满，所选灵晶不比已镶嵌的更高阶" };
+  return { item, replace };
+}
+const gemRank = (key) => +String(key).split(":")[1] || 0;
+// A full item takes a higher-rank gem in place of its weakest one, same type first.
+function weakestGemBelow(gems, type, rank) {
+  let best = -1;
+  gems.forEach((key, i) => {
+    if (gemRank(key) >= rank) return;
+    const score = (key.split(":")[0] === type ? 10 : 0) - gemRank(key);
+    if (best < 0 || score > (gems[best].split(":")[0] === type ? 10 : 0) - gemRank(gems[best]))
+      best = i;
+  });
+  return best;
+}
+export function socketedGems(item, key, replace) {
+  return replace < 0
+    ? [...item.gems, key]
+    : item.gems.map((gem, i) => (i === replace ? key : gem));
 }
 export function socketEquipment(profile, uid, key) {
   const plan = planSocket(profile, uid, key);
   if (plan.error) return plan;
-  const { item } = plan;
+  const { item, replace } = plan;
   profile.gems[key]--;
-  item.gems.push(key);
+  if (replace >= 0) {
+    const out = item.gems[replace];
+    profile.gems[out] = (profile.gems[out] || 0) + 1;
+  }
+  item.gems = socketedGems(item, key, replace);
   profile.stats.sockets++;
   return { item };
 }
@@ -370,6 +402,32 @@ export function mergeGem(profile, key) {
   profile.gems[key] -= 3;
   profile.gems[next] = (profile.gems[next] || 0) + 1;
   return { key: next };
+}
+// Swapping gear carries the higher forge level and the best gems onto the new
+// piece; gems that do not fit its sockets go back to the gem pouch.
+export function equipItem(profile, item) {
+  const worn = profile.inventory.find((i) => i.uid === profile.equipped[item.slot]);
+  profile.equipped[item.slot] = item.uid;
+  if (!worn || worn === item) return false;
+  const forge = worn.forge > item.forge,
+    gems = [...worn.gems, ...item.gems].sort((a, b) => gemRank(b) - gemRank(a)),
+    limit = socketLimit(item);
+  if (forge) [item.forge, worn.forge] = [worn.forge, item.forge];
+  item.gems = gems.slice(0, limit);
+  for (const key of gems.slice(limit)) profile.gems[key] = (profile.gems[key] || 0) + 1;
+  const moved = forge || worn.gems.length > 0;
+  worn.gems = [];
+  return moved;
+}
+export function previewEquip(profile, item) {
+  const copy = {
+    ...profile,
+    gems: { ...profile.gems },
+    equipped: { ...profile.equipped },
+    inventory: profile.inventory.map((i) => (i.slot === item.slot ? { ...i } : i)),
+  };
+  equipItem(copy, copy.inventory.find((i) => i.uid === item.uid));
+  return copy;
 }
 export function salvageEquipment(profile, uid) {
   const item = profile.inventory.find((i) => i.uid === uid);

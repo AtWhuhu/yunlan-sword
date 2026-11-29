@@ -156,7 +156,7 @@ export function drawBattleEquipment(v) {
     v.rect(x,yy,56,60,7,item?color+"28":"#19263c99",color+"99");
     if(item||!row)v.gearIcon(item?.slot||slot,x+28,yy+24,35,color,item?{tier:item.tier}:{});
     else v.text("待拾获",x+28,yy+30,9,C.muted,"center");
-    if(item||!row)v.text(row?`${item.level}阶 · 新`:SLOT_NAMES[slot],x+28,yy+51,9,C.ink,"center");
+    if(item||!row)v.text(row?`${item.level}级 · 新`:SLOT_NAMES[slot],x+28,yy+51,9,C.ink,"center");
     if(item){qualityFrame(v,x,yy,56,60,item.tier);if(item.forge)v.text(`+${item.forge}`,x+50,yy+8,8,C.gold,"right");}
     if(item&&v.hasUpgrade("bagItem",item.uid))v.upgradeDot(x+8,yy+8);
     v.hotspot(row?`battleLoot${item?.uid||i}`:`battleGear${slot}`,x,yy,56,60,()=>{v.open("bag");if(item)v.itemId=item.uid;});
