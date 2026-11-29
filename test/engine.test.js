@@ -214,23 +214,77 @@ test("all three classes get one blue opening weapon even with no random drops", 
     assert.equal(again.drops.filter((d) => d.kind === "item").length, 0);
   }
 });
-test("battle and bulk equip keep cultivated slots; a manual equip still works", () => {
+test("a stronger piece replaces cultivated gear and inherits its forge and gems", () => {
   for (const mods of [{ forge: 1 }, { gems: ["ruby:1"] }, { refined: true }]) {
     const g = game(), p = g.profile;
     const worn = p.inventory.find((item) => item.uid === p.equipped.weapon);
+    Object.assign(worn, mods);
+    g.refreshStats();
     const replacement = makeItem(p, g.random, 0, { tier: 4, level: 8, slot: "weapon" });
     g.drop(0, 0, "item", { item: replacement });
     assert.ok(g.pickup(g.drops.at(-1)));
+    const gain = g.quickEquipOffer().gain;
     assert.equal(g.quickEquipOffer().item.uid, replacement.uid);
-    Object.assign(worn, mods);
-    g.refreshStats();
-    assert.equal(g.quickEquip(replacement.uid), false);
-    assert.equal(g.equipBest(), 0);
-    assert.equal(p.equipped.weapon, worn.uid);
-    assert.ok(g.equip(replacement.uid));
-    g.bulkSalvage(4);
+    const before = g.stats.power;
+    assert.ok(g.quickEquip(replacement.uid));
+    assert.equal(g.stats.power - before, gain);
+    assert.equal(replacement.forge, mods.forge || 0);
+    assert.deepEqual(replacement.gems, mods.gems || []);
+    assert.equal(worn.forge, 0);
+    assert.deepEqual(worn.gems, []);
     assert.ok(p.inventory.includes(worn));
+    assert.equal(g.equipBest(), 0);
   }
+});
+test("one-touch equip swaps a forged low-level weapon for a stronger higher-quality one", () => {
+  const g = game(), p = g.profile;
+  const worn = makeItem(p, g.random, 0, { tier: 2, level: 3, slot: "weapon" });
+  worn.forge = 7;
+  worn.gems = ["ruby:3", "jade:1"];
+  const sameQuality = makeItem(p, g.random, 0, { tier: 2, level: 9, slot: "weapon" });
+  const higherQuality = makeItem(p, g.random, 0, { tier: 3, level: 8, slot: "weapon" });
+  higherQuality.forge = 2;
+  const lowQuality = makeItem(p, g.random, 0, { tier: 1, level: 10, slot: "weapon" });
+  p.inventory.push(worn, sameQuality, higherQuality, lowQuality);
+  g.equip(worn.uid);
+  const before = g.stats.power;
+  assert.ok(g.equipmentGain(lowQuality) < g.equipmentGain(higherQuality));
+  const gain = g.equipmentGain(higherQuality);
+  assert.ok(gain > 0);
+  assert.equal(g.equipBest(), 1);
+  assert.equal(p.equipped.weapon, higherQuality.uid);
+  assert.equal(g.stats.power - before, gain);
+  assert.equal(higherQuality.forge, 7);
+  assert.equal(worn.forge, 2);
+  assert.deepEqual(higherQuality.gems, ["ruby:3", "jade:1"]);
+  assert.deepEqual(worn.gems, []);
+});
+test("gems that do not fit the new piece go back to the pouch", () => {
+  const g = game(), p = g.profile;
+  const worn = makeItem(p, g.random, 0, { tier: 5, level: 3, slot: "ring" });
+  worn.gems = ["ruby:1", "ruby:4", "jade:2"];
+  const next = makeItem(p, g.random, 0, { tier: 1, level: 9, slot: "ring" });
+  p.inventory.push(worn, next);
+  g.equip(worn.uid);
+  const pouch = { ...p.gems };
+  g.equip(next.uid);
+  assert.deepEqual(next.gems, ["ruby:4"]);
+  assert.equal(p.gems["jade:2"], (pouch["jade:2"] || 0) + 1);
+  assert.equal(p.gems["ruby:1"], (pouch["ruby:1"] || 0) + 1);
+});
+test("a higher-rank gem replaces the weakest one in a full socket", () => {
+  const g = game(), p = g.profile;
+  const item = p.inventory.find((i) => i.uid === p.equipped.weapon);
+  item.gems = ["jade:2"];
+  p.gems = { "ruby:1": 1, "ruby:3": 1 };
+  g.refreshStats();
+  assert.ok(g.previewSocket(item.uid, "ruby:1").error);
+  const preview = g.previewSocket(item.uid, "ruby:3");
+  assert.equal(preview.replaced, "jade:2");
+  assert.ok(g.transact("socket", item.uid, "ruby:3").item);
+  assert.deepEqual(item.gems, ["ruby:3"]);
+  assert.equal(g.stats.power, preview.after);
+  assert.deepEqual(p.gems, { "ruby:1": 1, "ruby:3": 0, "jade:2": 1 });
 });
 test("equipping changes actual combat statistics, not only a display score", () => {
   const g = game();

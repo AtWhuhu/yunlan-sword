@@ -6,6 +6,7 @@ import {
   itemPower,
   equipped,
   statText,
+  levelText,
   quickMergeEquipment,
 } from "./equipment.js";
 import { growthLevel } from "./growth.js";
@@ -411,7 +412,28 @@ export function drawCloudwakeNav(v) {
   });
 }
 
-function equipmentTile(v, item, slot, x, y, size, id, action, compact = false) {
+function upgradeArrow(v, x, y) {
+  const c = v.ctx;
+  c.save();
+  c.fillStyle = "#111b2fd8";
+  c.beginPath();
+  c.arc(x, y, 7.5, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = "#9be3b0";
+  c.beginPath();
+  c.moveTo(x, y - 5);
+  c.lineTo(x + 5, y + 1);
+  c.lineTo(x + 2, y + 1);
+  c.lineTo(x + 2, y + 5);
+  c.lineTo(x - 2, y + 5);
+  c.lineTo(x - 2, y + 1);
+  c.lineTo(x - 5, y + 1);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+
+function equipmentTile(v, item, slot, x, y, size, id, action, compact = false, upgrade = false) {
   const q = item ? QUALITY_COLORS[item.tier] || P.silver : "#777e9d";
   v.rect(x, y + 2, size, size, 10, "#101a2c88");
   v.rect(
@@ -452,11 +474,18 @@ function equipmentTile(v, item, slot, x, y, size, id, action, compact = false) {
     }
     if (compact) {
       v.rect(x + 3, y + size - 17, size - 6, 14, 3, "#121c32df");
-      v.text(`${item.level}阶`, x + 8, y + size - 10, 8, P.silver);
+      v.text(
+        `${QUALITY[item.tier].name[0]}·${levelText(item)}`,
+        x + 7,
+        y + size - 10,
+        8,
+        P.silver,
+      );
       if (equipped(v.game.profile, item.uid))
         v.text("佩", x + size - 7, y + size - 10, 8, P.coral, "right");
     }
   }
+  if (item && upgrade) upgradeArrow(v, x + 11, y + 11);
   if (action) v.hotspot(id, x, y, size, size + (compact ? 17 : 0), action);
 }
 
@@ -563,6 +592,7 @@ export function drawCloudwakeBag(v) {
   v.page = clamp(v.page, 0, pages - 1);
   heading(v, "随身灵器", 25, 415, 16);
   v.text(`${p.inventory.length} / 120`, 118, 415, 10, P.muted);
+  button(v, "gearGuide", "装备说明", 182, 402, 96, 26, () => v.open("gearGuide"));
   button(
     v,
     "pagePrev",
@@ -635,6 +665,7 @@ export function drawCloudwakeBag(v) {
         v.itemId = item.uid;
       },
       true,
+      !equipped(p, item.uid) && g.equipmentGain(item) > 0,
     );
     const fullName = item.name.replace(/\s+/g, "");
     const name = fullName.length > 6 ? fullName.slice(0, 5) + "…" : fullName;
@@ -652,7 +683,7 @@ export function drawCloudwakeBag(v) {
   button(
     v,
     "equipBest",
-    "保套择装",
+    "一键择优",
     22,
     705,
     111,

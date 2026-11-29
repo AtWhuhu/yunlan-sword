@@ -1,18 +1,29 @@
 import {
-  SLOTS, cultivated, itemPower, forgeCost, forgeEquipment, mergeCandidates, mergeEquipment,
+  SLOTS, equipItem, forgeCost, forgeEquipment, mergeCandidates, mergeEquipment,
+  previewEquip,
 } from "./equipment.js";
 import { breakthrough, characterStats, realmCost } from "./profile.js";
 
+// Forge levels and gems carry over to the new piece, so a stronger base always
+// wins. A worn set piece is only replaced by the same set, since set effects are
+// not all counted in power.
 export function equipBestItems(profile) {
   let changes = 0;
   for (const slot of SLOTS) {
     const current = profile.inventory.find((i) => i.uid === profile.equipped[slot]);
-    if (cultivated(current)) continue;
-    const best = profile.inventory
-      .filter((i) => i.slot === slot && (!current?.setId || i.setId === current.setId))
-      .sort((a, b) => itemPower(b) - itemPower(a))[0];
-    if (best && (!current || itemPower(best) > itemPower(current))) {
-      profile.equipped[slot] = best.uid;
+    let best = current,
+      bestPower = characterStats(profile).power;
+    for (const item of profile.inventory) {
+      if (item.slot !== slot || item === current) continue;
+      if (current?.setId && item.setId !== current.setId) continue;
+      const power = characterStats(previewEquip(profile, item)).power;
+      if (power > bestPower) {
+        best = item;
+        bestPower = power;
+      }
+    }
+    if (best && best !== current) {
+      equipItem(profile, best);
       changes++;
     }
   }
@@ -44,13 +55,13 @@ export function recoveryOptions(profile, power = characterStats(profile).power) 
   let merge = { gain: 0 };
   for (const { items } of mergeCandidates(profile)) {
     const current = profile.inventory.find((i) => i.uid === profile.equipped[items[0].slot]);
-    if (cultivated(current) || (current?.setId && current.setId !== items[0].setId)) continue;
+    if ((current?.setId && current.setId !== items[0].setId)) continue;
     const main = items[0],
       uids = [main, ...items.slice(1).filter((i) => !i.refined)].slice(0, 3).map((i) => i.uid);
     if (uids.length < 3) continue;
     const copy = previewProfile(profile), result = mergeEquipment(copy, uids);
     if (result.error) continue;
-    copy.equipped[result.item.slot] = result.item.uid;
+    equipItem(copy, result.item);
     const delta = gain(copy);
     if (delta > merge.gain) merge = { uids, gain: delta, cost: profile.coins - copy.coins };
   }
