@@ -8,6 +8,7 @@ import { seeded } from "../src/world.js";
 import { recoveryOptions } from "../src/recovery.js";
 import { isUnderpowered, recommendedPower } from "../src/combat-balance.js";
 import { C } from "../src/ui.js";
+import { GROUND } from "../src/space.js";
 export function mockCanvas() {
   const texts = [],
     gradient = { addColorStop() {} },
@@ -292,6 +293,29 @@ test("multitouch movement stays held while another finger casts or releases a sk
   assert.equal(g.move.x, 0);
   assert.equal(v.joystick, null);
   assert.equal(g.uiPaused, true);
+});
+test("battle drag reaches full speed on a short pull and steers back before crossing the start point", () => {
+  const { g, v } = setup();
+  g.start();
+  v.touch = true;
+  v.draw();
+  v.pointerDown(1, 60, 413);
+  v.pointerMove(1, 62, 413);
+  assert.equal(g.move.x, 0, "tap jitter does not start movement");
+  v.pointerMove(1, 64, 417);
+  assert.ok(Math.abs(Math.hypot(g.move.x, g.move.y) - 1) < 1e-9);
+  assert.ok(Math.abs(g.move.x * GROUND.sx - g.move.y * GROUND.sy) < 1e-9);
+  const before = g.player.x;
+  g.update(1 / 60);
+  assert.ok(g.player.x > before + 1, "the next game frame responds to a small diagonal pull");
+  v.pointerMove(1, 100, 413);
+  v.pointerMove(1, 92, 413);
+  assert.ok(g.move.x < -0.9, "small reversal steers left without crossing the initial touch");
+  g.update(1 / 60);
+  assert.ok(g.player.x < before);
+  v.pointerCancel(1);
+  assert.deepEqual(g.move, { x: 0, y: 0 });
+  assert.equal(g.moveTarget, null);
 });
 test("confirmation shields the underlying screen and cancel restores its pause state", () => {
   const { g, v } = setup();
