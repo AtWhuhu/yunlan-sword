@@ -28,6 +28,7 @@ import {
   mergeCandidates,
 } from "./equipment.js";
 import { realmCost, skillCost } from "./profile.js";
+import { isUnderpowered, recoveryOptions } from "./recovery.js";
 import { clamp } from "./world.js";
 import { drawGrowth } from "./growth-view.js";
 import { GEAR_SETS } from "./late-content.js";
@@ -1289,6 +1290,7 @@ export class View extends Scene {
         const x = 23 + (i % 2) * 197,
           y = 396 + Math.floor(i / 2) * 74,
           locked = stage.id > p.unlocked,
+          underpowered = !locked && isUnderpowered(g.stats.power, stage),
           done = p.completed.includes(stage.id),
           active = !g.inCamp && g.stageId === stage.id;
         this.rect(
@@ -1298,7 +1300,7 @@ export class View extends Scene {
           65,
           9,
           active ? "#3a3e5c" : locked ? "#202638" : "#2a304b",
-          locked ? "#585a7655" : done ? "#969cd666" : "#dfc59299",
+          locked ? "#585a7655" : underpowered ? "#e4a18a99" : done ? "#969cd666" : "#dfc59299",
         );
         this.text(
           stage.title,
@@ -1310,11 +1312,11 @@ export class View extends Scene {
           "600",
         );
         this.text(
-          locked ? "完成前一道历练后解锁" : `建议武力 ${stage.power}`,
+          locked ? "完成前一道历练后解锁" : `建议武力 ${stage.power}${underpowered ? " · 武力不足" : ""}`,
           x + 12,
           y + 41,
           10,
-          locked ? "#6a6d86" : C.muted,
+          locked ? "#6a6d86" : underpowered ? "#f4b59f" : C.muted,
         );
         this.text(
           locked ? "锁" : active ? "当前" : done ? "重游 ›" : "启程 ›",
@@ -1653,16 +1655,34 @@ export class View extends Scene {
         "center",
       );
     } else {
-      this.wrap(
-        "这次历练暂未完成，已拾取装备、修为和材料全部保留。积攒材料锻造、镶嵌，提升养成后再来历练。",
-        52,
-        336,
-        330,
-        13,
-        C.muted,
-        23,
+      this.text("装备、修为与材料保留 · 武力为预计提升", 216, 316, 12, C.muted, "center");
+      this.text(
+        `当前武力 ${g.stats.power} · 此境建议 ${g.stage.power}`,
+        216, 342, 12, isUnderpowered(g.stats.power, g.stage) ? "#f4b59f" : C.gold, "center",
       );
-      this.button("retryStage", "整装重试", 51, 463, 330, 44, () => {
+      const options = this.recovery ??= recoveryOptions(p, g.stats.power);
+      const actions = [
+        ["forge", "淬火", "需材料或可淬火装备",
+          ({ cost }) => `灵石 ${cost.coins} · 玄铁 ${cost.ore}`, () => g.transact("forge", options.forge.uid)],
+        ["merge", "合成", "需材料或可升阶配方",
+          ({ cost }) => `灵石 ${cost} · 成品自动穿戴`, () => g.transact("mergeAndEquip", options.merge.uids)],
+        ["breakthrough", "突破",
+          p.realm >= REALMS.length - 1 ? "已至渡劫" : "需修为、灵石与核心",
+          ({ cost }) => `灵石 ${cost.coins} · 修为 ${cost.cultivation} · 核心 ${cost.essence}`,
+          () => g.transact("breakthrough")],
+        ["equip", "穿戴", "暂无更优装备", () => "无消耗 · 保留套系", () => g.equipBest()],
+      ];
+      actions.forEach(([action, label, unavailable, detail, apply], i) => {
+        const x = 51 + (i % 2) * 170, y = 366 + Math.floor(i / 2) * 55,
+          { gain } = options[action];
+        this.button(
+          `recover${action}`, gain > 0 ? `${label} · 武力 +${gain}` : label,
+          x, y, 160, 33, () => { apply(); this.recovery = null; }, "secondary", gain <= 0,
+        );
+        this.text(gain > 0 ? detail(options[action]) : unavailable,
+          x + 80, y + 43, 10, C.muted, "center");
+      });
+      this.button("retryStage", "整装重试", 51, 487, 330, 44, () => {
         this.confirmEntry(g.stage, () => {
           if (g.enter(g.stageId)) this.close();
         });
@@ -1671,7 +1691,7 @@ export class View extends Scene {
         "deadBag",
         "检查装备",
         51,
-        526,
+        550,
         157,
         37,
         () => this.open("bag"),
@@ -1681,7 +1701,7 @@ export class View extends Scene {
         "deadCamp",
         "返回宗门",
         223,
-        526,
+        550,
         158,
         37,
         () => {
@@ -1778,6 +1798,7 @@ export class View extends Scene {
       this.dialog = null;
       this.open("farmingResult");
     }
+    if (g.mode !== "dead" || this.panel) this.recovery = null;
     this.ctx.clearRect(0, 0, W, this.viewportHeight);
     this.ctx.fillStyle = "#171e34";
     this.ctx.fillRect(0,0,W,this.viewportHeight);

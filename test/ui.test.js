@@ -5,6 +5,7 @@ import { View } from "../src/render.js";
 import { AudioMixer } from "../src/audio.js";
 import { makeItem } from "../src/equipment.js";
 import { seeded } from "../src/world.js";
+import { isUnderpowered, recoveryOptions } from "../src/recovery.js";
 export function mockCanvas() {
   const texts = [],
     gradient = { addColorStop() {} },
@@ -38,6 +39,66 @@ function setup() {
     v = new View(mock.canvas, g, assets);
   return { g, v, ...mock };
 }
+test("the death page previews and applies all four upgrades without reviving the hero", () => {
+  for (const action of ["forge", "merge", "breakthrough", "equip"]) {
+    const { g, v, texts } = setup();
+    g.start();
+    Object.assign(g.profile, { coins: 1000, ore: 50, cultivation: 500, essence: 2 });
+    for (let i = 0; i < 3; i++)
+      g.profile.inventory.push(makeItem(g.profile, seeded(2+i), 0, { tier: 0, slot: "ring" }));
+    g.mode = "dead";
+    g.player.hp = 0;
+    const snapshot = JSON.stringify(g.profile), before = g.stats.power;
+    const option = recoveryOptions(g.profile)[action];
+    assert.equal(JSON.stringify(g.profile), snapshot);
+    assert.ok(option.gain > 0, action);
+    v.draw();
+    const button = v.buttons.find(b => b.id === `recover${action}`);
+    assert.equal(button.disabled, false);
+    assert.ok(texts.some(t => t.endsWith(`武力 +${option.gain}`)));
+    v.click(button.x+5,button.y+5);
+    assert.equal(g.stats.power - before, option.gain, action);
+    assert.equal(g.mode, "dead");
+    assert.equal(g.player.hp, 0);
+    assert.equal(g.profile.checkpoint.dead, true);
+    if (action === "merge") assert.equal(g.profile.inventory.find(i=>i.uid===g.profile.equipped.ring).tier, 1);
+  }
+});
+test("locked map cards stay locked and unlocked stages below their recommendation are marked", () => {
+  const { g, v, texts } = setup();
+  g.start();
+  assert.equal(isUnderpowered(449, { power: 450 }), true);
+  assert.equal(isUnderpowered(450, { power: 450 }), false);
+  v.open("map");
+  v.draw();
+  assert.equal(texts.some(t => t.includes("武力不足")), false);
+  g.profile.unlocked = 1;
+  v.draw();
+  assert.ok(texts.includes("建议武力 450 · 武力不足"));
+  assert.ok(texts.includes("完成前一道历练后解锁"));
+});
+test("boss warning has a separate portrait HUD row and the remaining guard takes priority", () => {
+  const { g, v, texts } = setup();
+  g.start();
+  g.profile.unlocked = 7;
+  g.enter(7);
+  v.viewportHeight = 935;
+  const boss = g.spawn({ boss: true, x: g.player.x + 200, y: g.player.y });
+  const guard = g.spawn({ elite: true, guardFor: boss.id, x: g.player.x + 175, y: g.player.y - 100 });
+  g.bossAbility(boss);
+  const warning = [];
+  const original = v.text.bind(v);
+  v.text = (name, x, y, ...args) => {
+    if (name.startsWith("首领蓄势")) warning.push(y);
+    original(name,x,y,...args);
+  };
+  v.draw();
+  assert.ok(texts.includes("护阵未破 · 先斩护阵使 1 名"));
+  assert.ok(warning.every(y => y > 228 && y < 285) && warning.length === 1);
+  assert.equal(g.objective().waypoint, guard);
+  guard.hp = 0;
+  assert.equal(g.objective().waypoint, boss);
+});
 test("home requires all art and can recover a failed load without starting", () => {
   const { g, v } = setup();
   delete v.assets.heroes;
