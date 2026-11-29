@@ -12,6 +12,7 @@ import { newProfile } from '../src/profile.js';
 import { seeded } from '../src/world.js';
 import { DrawContext, Gradient, sampleGradient, identity, point, rgba } from '../cocos/assets/scripts/native/DrawContext.js';
 import { GROUND } from '../src/space.js';
+import { processDeathBursts } from '../src/growth-combat.js';
 import { SAVE_KEY, readSave, writeSave } from '../cocos/assets/scripts/native/SaveBridge.js';
 
 class RecordingSink {
@@ -191,6 +192,29 @@ test('Creator battle relights the ground, projects the exact actor silhouette an
   v.open('settings');
   renderCheck(ctx,sink,v);
   assert.ok(!sink.commands.some(c=>c.surface||c.kind==='glow'));
+});
+test('Creator A/B combat feedback lights the ground and blooms within the mobile budget',async()=>{
+  const assets=await artAssets(),sink=new RecordingSink(),ctx=new DrawContext(sink,true);
+  const g=new Game(null,seeded(71)),v=new View({getContext:()=>ctx},g,assets);
+  g.start();
+  g.profile.settings.shake=false;
+  const {x,y}=g.player;
+  g.enemies=[];
+  g.combo=16;
+  g.deathBursts.push({x:x+70,y,r:122,damage:10});
+  processDeathBursts(g);
+  g.effect('seal',x-70,y,{r:105,color:'#ffe0a2'});
+  renderCheck(ctx,sink,v);
+  const colors=()=>sink.commands.filter(c=>c.kind==='glow').map(c=>c.color);
+  for(const color of ['#ffb180','#ffe0a2','#ffe297'])
+    assert.equal(colors().filter(c=>c===color).length,2);
+  sink.lowQuality=true;
+  renderCheck(ctx,sink,v);
+  assert.equal(colors().length,3);
+  g.combo=0;
+  for(const effect of g.effects)effect.life=0;
+  renderCheck(ctx,sink,v);
+  assert.deepEqual(colors(),[]);
 });
 test('Generated Creator runtime follows short drags and reversals without leaving movement active on cancel',async()=>{
   const generated=await readFile(new URL('../cocos/assets/scripts/generated/GameRuntime.ts',import.meta.url));

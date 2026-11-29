@@ -1,0 +1,151 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Game } from "../src/engine.js";
+import { cleanProfile } from "../src/profile.js";
+import { MAX_DEATH_BURSTS_PER_FRAME, processDeathBursts } from "../src/growth-combat.js";
+import { SKILL_SEALS, skillSealSlots } from "../src/skill-seals.js";
+import { range, seeded } from "../src/world.js";
+
+function battle(classId = "sword") {
+  const g = new Game(null, seeded(17321));
+  g.selectedClass = classId;
+  g.start();
+  g.enemies = [];
+  g.world.props = [];
+  g.spawnClock = Infinity;
+  g.entryGrace = 0;
+  g.profile.settings.autoSkills = false;
+  g.random = () => 0.5;
+  g.attackClock = Infinity;
+  return g;
+}
+
+function mob(g, x, y = 0, hp = 1e5) {
+  const e = g.spawn({ x: g.player.x + x, y: g.player.y + y });
+  e.hp = e.maxHP = hp;
+  return e;
+}
+
+test("a near wave stays under the cap and aggro can relay inside, but not beyond, the leash", () => {
+  const g = battle();
+  g.spawnPack(18);
+  assert.equal(g.enemies.length, 18);
+  assert.ok(g.enemies.every(e => range(e, g.player) >= 190));
+  g.spawnPack(90);
+  assert.equal(g.enemies.length, 90);
+  g.enemies = [];
+  const first = mob(g, 0, -80), second = mob(g, 0, -270), third = mob(g, 0, -445), distant = mob(g, 0, -520);
+  g.hitEnemy(first, 10);
+  assert.deepEqual([first, second, third, distant].map(e => e.aggro), ["chase","chase","chase","idle"]);
+});
+
+test("a rapid clear aggregates damage and deaths, freezes briefly and vacuums drops", () => {
+  const g = battle();
+  g.profile.settings.pickup = false;
+  const dropPoint = {x:g.player.x, y:g.player.y-320};
+  g.drop(dropPoint.x, dropPoint.y, "ore");
+  g.drops[0].age = 0.26;
+  for (let i = 0; i < 8; i++) g.hitEnemy(mob(g, 0, -40-i*12, 1), 10);
+  g.finishCombatFeedback();
+  assert.ok(g.texts.some(t => t.text === "80" && t.large));
+  assert.equal(g.events.filter(e => e.type === "crunch").length, 1);
+  assert.equal(g.events.find(e => e.type === "crunch").count, 8);
+  assert.equal(g.events.filter(e => e.type === "packClear").length, 1);
+  assert.equal(g.hitstop, 0.06);
+  const ore = g.profile.ore;
+  for (let i = 0; i < 20; i++) g.update(.05);
+  assert.ok(g.profile.ore > ore);
+  assert.equal(g.packVacuum, 0);
+});
+
+test("the hunt commander enters the current fight rather than waiting beyond auto-cast range", () => {
+  const g = battle();
+  g.mission.kills = 28;
+  g.updateMission(0.05);
+  const commander = g.enemies.find(e => e.huntCaptain);
+  assert.ok(commander);
+  assert.ok(range(commander, g.player) < 310);
+  assert.equal(commander.maxHP, 900);
+});
+
+test("first breakthrough unlocks bounded cascading bursts, even without gear", () => {
+  const g = battle();
+  let a = mob(g, 0, -25, 1), b = mob(g, 0, -105, 1);
+  g.kill(a);
+  processDeathBursts(g);
+  assert.equal(b.hp, 1);
+  Object.assign(g.profile, { cultivation: 280, coins: 200, essence: 1 });
+  assert.equal(g.transact("breakthrough").realm, 1);
+  assert.equal(cleanProfile(g.toSave()).realm, 1);
+  g.enemies = [];
+  a = mob(g, 0, -25, 1); b = mob(g, 0, -115, 1);
+  const c = mob(g, 0, -205, 1);
+  for (let i = 0; i < 12; i++) mob(g, i, -110, 1);
+  g.kill(a);
+  const before = g.effects.length;
+  processDeathBursts(g);
+  assert.equal(b.hp, 0);
+  assert.equal(c.hp, 0, "a second death can reach a target outside the first blast");
+  assert.equal(g.effects.slice(before).filter(e => e.type === "spin").length, MAX_DEATH_BURSTS_PER_FRAME);
+  assert.ok(g.deathBursts.length > 0);
+});
+
+test("sword intent increases attack speed and skill area, then fades after two seconds", () => {
+  const g = battle();
+  const interval = .78 * (1 - g.stats.haste);
+  for (let i = 0; i < 16; i++) g.kill(mob(g, 0, -45));
+  g.attackClock = 0;
+  g.update(.05);
+  assert.ok(g.attackClock < interval);
+  g.cast(1);
+  assert.ok(g.areas.at(-1).r > 140);
+  assert.equal(g.swordIntent, 1);
+  for (let i = 0; i < 37; i++) g.update(.05);
+  assert.equal(g.swordIntent, 1);
+  for (let i = 0; i < 22; i++) g.update(.05);
+  assert.equal(g.swordIntent, 0);
+});
+
+test("seal placement validates rank, fit and cost, and migration preserves compatible slots", () => {
+  const g = battle(), p = g.profile;
+  assert.deepEqual([0,1,2,3,4,5].map(skillSealSlots), [0,1,1,2,2,3]);
+  assert.ok(g.transact("skillSeal", 0, 1, "split").error);
+  assert.ok(g.transact("skillSeal", 0, 0, "relay").error);
+  assert.equal(g.transact("skillSeal", 0, 0, "split").ok, true);
+  assert.equal(p.ore, 12 - SKILL_SEALS.split.ore);
+  assert.ok(g.transact("skillSeal", 0, 0, "echo").error);
+  p.skillLevels.sword[0] = 5;
+  p.skillSeals.sword[0].push("split","echo","reach");
+  assert.deepEqual(cleanProfile(g.toSave()).skillSeals.sword[0], ["split",null,"echo"]);
+  const saved = g.toSave();
+  delete saved.skillSeals;
+  assert.deepEqual(cleanProfile(saved).skillSeals.sword[0], [null,null,null]);
+});
+
+test("equipped seals change actual projectiles, coverage, echo, links and marked deaths", () => {
+  const g = battle(), p = g.profile;
+  p.skillLevels.sword[0] = 5;
+  p.skillSeals.sword[0] = ["split","reach","echo"];
+  g.cast(0);
+  assert.equal(g.projectiles.length, 4);
+  assert.ok(g.projectiles[0].width > 29);
+  const {stamina} = g.player, cooldown = g.cooldowns[0], damage = g.projectiles[0].damage;
+  g.updateSkillEchoes(.45);
+  assert.equal(g.projectiles.length, 4);
+  g.updateSkillEchoes(.05);
+  assert.equal(g.projectiles.length, 8);
+  assert.equal(g.projectiles[4].damage, damage/2);
+  assert.equal(g.player.stamina, stamina);
+  assert.equal(g.cooldowns[0], cooldown);
+  const lightning = battle("thunder");
+  lightning.profile.skillLevels.thunder[0] = 3;
+  lightning.profile.skillSeals.thunder[0] = ["relay","shatter"];
+  for (let i = 0; i < 10; i++) mob(lightning, i*8, -100);
+  lightning.cast(0);
+  const marked = lightning.enemies.filter(e => e.sealMarked);
+  assert.equal(marked.length, 9);
+  const nearby = marked[1], hp = nearby.hp;
+  lightning.kill(marked[0]);
+  processDeathBursts(lightning);
+  assert.ok(nearby.hp < hp, "marked target explodes even before breakthrough");
+});

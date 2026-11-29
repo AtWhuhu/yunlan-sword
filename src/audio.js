@@ -73,6 +73,8 @@ export class AudioMixer {
     const key = {
       swing: "swing",
       impact: "impact",
+      crunch: "crunch",
+      packClear: "pack-clear",
       skill: Number.isInteger(event.index) ? "combo" : "skill",
       upgrade: "upgrade",
       evolve: "evolve",
@@ -87,7 +89,7 @@ export class AudioMixer {
     }[event.type];
     if (!key) return;
     const now = Date.now(),
-      gap = key === "impact" ? 65 : key === "swing" ? 180 : 90;
+      gap = key === "impact" ? 65 : key === "swing" ? 180 : key === "crunch" ? 95 : key === "pack-clear" ? 220 : 90;
     if (now - (this.last.get(key) || 0) < gap) return;
     this.last.set(key, now);
     const poolKey = `${key}:${key === "impact" ? Math.floor(now / 65) % 3 : 0}`;
@@ -99,6 +101,7 @@ export class AudioMixer {
       this.pool.set(poolKey, audio);
     }
     const audio = this.pool.get(poolKey);
+    if (key === "crunch") audio.volume = Math.min(0.42, 0.19 + 0.03 * event.count);
     try {
       if (audio.seek) audio.seek(0);
       else audio.currentTime = 0;

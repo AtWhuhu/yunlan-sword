@@ -194,7 +194,8 @@ export function growthBonuses(p) {
     hpMul: 0,
     defMul: 0,
     skillHaste: 0,
-    burst: false,
+    burstRange: 0,
+    burstAmp: 0,
     chain: 0,
     ward: 0,
     healKill: 0,
@@ -206,7 +207,10 @@ export function growthBonuses(p) {
     if (c.jade >= 3) b.defMul += 0.08;
     if (c.amber >= 3) b.hpMul += 0.08;
     if (c.moon >= 3) b.crit += 0.03;
-    b.burst = c.ruby >= 6;
+    if (c.ruby >= 6) {
+      b.burstRange += 28;
+      b.burstAmp += 0.28;
+    }
     if (c.jade >= 6) b.ward += 0.06;
     if (c.amber >= 6) b.healKill += 0.008;
     if (c.moon >= 6) b.chain++;

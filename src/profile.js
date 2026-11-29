@@ -3,6 +3,7 @@ import { SLOTS, GEM_TYPES, itemStats, makeItem } from "./equipment.js";
 import { GEAR_SETS } from "./late-content.js";
 import { newGrowth, cleanGrowth, growthBonuses } from "./growth.js";
 import { newFarming, cleanFarming } from "./farming.js";
+import { cleanSkillSeals } from "./skill-seals.js";
 import {
   newProgression,
   cleanProgression,
@@ -112,6 +113,7 @@ export function newProfile(classId = "sword", random = Math.random) {
     createdAt: Date.now(),
     savedAt: Date.now(),
   };
+  profile.skillSeals = cleanSkillSeals(null, profile.skillLevels);
   for (const slot of ["weapon", "robe", "boots"]) {
     const item = makeItem(profile, random, 0, { tier: 0, slot, level: 1 });
     profile.inventory.push(item);
@@ -170,6 +172,7 @@ export function cleanProfile(raw) {
     p.skillLevels[c.id] = [0, 1, 2].map((i) =>
       integer(raw.skillLevels?.[c.id]?.[i], i < 2 ? 1 : 0, 5),
     );
+  p.skillSeals = cleanSkillSeals(raw.skillSeals, p.skillLevels);
   for (const key of Object.keys(p.stats))
     p.stats[key] = integer(raw.stats?.[key]);
   p.stats.clears = p.completed.length;
@@ -246,7 +249,7 @@ export function characterStats(profile) {
       growth.speed * 2 +
       s.skillHaste * 600 +
       (growth.chain || 0) * 90 +
-      (growth.burst ? 120 : 0) +
+      (r > 0 ? 120 + growth.burstRange * 2 + growth.burstAmp * 100 : 0) +
       (growth.ward || 0) * 800 +
       (growth.healKill || 0) * 8000,
   );

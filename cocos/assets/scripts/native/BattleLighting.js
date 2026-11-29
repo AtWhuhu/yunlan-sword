@@ -16,12 +16,17 @@ export function skillLights(game, project, qualityColor, width, height, limit) {
       lights.push({ p, emitter: project(x, y, z), radius, color, intensity });
     }
   };
+  if (game.swordIntent > 0) {
+    const intent = game.swordIntent;
+    add(game.player.x, game.player.y, 16, 64 + 32 * intent, '#ffe297', .28 * intent);
+  }
   for (const f of game.effects) {
     const life = Math.max(0, Math.min(1, f.life / f.max));
-    const color = f.type === 'castEcho' ? game.cls.color : qualityColor(f.tier) || f.color || game.cls.color;
+    const color = f.type === 'castEcho' ? game.cls.color :
+      (f.color !== game.cls.color && f.color) || qualityColor(f.tier) || game.cls.color;
     if (f.type === 'castEcho') {
       add(f.x, f.y, 30, 115, color, .78 * life);
-    } else if (['lightning', 'slash', 'spin', 'thrust', 'meteor', 'judgment'].includes(f.type)) {
+    } else if (['lightning', 'slash', 'spin', 'thrust', 'meteor', 'judgment', 'seal'].includes(f.type)) {
       add(f.tx ?? f.x, f.ty ?? f.y, f.type === 'judgment' ? 52 : 20,
         Math.min(160, 55 + (f.r || 80) * .35), color, .46 * life);
     }
@@ -32,7 +37,8 @@ export function skillLights(game, project, qualityColor, width, height, limit) {
   }
   for (const shot of game.projectiles) {
     if (shot.delay > 0 || shot.owner !== 'hero' || shot.tier === undefined) continue;
-    add(shot.x, shot.y, 25, shot.boosted ? 74 : 53, qualityColor(shot.tier) || game.cls.color, shot.boosted ? .34 : .19);
+    const radius = shot.boosted ? Math.min(110, 56 + (shot.width ?? 29) * .62) : 53;
+    add(shot.x, shot.y, 25, radius, qualityColor(shot.tier) || game.cls.color, shot.boosted ? .34 : .19);
   }
   return lights.sort((a,b) => b.intensity - a.intensity).slice(0,limit);
 }
