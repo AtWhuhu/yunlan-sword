@@ -168,6 +168,27 @@ test("escort navigation does not repeat the visible boat labels but keeps its of
   g.camera.x=boat.x+600;
   assert.ok(labels().includes(caption));
 });
+test("the bamboo creek escort paints a curved river, stone crossings, and a boat",()=>{
+  const {g,v,calls}=setup();
+  g.profile.unlocked=9;
+  g.enter(9);
+  const boat=g.world.objects.find(o=>o.type==="escort");
+  g.camera.x=boat.x;
+  g.camera.y=700;
+  const p=v.pos(boat.x,boat.y);
+  v.ground();
+  assert.ok(calls.some(([fn,x,y])=>fn==="moveTo"&&x===Math.sin(-1600/500)*160-119&&y===-1600));
+  assert.ok(calls.some(([fn,x,y])=>fn==="translate"&&x===0&&y===700));
+  calls.length=0;
+  v.object(boat);
+  assert.ok(calls.some(([fn,x,y])=>fn==="translate"&&x===p.x&&y===p.y-4));
+  assert.ok(calls.some(([fn])=>fn==="bezierCurveTo"));
+  assert.ok(calls.some(([fn,label])=>fn==="fillText"&&label==="引路灵舟 · 0%"));
+  g.returnCamp();
+  calls.length=0;
+  v.ground();
+  assert.ok(!calls.some(([fn])=>fn==="bezierCurveTo"));
+});
 test("both phase-two guard nameplates clear the boss HUD and waypoint in portrait",()=>{
   const {g,v,calls}=setup();
   v.viewportHeight=g.viewportHeight=935;
