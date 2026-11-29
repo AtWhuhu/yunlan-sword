@@ -112,6 +112,9 @@ export class Game {
     this.uiPaused = false;
     this.paused = false;
     this.farmRun = null;
+    this.autoCastGap = 0;
+    this.autoHuntClock = 0;
+    this.manualMoveGrace = 0;
     if (this.profile) this.refreshStats();
   }
   get cls() {
@@ -398,6 +401,10 @@ export class Game {
     this.combatTimer = 0;
     this.bossSpawned = false;
     this.cooldowns = [0, 0, 0];
+    this.autoCastGap = 0;
+    this.autoHuntClock = 0;
+    this.manualMoveGrace = 0;
+    this.autoMoveActive = false;
     this.dodgeCooldown = 0;
     this.dodgeCharges = 2;
     this.dodgeRecharge = 0;
@@ -466,7 +473,14 @@ export class Game {
               : `${this.region.name} · ${this.stage.name}`,
         this.stage.opener?.color || "#eee1b8",
       );
-    this.emit("scene", { music: camp ? "camp" : this.region.music });
+    const music = this.inCamp
+      ? "camp"
+      : this.mission.challenge
+        ? "battle"
+        : this.bossSpawned
+          ? "boss"
+          : this.region.music;
+    this.emit("scene", { music });
     this.saveNow();
     return true;
   }
@@ -727,10 +741,14 @@ export class Game {
     if (x || y) {
       this.moveTarget = null;
       this.moveRoute = [];
+      this.autoMoveActive = false;
+      this.manualMoveGrace = 0.65;
     }
   }
-  moveTo(x, y) {
+  moveTo(x, y, automatic = false) {
     if (this.active) {
+      this.autoMoveActive = automatic;
+      if (!automatic) this.manualMoveGrace = 1.2;
       this.moveTarget = {
         x: clamp(
           x,
@@ -1219,6 +1237,8 @@ export class Game {
       this.effect("castEcho", p.x, p.y, { style:this.profile.classId, hero:this.cls.hero,
         index, spell:id, tx:target.x, ty:target.y, angle, life:1.05, max:1.05 });
       this.castVisual={at:this.visualTime,index,angle};
+      const sparkColor = this.profile.classId === "thunder" ? "#dec4ff" : this.profile.classId === "spear" ? "#ffdba3" : "#ccffe2";
+      this.burst(p.x, p.y, sparkColor, 6 + index * 3, 1.05 + index * 0.15);
     }
     this.colourCast(effectCounts,Math.min(5,level));
   }
@@ -1237,16 +1257,149 @@ export class Game {
   }
   autoSkills() {
     if(!this.active || this.inCamp || !this.profile.settings.autoSkills)return;
-    for(let i=2;i>=0;i--) {
-      const sk=this.cls.skills[i],radius={orbit:240,spin:205,thrust:360}[sk.id]||440,
-        target=this.nearest(radius);
-      if(!target || (this.entryGrace>0 && target.aggro!=="chase"))continue;
-      if(this.profile.skillLevels[this.profile.classId][i]>0 && this.cooldowns[i]<=0 && this.player.stamina>=sk.cost)
-        this.cast(i,{automatic:true});
+    if(this.cooldowns.every(c=>c<=0))this.autoCastGap=0;
+    if((this.autoCastGap||0)<=0) {
+      for(let i=0;i<3;i++) {
+        const sk=this.cls.skills[i],radius={orbit:240,spin:205,thrust:360}[sk.id]||440,
+          target=this.nearest(radius);
+        if(!target || (this.entryGrace>0 && target.aggro!=="chase"))continue;
+        if(this.profile.skillLevels[this.profile.classId][i]>0 && this.cooldowns[i]<=0 && this.player.stamina>=sk.cost) {
+          if(this.cast(i,{automatic:true})) {
+            this.autoCastGap=1.15;
+            break;
+          }
+        }
+      }
     }
     const target=this.nearest(370);
     if(target && (this.entryGrace<=0 || target.aggro==="chase") && this.profile.growth.artifact && this.artifactCooldown<=0)
       this.castArtifact();
+  }
+  autoHunt(dt) {
+    this.manualMoveGrace = Math.max(0, (this.manualMoveGrace || 0) - dt);
+    if (
+      !this.active ||
+      this.inCamp ||
+      this.farmRun ||
+      this.mission?.finished ||
+      !this.profile?.settings?.autoHunt
+    )
+      return;
+    if (Math.hypot(this.move.x, this.move.y) > 0.05 || this.manualMoveGrace > 0)
+      return;
+    this.autoHuntClock = (this.autoHuntClock || 0) - dt;
+    if (this.autoHuntClock > 0) return;
+    this.autoHuntClock = 0.28;
+    const p = this.player;
+    const stopAutoMove = () => {
+      if (this.autoMoveActive) {
+        this.moveTarget = null;
+        this.moveRoute = [];
+        this.autoMoveActive = false;
+      }
+    };
+    const engage =
+      this.profile.classId === "spear"
+        ? 115
+        : this.profile.classId === "thunder"
+          ? 225
+          : 175;
+    // Step clear of telegraphed or active enemy circular hazards first.
+    const danger = this.hazards
+      .filter((h) => h.kind !== "charge" && range(h, p) < h.r + 14)
+      .sort((a, b) => range(a, p) - range(b, p))[0];
+    if (danger) {
+      const base = Math.atan2(p.y - danger.y, p.x - danger.x);
+      for (const offset of [0, 0.7, -0.7, 1.4, -1.4, Math.PI]) {
+        const a = base + offset,
+          sx = danger.x + Math.cos(a) * (danger.r + 32),
+          sy = danger.y + Math.sin(a) * (danger.r + 32);
+        if (canStand(this.world, sx, sy)) {
+          this.moveTo(sx, sy, true);
+          return;
+        }
+      }
+    }
+    const approachEnemy = (enemy, limitDist = engage) => {
+      const dist = range(p, enemy);
+      if (dist <= limitDist) {
+        stopAutoMove();
+        return;
+      }
+      const stopAt = Math.max(40, limitDist * 0.72),
+        ratio = Math.max(0, (dist - stopAt) / dist),
+        tx = p.x + (enemy.x - p.x) * ratio,
+        ty = p.y + (enemy.y - p.y) * ratio;
+      this.moveTo(canStand(this.world, tx, ty) ? tx : enemy.x, canStand(this.world, tx, ty) ? ty : enemy.y, true);
+    };
+    const live = this.enemies.filter((e) => e.hp > 0 && e.aggro !== "return");
+    if (this.stage.type === "escort" && !this.mission.challenge) {
+      const boat = this.world.objects.find((o) => o.type === "escort");
+      if (boat) {
+        if (range(p, boat) > ESCORT_FOLLOW_RADIUS * 0.72) {
+          this.moveTo(boat.x, boat.y, true);
+          return;
+        }
+        const threat = live
+          .filter((e) => range(e, boat) < 210)
+          .sort((a, b) => range(a, boat) - range(b, boat))[0];
+        if (threat) {
+          approachEnemy(threat);
+          return;
+        }
+        if (range(p, boat) > 85) this.moveTo(boat.x, boat.y, true);
+        else stopAutoMove();
+        return;
+      }
+    }
+    const obj = this.objective();
+    if (this.stage.type === "altar" && !this.mission.challenge && obj.target && !obj.target.done) {
+      if (range(p, obj.target) > 70) this.moveTo(obj.target.x, obj.target.y, true);
+      else stopAutoMove();
+      return;
+    }
+    if (this.stage.type === "rift" && !this.mission.challenge && obj.target && !obj.target.done) {
+      const guards = live
+        .filter((e) => e.goalId === obj.target.id)
+        .sort((a, b) => range(a, p) - range(b, p));
+      if (guards.length) {
+        approachEnemy(guards[0]);
+        return;
+      }
+      if (range(p, obj.target) > 55) this.moveTo(obj.target.x, obj.target.y, true);
+      else stopAutoMove();
+      return;
+    }
+    const bossGuards = live.filter((e) => e.guardFor);
+    const focusId = this.mission.focusId;
+    const priorityTarget =
+      bossGuards.sort((a, b) => range(a, p) - range(b, p))[0] ||
+      live
+        .filter(
+          (e) =>
+            e.vanguard ||
+            e.huntCaptain ||
+            (focusId && e.goalId === focusId) ||
+            (e.boss && !this.enemies.some((g) => g.hp > 0 && g.guardFor === e.id)),
+        )
+        .sort((a, b) => range(a, p) - range(b, p))[0] ||
+      this.nearest(Infinity);
+    if (priorityTarget) {
+      approachEnemy(priorityTarget);
+      return;
+    }
+    if (this.profile.settings.pickup) {
+      const drop = this.drops
+        .filter((d) => d.age > 0.25 && range(d, p) < 165)
+        .sort((a, b) => range(a, p) - range(b, p))[0];
+      if (drop) {
+        this.moveTo(drop.x, drop.y, true);
+        return;
+      }
+    }
+    const wp = obj.waypoint || obj.target;
+    if (wp && range(p, wp) > 55) this.moveTo(wp.x, wp.y, true);
+    else stopAutoMove();
   }
   dodge() {
     if (!this.active || this.dodgeCooldown > 0) return false;
@@ -2879,6 +3032,7 @@ export class Game {
         if (a.once) {
           a.done = true;
           this.effect(a.kind, a.x, a.y, { r: a.r, life: 0.55, max: 0.55 });
+          this.burst(a.x, a.y, a.kind === "judgment" ? "#dec4ff" : "#ccffe2", 10, 1.35);
           this.shake = 0.2;
           this.emit("impact", { crit: true });
         }
@@ -2956,6 +3110,8 @@ export class Game {
     } else this.dodgeRecharge = 0;
     this.potionCooldown = Math.max(0, this.potionCooldown - dt);
     this.cooldowns = this.cooldowns.map((c) => Math.max(0, c - dt));
+    this.autoCastGap = Math.max(0, (this.autoCastGap || 0) - dt);
+    this.autoHunt(dt);
     let mx = this.move.x,
       my = this.move.y;
     if (!mx && !my && this.moveTarget) {
@@ -2966,7 +3122,10 @@ export class Game {
       if (dist > 9) {
         mx = (dest.x - p.x) / dist;
         my = (dest.y - p.y) / dist;
-      } else this.moveTarget = null;
+      } else {
+        this.moveTarget = null;
+        this.autoMoveActive = false;
+      }
     }
     if (p.dodge > 0) {
       mx = p.dashX;

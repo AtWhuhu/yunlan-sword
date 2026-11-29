@@ -717,10 +717,35 @@ export class Scene extends Painter {
       c = this.ctx;
     for (const a of g.areas) {
       const color = QUALITY[a.tier ?? 1]?.color || g.cls.color;
-      this.groundRing(a.x, a.y, a.r, color + "88", color + "18");
-      if (a.kind === "orbit")
+      this.groundRing(a.x, a.y, a.r, color + "99", color + "1a", 2.2);
+      const center = this.pos(a.x, a.y);
+      const rx = a.r * GROUND.sx, ry = a.r * GROUND.sy;
+      if (a.kind === "orbit") {
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        c.globalAlpha *= 0.72;
+        c.beginPath();
+        c.ellipse(center.x, center.y, rx * 0.88, ry * 0.88, 0, 0, TAU);
+        c.strokeStyle = color + "88";
+        c.lineWidth = 2;
+        c.stroke();
+        // Rotating hexagram sword formation beneath the orbiting blades
+        for (let tri = 0; tri < 2; tri++) {
+          c.beginPath();
+          for (let k = 0; k <= 3; k++) {
+            const ang = g.visualTime * 1.6 + ((k * 2 + tri) * TAU) / 6;
+            const px = center.x + Math.cos(ang) * rx * 0.86;
+            const py = center.y + Math.sin(ang) * ry * 0.86;
+            if (k === 0) c.moveTo(px, py); else c.lineTo(px, py);
+          }
+          c.closePath();
+          c.strokeStyle = color + "aa";
+          c.lineWidth = 1.8;
+          c.stroke();
+        }
+        c.restore();
         for (let i = 0; i < 6; i++) {
-          const angle = g.visualTime * 4.6 + (i * TAU) / 6,
+          const angle = g.visualTime * 4.8 + (i * TAU) / 6,
             p = this.pos(
               a.x + Math.cos(angle) * a.r,
               a.y + Math.sin(angle) * a.r,
@@ -733,57 +758,116 @@ export class Scene extends Painter {
               Math.cos(angle) * GROUND.sy,
               -Math.sin(angle) * GROUND.sx,
             ),
-            0.9,
-            "#d4ffd8",
+            0.94,
+            "#dcffe6",
           );
         }
-      if (a.kind === "storm")
+      }
+      if (a.kind === "storm") {
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        c.globalAlpha *= 0.78;
+        c.beginPath();
+        for (let k = 0; k <= 4; k++) {
+          const ang = -g.visualTime * 2.1 + (k * TAU) / 4;
+          const px = center.x + Math.cos(ang) * rx * 0.9;
+          const py = center.y + Math.sin(ang) * ry * 0.9;
+          if (k === 0) c.moveTo(px, py); else c.lineTo(px, py);
+        }
+        c.closePath();
+        c.strokeStyle = "#c896ffaa";
+        c.lineWidth = 2.2;
+        c.stroke();
+        c.strokeStyle = "#ffffff";
+        c.lineWidth = 0.9;
+        c.stroke();
+        c.restore();
         for (let i = 0; i < 3; i++) {
-          const angle = g.visualTime * 2 + (i * TAU) / 3,
+          const angle = g.visualTime * 2.2 + (i * TAU) / 3,
             from = this.pos(
-              a.x + Math.cos(angle) * a.r * 0.7,
-              a.y + Math.sin(angle) * a.r * 0.7,
-              60,
+              a.x + Math.cos(angle) * a.r * 0.72,
+              a.y + Math.sin(angle) * a.r * 0.72,
+              76,
             ),
             to = this.pos(
-              a.x - Math.sin(angle) * a.r * 0.6,
-              a.y + Math.cos(angle) * a.r * 0.6,
+              a.x - Math.sin(angle) * a.r * 0.58,
+              a.y + Math.cos(angle) * a.r * 0.58,
               0,
             );
-          this.lightning(from, to, g.visualTime + i, "#e6c6ff", 0.5);
+          this.lightning(from, to, g.visualTime + i, "#dfbeff", 0.68);
         }
+      }
       if (a.once && !a.done) {
-        const p = this.pos(a.x, a.y);
-        this.circle(p.x, p.y - 100 - a.clock * 60, 5, color);
-        this.line(
-          { x: p.x, y: p.y - 70 },
-          { x: p.x, y: p.y - 150 },
-          color + "55",
-          2,
-        );
+        const pulse = 0.65 + 0.35 * Math.sin(g.visualTime * 16);
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        c.globalAlpha *= pulse * 0.82;
+        c.beginPath();
+        c.moveTo(center.x - 9, center.y - 190);
+        c.lineTo(center.x + 9, center.y - 190);
+        c.lineTo(center.x + 14, center.y);
+        c.lineTo(center.x - 14, center.y);
+        c.closePath();
+        c.fillStyle = color + "44";
+        c.fill();
+        c.beginPath();
+        c.moveTo(center.x - 2.5, center.y - 190);
+        c.lineTo(center.x + 2.5, center.y - 190);
+        c.lineTo(center.x + 4, center.y);
+        c.lineTo(center.x - 4, center.y);
+        c.closePath();
+        c.fillStyle = "#ffffffcc";
+        c.fill();
+        this.circle(center.x, center.y - 105 - a.clock * 60, 6, "#ffffff");
+        c.restore();
       }
     }
   }
   lightning(from, to, seed, color = "#e8cfff", alpha = 1) {
     const c = this.ctx;
+    const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const pts = [{ x: from.x, y: from.y }];
+    for (let i = 1; i < 8; i++) {
+      const u = i / 8;
+      const offset = Math.sin(seed * 23 + i * 3.7) * Math.min(18, len * 0.13) * Math.sin(u * Math.PI);
+      pts.push({ x: from.x + dx * u + nx * offset, y: from.y + dy * u + ny * offset });
+    }
+    pts.push({ x: to.x, y: to.y });
     c.save();
+    c.globalCompositeOperation = "lighter";
     c.globalAlpha *= alpha;
-    c.shadowColor = color;
-    c.shadowBlur = 12;
+    c.lineCap = "round";
+    c.lineJoin = "round";
     c.beginPath();
-    c.moveTo(from.x, from.y);
-    for (let i = 1; i < 9; i++)
-      c.lineTo(
-        from.x +
-          ((to.x - from.x) * i) / 8 +
-          (i === 8 ? 0 : Math.sin(seed * 21 + i * 3) * 12),
-        from.y + ((to.y - from.y) * i) / 8,
-      );
-    c.lineWidth = 5;
-    c.strokeStyle = color + "99";
+    c.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y);
+    c.lineWidth = 8.5;
+    c.strokeStyle = color + "77";
     c.stroke();
-    c.lineWidth = 1.7;
-    c.strokeStyle = "#fffff5";
+    c.lineWidth = 3.2;
+    c.strokeStyle = color;
+    c.stroke();
+    c.lineWidth = 1.4;
+    c.strokeStyle = "#ffffff";
+    c.stroke();
+    for (const idx of [2, 5]) {
+      const b = pts[idx], dir = idx === 2 ? 1 : -1;
+      const bx = b.x + dx * 0.14 + nx * dir * 16, by = b.y + dy * 0.14 + ny * dir * 16;
+      c.beginPath();
+      c.moveTo(b.x, b.y);
+      c.lineTo(bx, by);
+      c.lineWidth = 2.2;
+      c.strokeStyle = color + "aa";
+      c.stroke();
+      c.lineWidth = 0.9;
+      c.strokeStyle = "#ffffff";
+      c.stroke();
+    }
+    c.beginPath();
+    c.arc(to.x, to.y, 8, 0, TAU);
+    c.strokeStyle = "#ffffffcc";
+    c.lineWidth = 1.6;
     c.stroke();
     c.restore();
   }
@@ -806,36 +890,53 @@ export class Scene extends Painter {
       c.save();
       c.translate(p.x, p.y);
       c.rotate(angle);
-      if(s.owner!=="enemy")qualityGlow(c,0,0,33,s.tier??g.profile.inventory.find(i=>i.uid===g.profile.equipped.weapon)?.tier??0,g.visualTime);
-      c.shadowColor = color;
-      c.shadowBlur = s.boosted ? 20 : 8;
-      const grad = c.createLinearGradient(-s.width * 5, 0, 25, 0);
+      if(s.owner!=="enemy")qualityGlow(c,0,0,35,s.tier??g.profile.inventory.find(i=>i.uid===g.profile.equipped.weapon)?.tier??0,g.visualTime);
+      c.save();
+      if (s.owner !== "enemy") c.globalCompositeOperation = "lighter";
+      const grad = c.createLinearGradient(-s.width * 5.4, 0, 28, 0);
       grad.addColorStop(0, color + "00");
-      grad.addColorStop(1, color + "bb");
+      grad.addColorStop(0.65, color + "88");
+      grad.addColorStop(1, "#ffffffdd");
       c.beginPath();
-      c.moveTo(-s.width * 5, -s.width * 0.45);
-      c.quadraticCurveTo(40, -s.width, 35, 0);
-      c.quadraticCurveTo(40, s.width, -s.width * 5, s.width * 0.45);
+      c.moveTo(-s.width * 5.4, -s.width * 0.45);
+      c.quadraticCurveTo(42, -s.width, 37, 0);
+      c.quadraticCurveTo(42, s.width, -s.width * 5.4, s.width * 0.45);
       c.closePath();
       c.fillStyle = grad;
       c.fill();
+      c.restore();
       if (s.kind === "orb") {
-        this.circle(6, 0, s.owner === "hero" ? 8 : 6, "#f4e9ff", color, 2);
+        c.save();
+        if (s.owner !== "enemy") c.globalCompositeOperation = "lighter";
+        this.circle(6, 0, s.owner === "hero" ? 11 : 7, color + "66");
+        this.circle(6, 0, s.owner === "hero" ? 7.5 : 5.5, "#ffffff", color, 2);
+        c.restore();
       } else if (s.kind === "dragon") {
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        c.lineCap = "round";
         c.beginPath();
-        c.moveTo(-50, 0);
-        for (let i = 0; i < 10; i++)
-          c.lineTo(-50 + i * 12, Math.sin(i + g.visualTime * 10) * 10);
-        c.strokeStyle = "#ffedc1";
-        c.lineWidth = 8;
+        c.moveTo(-62, 0);
+        for (let i = 0; i <= 11; i++)
+          c.lineTo(-62 + i * 11.5, Math.sin(i * 0.85 + g.visualTime * 14) * (11 + (11 - i) * 0.45));
+        c.strokeStyle = "#ff8f3f99";
+        c.lineWidth = 18;
         c.stroke();
-        this.circle(55, -2, 10, "#fff3d5");
+        c.strokeStyle = "#ffe8aa";
+        c.lineWidth = 7.5;
+        c.stroke();
+        c.strokeStyle = "#ffffff";
+        c.lineWidth = 2.4;
+        c.stroke();
+        this.circle(64, -1, 14, "#ffae5588");
+        this.circle(65, -1, 7.5, "#fff8e0");
+        c.restore();
       } else
         this.drawSword(
           0,
           0,
           0,
-          s.boosted ? 1.35 : 0.8,
+          s.boosted ? 1.4 : 0.82,
           s.owner === "hero" ? "#f1ffe4" : "#ffe4c1",
         );
       c.restore();
@@ -859,71 +960,115 @@ export class Scene extends Painter {
           color,
         );
       else if (["slash", "spin", "thrust"].includes(f.type)) {
+        c.globalCompositeOperation = "lighter";
         c.translate(p.x, p.y - 22);
         c.scale(GROUND.sx, GROUND.sy);
         c.rotate(f.angle || 0);
-        c.shadowColor = color;
-        c.shadowBlur = 15;
+        c.lineCap = "round";
         if (f.type === "thrust") {
-          this.rect(
-            -10,
-            -12,
-            f.r * (t * 0.4 + 0.6),
-            24 * (1 - t),
-            6,
-            "#ffe1a6aa",
-          );
-        } else {
+          const len = (f.r || 320) * (0.55 + t * 0.45),
+            hw = 28 * (1 - t * 0.55);
+          // Tapered piercing spear shock-cone + razor core + twin sonic rings
           c.beginPath();
-          c.arc(
-            0,
-            0,
-            (f.r || 150) * (0.75 + t * 0.25),
-            f.type === "spin" ? t * 9 : -0.9,
-            f.type === "spin" ? t * 9 + 5.2 : 0.9,
-          );
-          c.strokeStyle = "#fff9d4";
-          c.lineWidth = 12 * (1 - t) + 2;
+          c.moveTo(-18, 0);
+          c.lineTo(len * 0.35, -hw);
+          c.lineTo(len, 0);
+          c.lineTo(len * 0.35, hw);
+          c.closePath();
+          c.fillStyle = color + "88";
+          c.fill();
+          c.beginPath();
+          c.moveTo(-6, 0);
+          c.lineTo(len * 0.45, -hw * 0.36);
+          c.lineTo(len * 1.04, 0);
+          c.lineTo(len * 0.45, hw * 0.36);
+          c.closePath();
+          c.fillStyle = "#fff8dc";
+          c.fill();
+          for (const frac of [0.28, 0.62]) {
+            c.beginPath();
+            c.ellipse(len * frac, 0, Math.max(4, hw * 0.28), hw * (1.25 - frac * 0.4), 0, 0, TAU);
+            c.strokeStyle = "#fff4cc";
+            c.lineWidth = 3 * (1 - t) + 1.2;
+            c.stroke();
+          }
+        } else {
+          const rad = (f.r || 150) * (0.74 + t * 0.28),
+            start = f.type === "spin" ? t * 9.5 : -0.95,
+            end = f.type === "spin" ? t * 9.5 + 5.2 : 0.95;
+          c.beginPath();
+          c.arc(0, 0, rad, start, end);
+          c.strokeStyle = color + "88";
+          c.lineWidth = 26 * (1 - t) + 3;
           c.stroke();
-          c.lineWidth = 22 * (1 - t) + 2;
-          c.strokeStyle = color + "77";
+          c.beginPath();
+          c.arc(0, 0, rad * 0.97, start + 0.08, end - 0.08);
+          c.strokeStyle = "#fff4cc";
+          c.lineWidth = 10 * (1 - t) + 2;
+          c.stroke();
+          c.beginPath();
+          c.arc(0, 0, rad * 0.95, start + 0.18, end - 0.18);
+          c.strokeStyle = "#ffffff";
+          c.lineWidth = 3 * (1 - t) + 1;
           c.stroke();
         }
       } else if (["meteor", "judgment"].includes(f.type)) {
+        c.globalCompositeOperation = "lighter";
         this.groundRing(
           f.x,
           f.y,
-          f.r * (0.6 + t),
+          f.r * (0.58 + t * 0.95),
           color,
-          color + "22",
-          4 * (1 - t) + 1,
+          color + "28",
+          5 * (1 - t) + 1.4,
         );
+        this.groundRing(
+          f.x,
+          f.y,
+          f.r * (0.32 + t * 1.15),
+          "#ffffffcc",
+          null,
+          2.2 * (1 - t) + 0.8,
+        );
+        // Sky impact pillar fading out after strike
+        const bw = (f.type === "judgment" ? 26 : 34) * (1 - t * 0.7);
+        c.beginPath();
+        c.moveTo(p.x - bw, p.y - 260);
+        c.lineTo(p.x + bw, p.y - 260);
+        c.lineTo(p.x + bw * 1.2, p.y);
+        c.lineTo(p.x - bw * 1.2, p.y);
+        c.closePath();
+        c.fillStyle = color + "44";
+        c.fill();
         if (f.type === "meteor")
           this.drawSword(
             p.x,
-            p.y - 85 * (1 - t),
+            p.y - 95 * (1 - t),
             Math.PI / 2,
-            2.6 * (1 - t * 0.3),
+            2.7 * (1 - t * 0.28),
             "#f6f9ca",
           );
         else
-          this.lightning({ x: p.x - 20, y: p.y - 260 }, p, g.visualTime, color);
-      } else
+          this.lightning({ x: p.x - 16, y: p.y - 265 }, p, g.visualTime, color);
+      } else {
+        c.globalCompositeOperation = "lighter";
         this.groundRing(
           f.x,
           f.y,
           (f.r || 60) * (0.5 + t),
           color,
-          color + "11",
-          3 * (1 - t) + 1,
+          color + "18",
+          3.4 * (1 - t) + 1,
         );
+      }
       c.restore();
     }
     for (const particle of g.particles) {
       const p = this.pos(particle.x, particle.y, particle.z);
       c.save();
+      c.globalCompositeOperation = "lighter";
       c.globalAlpha = Math.min(1, particle.life * 3);
-      this.circle(p.x, p.y, particle.size, particle.color);
+      this.circle(p.x, p.y, particle.size * 1.15, particle.color);
       c.restore();
     }
     c.save();
