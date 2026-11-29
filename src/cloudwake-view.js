@@ -6,6 +6,7 @@ import {
   itemPower,
   equipped,
   statText,
+  levelText,
   quickMergeEquipment,
 } from "./equipment.js";
 import { growthLevel } from "./growth.js";
@@ -453,7 +454,13 @@ function equipmentTile(v, item, slot, x, y, size, id, action, compact = false) {
     }
     if (compact) {
       v.rect(x + 3, y + size - 17, size - 6, 14, 3, "#121c32df");
-      v.text(`${item.level}阶`, x + 8, y + size - 10, 8, P.silver);
+      v.text(
+        `${QUALITY[item.tier].name[0]}·${levelText(item)}`,
+        x + 7,
+        y + size - 10,
+        8,
+        P.silver,
+      );
       if (equipped(v.game.profile, item.uid))
         v.text("佩", x + size - 7, y + size - 10, 8, P.coral, "right");
     }
@@ -565,6 +572,7 @@ export function drawCloudwakeBag(v) {
   v.page = clamp(v.page, 0, pages - 1);
   heading(v, "随身灵器", 25, 415, 16);
   v.text(`${p.inventory.length} / 120`, 118, 415, 10, P.muted);
+  button(v, "gearGuide", "装备说明", 182, 402, 96, 26, () => v.open("gearGuide"));
   button(
     v,
     "pagePrev",
@@ -654,7 +662,7 @@ export function drawCloudwakeBag(v) {
   button(
     v,
     "equipBest",
-    "保套择装",
+    "一键择优",
     22,
     705,
     111,

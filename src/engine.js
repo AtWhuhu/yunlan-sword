@@ -64,6 +64,9 @@ import {
   forgeEquipment,
   mergeEquipment,
   socketEquipment,
+  socketedGems,
+  equipItem,
+  previewEquip,
   unsocketEquipment,
   mergeGem,
   salvageEquipment,
@@ -1638,15 +1641,9 @@ export class Game {
         } else {
           const gain = this.equipmentGain(item);
           const offer = this.quickEquipOffer();
-          const protectedSlot = cultivated(this.wornInSlot(item.slot));
-          if (this.active && !this.inCamp && gain > 0 && !protectedSlot &&
+          if (this.active && !this.inCamp && gain > 0 &&
               (!offer || gain >= offer.gain))
             this.gearOffer = { uid: item.uid, until: this.visualTime + 8 };
-          else if (gain > 0 && protectedSlot)
-            this.notify(
-              `武力 +${gain} · 保留已培养灵器，可在行囊比较`,
-              QUALITY[item.tier].color,
-            );
           else if (item.tier >= 2 || gain > 0)
             this.notify(
               `${QUALITY[item.tier].name} · ${item.name}${gain > 0 ? `  ↑武力 +${gain}` : ""}`,
@@ -1788,8 +1785,8 @@ export class Game {
   previewSocket(uid, key) {
     const plan = planSocket(this.profile, uid, key);
     if (plan.error) return plan;
-    const { item } = plan;
-    const next = { ...item, gems: [...item.gems, key] };
+    const { item, replace } = plan;
+    const next = { ...item, gems: socketedGems(item, key, replace) };
     const profile = {
       ...this.profile,
       inventory: this.profile.inventory.map((i) => i.uid === uid ? next : i),
@@ -1799,6 +1796,7 @@ export class Game {
       after: characterStats(profile).power,
       itemBefore: itemPower(item),
       itemAfter: itemPower(next),
+      replaced: replace >= 0 ? item.gems[replace] : null,
     };
   }
   transact(action, ...args) {
@@ -1822,7 +1820,7 @@ export class Game {
       result = actions[action](this.profile, ...args);
     if (result.error) this.notify(result.error, "#ffc4a2");
     else {
-      if (equipMerged) this.profile.equipped[result.item.slot] = result.item.uid;
+      if (equipMerged) equipItem(this.profile, result.item);
       this.refreshStats(action === "breakthrough");
       if(!celebrateUpgrade(this,action,args,result,before))this.emit("craft");
       this.notify(
@@ -1838,10 +1836,10 @@ export class Game {
     const item = this.profile.inventory.find((i) => i.uid === uid);
     if (!item) return false;
     const before = this.stats.power;
-    this.profile.equipped[item.slot] = uid;
+    const moved = equipItem(this.profile, item);
     this.refreshStats();
     this.notify(
-      `已佩戴 ${item.name} · 武力 ${this.stats.power >= before ? "+" : ""}${this.stats.power - before}`,
+      `已佩戴 ${item.name}${moved ? " · 强化与灵晶已继承" : ""} · 武力 ${this.stats.power >= before ? "+" : ""}${this.stats.power - before}`,
     );
     this.emit("equip");
     this.saveNow();
@@ -1853,17 +1851,12 @@ export class Game {
   equipmentGain(item) {
     const p = this.profile;
     if (p.equipped[item.slot] === item.uid) return 0;
-    return characterStats({
-      ...p,
-      equipped: { ...p.equipped, [item.slot]: item.uid },
-    }).power - this.stats.power;
+    return characterStats(previewEquip(p, item)).power - this.stats.power;
   }
   quickEquipOffer() {
     if (!this.gearOffer || this.visualTime >= this.gearOffer.until) return null;
     const item = this.profile.inventory.find((i) => i.uid === this.gearOffer.uid);
-    const gain = item && !cultivated(this.wornInSlot(item.slot))
-      ? this.equipmentGain(item)
-      : 0;
+    const gain = item ? this.equipmentGain(item) : 0;
     return gain > 0 ? { item, gain } : null;
   }
   quickEquip(uid) {
@@ -1879,7 +1872,7 @@ export class Game {
     this.notify(
       changes
         ? `一键穿戴 · 武力 +${this.stats.power - before}`
-        : "没有可自动替换的装备 · 保留已培养灵器与当前套系",
+        : "已无更强装备 · 套装部位只换同套系",
     );
     this.saveNow();
     return changes;

@@ -17,6 +17,8 @@ import {
   QUALITY,
   bulkSalvageEquipment,
   WEAPON_TRAITS,
+  AFFIX_STYLE_NAMES,
+  levelText,
   GEM_TYPES,
   STAT_NAMES,
   statText,
@@ -243,6 +245,41 @@ export class View extends Scene {
   }
   bag() {
     return drawCloudwakeBag(this);
+  }
+  gearGuide() {
+    this.panelBase("装备说明", "先看品质光色，再看等级；换不换装，以「换上后角色武力」为准");
+    const notes = [
+      [
+        "壹 · 光色即品质，最重要",
+        `凡（白）→ 良（绿）→ 灵（青）→ 玄（紫）→ 地（金）→ 天（赤）。基础属性按品质放大：${QUALITY.map((q) => `${q.name[0]} ×${q.mult}`).join("、")}。`,
+      ],
+      [
+        "贰 · 升阶靠合成",
+        "三件同部位、同品质的闲置装备合成一件高一品的装备：取三件中最高的等级，保留主件的锻造与灵晶，副料灵晶返还。",
+      ],
+      [
+        "叁 · 「9级」是装备等级",
+        "秘境越深，掉落等级越高；每级只加少量基础属性。所以绿色 10 级常常打不过青色 3 级，紫色 8 级又强过青色 9 级。",
+      ],
+      [
+        "肆 · 「+7」是锻造",
+        "锻造必成功，越往后加得越多：+7 时基础属性约 ×2，最高 +12。换装时锻造与灵晶自动继承：新装备取两件中较高的锻造，灵晶择优镶上，放不下的返还行囊。",
+      ],
+      [
+        "伍 · 词条看名字前缀",
+        "锋锐攻击、厚土防御、养元气血、流光攻速、月影暴击是主词条；良品起多一条副词条，玄品起两条，都已算进属性。武器从良品起，前缀改为法宝特效：穿云贯穿、回斩补斩、追击放追魂刃，特效不计入武力。",
+      ],
+      [
+        "陆 · 如何换装",
+        "图标左上角的红点：换上、锻造或镶嵌能让角色武力更高。点「一键择优」会把每个部位换成武力最高的一件；已穿的套装部位只换同套系装备。",
+      ],
+    ];
+    let y = 204;
+    for (const [title, body] of notes) {
+      this.text(title, 27, y, 14, C.gold, "left", "600");
+      y = this.wrap(body, 27, y + 25, 377, 11, C.muted, 18) + 17;
+    }
+    this.button("guideBack", "返回行囊", 113, Math.max(y + 4, 690), 206, 36, () => this.open("bag"), "secondary");
   }
   vault() {
     const g = this.game,
@@ -495,11 +532,23 @@ export class View extends Scene {
       "600",
     );
     this.text(
-      `${QUALITY[item.tier].name} · ${item.level}阶 · ${SLOT_NAMES[item.slot]} · 武力 ${itemPower(item)}`,
+      `${QUALITY[item.tier].name} · ${levelText(item)} · ${SLOT_NAMES[item.slot]} · 灵器武力 ${itemPower(item)}`,
       40,
       142,
       11,
       C.muted,
+    );
+    const gain = g.equipmentGain(item);
+    this.text(
+      equipped(p, item.uid)
+        ? "正在佩戴"
+        : `换上后角色武力 ${gain >= 0 ? "+" : "−"}${Math.abs(gain)}`,
+      40,
+      163,
+      12,
+      equipped(p, item.uid) ? C.muted : gain > 0 ? "#9be3b0" : C.red,
+      "left",
+      "600",
     );
     this.line({ x: 39, y: 313 }, { x: 393, y: 313 }, C.line);
     if (item.setId || item.refined)
@@ -545,12 +594,12 @@ export class View extends Scene {
             "right",
           );
       });
-    this.text("附加词条（已计入属性）", 41, 333, 11, C.gold);
+    this.text("词条（已计入上方属性）", 41, 333, 11, C.gold);
     if (!item.affixes.length)
-      this.text("凡器可合成升阶，良品武器开始带法宝特效", 42, 356, 11, C.muted);
+      this.text("凡器可合成升阶，良品起多一条副词条", 42, 356, 11, C.muted);
     item.affixes.forEach((a, i) =>
       this.text(
-        `${STAT_NAMES[a.stat]} +${statText(a.stat, a.value)}`,
+        `${i ? "副词条" : `主词条 · ${AFFIX_STYLE_NAMES[a.stat] || STAT_NAMES[a.stat]}`}  ${STAT_NAMES[a.stat]} +${statText(a.stat, a.value)}`,
         43,
         356 + i * 21,
         12,
@@ -559,7 +608,7 @@ export class View extends Scene {
     );
     const trait = WEAPON_TRAITS[item.trait];
     this.text(
-      trait ? `法宝 · ${trait.name}` : "可锻造与镶嵌，打造自己的属性取舍",
+      trait ? `法宝特效 · ${trait.name}（不计入武力）` : "可锻造与镶嵌，打造自己的属性取舍",
       41,
       424,
       12,
@@ -983,7 +1032,7 @@ export class View extends Scene {
       this.text("斩妖与历程奖励可获得灵晶", 216, 478, 12, C.muted, "center");
     this.pager(keys.length, 6, 616, "socketGems");
     this.text(
-      "点击已镶嵌的灵晶可拆卸 · 品质越高孔位越多",
+      "孔位满时，更高阶灵晶直接替换最低阶的一枚 · 点灵晶可拆卸",
       216,
       660,
       10,
@@ -1005,10 +1054,11 @@ export class View extends Scene {
           return;
         }
         const [type, rank] = key.split(":"),
-          { before, after, itemBefore, itemAfter } = preview;
+          { before, after, itemBefore, itemAfter, replaced } = preview,
+          out = replaced && replaced.split(":");
         this.confirm(
-          "确认镶嵌",
-          `将${GEM_TYPES[type].name} ${rank}阶镶入${item.name}。\n角色武力 ${before} → ${after}（+${after - before}）\n灵器武力 ${itemBefore} → ${itemAfter}（+${itemAfter - itemBefore}）`,
+          replaced ? "确认替换" : "确认镶嵌",
+          `将${GEM_TYPES[type].name} ${rank}阶镶入${item.name}${out ? `，替换下的${GEM_TYPES[out[0]].name} ${out[1]}阶返还行囊` : ""}。\n角色武力 ${before} → ${after}（+${after - before}）\n灵器武力 ${itemBefore} → ${itemAfter}（+${itemAfter - itemBefore}）`,
           () => g.transact("socket", item.uid, key),
         );
       },
@@ -1932,6 +1982,7 @@ export class View extends Scene {
         g.profile &&
         [
           "bag",
+          "gearGuide",
           "vault",
           "lootFilter",
           "salvage",

@@ -260,6 +260,12 @@ test("each inventory, crafting, skill and map panel renders usable on-canvas con
   v.draw();
   assert.ok(v.buttons.some((b) => b.id === "forgeDetail"));
   assert.ok(!v.buttons.some((b) => b.id === "equipBest"));
+  v.itemId = null;
+  v.draw();
+  assert.ok(v.buttons.some((b) => b.id === "gearGuide"));
+  v.open("gearGuide");
+  assert.doesNotThrow(() => v.draw());
+  assert.ok(v.buttons.some((b) => b.id === "guideBack"));
 });
 test("the battle equip and socket confirmation show deltas and apply only on tap", () => {
   const { g, v, texts } = setup();
