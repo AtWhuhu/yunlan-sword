@@ -686,3 +686,30 @@ test("one-touch socketing fills worn sockets with the best fitting gems", () => 
   for (const item of p.inventory) for (const key of item.gems) assert.ok(gemFits(item, key));
   assert.equal(g.socketBest(), 0);
 });
+test("one-touch socketing completes a gem resonance set when it beats single gems", () => {
+  const g = game(), p = g.profile;
+  p.completed = [1];
+  for (const slot of ["weapon", "ring", "charm"]) {
+    const worn = p.inventory.find((i) => i.uid === p.equipped[slot]);
+    if (worn) worn.gems = [];
+  }
+  const armor = ["robe", "crown", "boots"].map((slot) => {
+    const item = makeItem(p, g.random, 0, { tier: 0, slot });
+    item.setId = null;
+    p.inventory.push(item);
+    g.equip(item.uid);
+    return p.inventory.find((i) => i.uid === p.equipped[slot]);
+  });
+  for (const item of armor) item.gems = [];
+  p.gems = { "jade:1": 3, "amber:1": 3 };
+  g.refreshStats();
+  let best = 0;
+  for (let mask = 0; mask < 8; mask++) {
+    armor.forEach((item, i) => (item.gems = [mask >> i & 1 ? "amber:1" : "jade:1"]));
+    best = Math.max(best, characterStats(p).power);
+  }
+  for (const item of armor) item.gems = [];
+  g.socketBest();
+  assert.equal(characterStats(p).power, best);
+  assert.equal(new Set(armor.map((item) => item.gems[0])).size, 1);
+});
