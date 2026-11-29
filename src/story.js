@@ -133,6 +133,11 @@ export function storyStatus(p, node) {
 export function storyReady(p) {
   return STORY_NODES.some((node) => storyStatus(p, node) === "ready");
 }
+export function nextStoryNode(p) {
+  return STORY_NODES.find((node) => storyStatus(p, node) === "ready") ||
+    STORY_NODES.find((node) => storyStatus(p, node) !== "claimed") ||
+    STORY_NODES.at(-1);
+}
 export function storyRewardText(node) {
   const names = {
     coins: "灵石",

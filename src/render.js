@@ -34,7 +34,7 @@ import { GEAR_SETS } from "./late-content.js";
 import { drawTrialResult } from "./trials-view.js";
 import { drawProgression } from "./progression-view.js";
 import { drawStory } from "./story-view.js";
-import { storyReady } from "./story.js";
+import { nextStoryNode, storyReady } from "./story.js";
 import { drawFarming, drawFarmingResult } from "./farming-view.js";
 import { farmingRules, repeatEntryFee } from "./farming.js";
 import { drawHubBackdrop } from "./atmosphere.js";
@@ -81,6 +81,8 @@ export class View extends Scene {
     this.releaseInputs();
     if (panel === "map")
       this.mapRegion = Math.floor((this.game.profile?.unlocked || 0) / 8);
+    if (panel === "story" && this.game.profile)
+      this.storyChapter = nextStoryNode(this.game.profile).region;
   }
   close() {
     if (this.panel === "farmingResult" && this.game.profile?.farming.last)
@@ -1464,7 +1466,7 @@ export class View extends Scene {
       ],
       [
         "贰 · 气血与体力",
-        "气血归零会暂退，已拾取物品不掉落。法诀消耗体力并遵守冷却，体力自然恢复。回春丹在更多入口中使用，可补充气血与体力。",
+        "气血归零会暂退，已拾取物品不掉落。法诀消耗体力并遵守冷却，体力自然恢复。战斗中点回春丹可补充气血与体力。",
       ],
       [
         "叁 · 爆装与拾取",
@@ -1833,8 +1835,15 @@ export class View extends Scene {
     }
     if (this.worldTouch?.id === id && this.game.active) {
       const t=this.worldTouch,dx=x-t.x,dy=y-t.y;
-      if(Math.hypot(dx,dy)>6)t.dragged=true;
-      if(t.dragged){const n=Math.max(36,Math.hypot(dx,dy));this.game.setMove(dx/n,dy/n/.8);}
+      const distance=Math.hypot(dx,dy);
+      if(!t.dragged&&distance>6){
+        t.dragged=true;
+        if(!this.game.profile.movementHintSeen){
+          this.game.profile.movementHintSeen=true;
+          this.game.saveNow();
+        }
+      }
+      if(t.dragged){const n=Math.max(36,distance);this.game.setMove(dx/n,dy/n/.8);}
     }
     this.hover = this.hit(x, y)?.id || "";
   }

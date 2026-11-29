@@ -98,6 +98,7 @@ export function newProfile(classId = "sword", random = Math.random) {
       deaths: 0,
     },
     played: 0,
+    movementHintSeen: false,
     settings: {
       sound: true,
       music: true,
@@ -170,6 +171,7 @@ export function cleanProfile(raw) {
   for (const key of Object.keys(p.stats))
     p.stats[key] = integer(raw.stats?.[key]);
   p.stats.clears = p.completed.length;
+  p.movementHintSeen = raw.movementHintSeen === true;
   for (const key of Object.keys(p.settings))
     p.settings[key] =
       key === "salvageFloor"

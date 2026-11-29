@@ -9,7 +9,7 @@ import {
   quickMergeEquipment,
 } from "./equipment.js";
 import { growthLevel } from "./growth.js";
-import { STORY_CHAPTERS, STORY_NODES, storyStatus } from "./story.js";
+import { STORY_CHAPTERS, nextStoryNode, storyStatus } from "./story.js";
 import { clamp } from "./world.js";
 import { drawHubBackdrop } from "./atmosphere.js";
 import { drawItemIcon, drawSpriteOutline, qualityFrame } from "./item-effects.js";
@@ -268,9 +268,7 @@ export function drawCloudwakeHome(v) {
   v.text(g.cls.title, 231, 522, 12, "#f5e3e7", "center", "600");
 
   if (p) {
-    const node =
-      STORY_NODES.find((n) => storyStatus(p, n) !== "claimed") ||
-      STORY_NODES[STORY_NODES.length - 1];
+    const node = nextStoryNode(p);
     plate(v, 20, 548, 392, 60, true);
     artIcon(v, "story", 51, 577, 43);
     v.text(
@@ -293,10 +291,7 @@ export function drawCloudwakeHome(v) {
       P.muted,
     );
     v.text("›", 393, 577, 27, P.coral, "center");
-    v.hotspot("homeStory", 20, 548, 392, 60, () => {
-      v.storyChapter = node.region;
-      v.open("story");
-    });
+    v.hotspot("homeStory", 20, 548, 392, 60, () => v.open("story"));
     const systems = [
       ["growth", "养成阁", "灵晶与灵宠", "pet"],
       ["progression", "进阶阁", "飞剑与经脉", "flight"],

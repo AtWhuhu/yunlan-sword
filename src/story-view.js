@@ -10,7 +10,6 @@ import { C } from "./ui.js";
 export function drawStory(v) {
   const g = v.game,
     p = g.profile;
-  v.storyChapter ??= Math.min(5, Math.floor(p.growth.storyClaims.length / 3));
   const chapter = STORY_CHAPTERS[v.storyChapter];
   v.panelBase("云岚行记", "一条六境短主线 · 自选查看，不用对白打断刷怪");
   v.tabs(
@@ -23,7 +22,7 @@ export function drawStory(v) {
     const y = 270 + node.step * 143,
       status = storyStatus(p, node),
       stage = STAGES[node.stage];
-    v.rect(24, y, 384, 134, 9, "#232b44", "#938fb244");
+    v.rect(24, y, 384, 134, 9, "#232b44", status === "ready" ? C.gold : "#938fb244");
     v.text(node.title, 38, y + 22, 15, C.ink);
     v.text(
       status === "claimed"
@@ -54,7 +53,7 @@ export function drawStory(v) {
       80,
       29,
       () => g.claimStory(node.id),
-      "secondary",
+      status === "ready" ? "primary" : "secondary",
       status !== "ready",
     );
   }
