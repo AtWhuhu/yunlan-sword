@@ -3009,26 +3009,19 @@ export class Game {
       this.stopFarming(this.farmStopReason || "阵亡停止");
   }
   startFarming(options = {}) {
-    if (!this.profile || !this.world || !this.player)
-      return { error: "请先进入角色" };
+    if (!this.profile) return { error: "请先进入角色" };
     if (!["online", "offline"].includes(options.kind || "online"))
       return { error: "未知巡猎方式" };
     const quote = farmingQuote(this.profile, this.stats, options);
-    if (quote.error) {
-      this.notify(quote.error);
-      return { error: quote.error };
-    }
+    if (quote.error) return { error: quote.error };
+    if (this.mode === "home" && (!this.world || !this.player)) this.start();
+    if (!this.world || !this.player) return { error: "请先进入角色" };
     this.collectNearby(true);
-    if (this.drops.some((d) => d.kind === "item")) {
-      this.notify("先收取当前地图遗留装备");
-      return { error: "先收取遗留装备" };
-    }
+    if (this.drops.some((d) => d.kind === "item"))
+      return { error: "先收取当前地图遗留装备" };
     if (!this.returnCamp()) return { error: "请先返回宗门" };
     const result = beginFarming(this.profile, this.stats, options);
-    if (result.error) {
-      this.notify(result.error);
-      return result;
-    }
+    if (result.error) return result;
     if (result.run.kind === "online") {
       this.farmRun = result.run;
       this.farmStopReason = null;

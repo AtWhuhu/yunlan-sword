@@ -199,10 +199,9 @@ export function drawFarming(v) {
       `预留${config.budget}灵石，入场扣${rules.entry}，斩妖再扣，未用全退。本次至多${config.seconds / 60}分钟。${kind === "offline" ? "离线按出发时武力估算，返回即结算。" : "气血危险时自动撤离。"}将离开当前历练，已拾取物品保留。`,
       () => {
         const result = g.startFarming({ ...config, stageId, kind });
-        if (!result.error) {
-          if (kind === "online") v.close();
-          else v.open("farming");
-        }
+        if (!result.error && kind === "online") v.close();
+        else v.open("farming");
+        if (result.error) g.notify(result.error);
       },
     );
   v.button(

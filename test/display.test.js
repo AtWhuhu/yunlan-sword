@@ -166,6 +166,38 @@ test("both phase-two guard nameplates clear the boss HUD and waypoint in portrai
     assert.equal(calls.filter(([fn,label])=>fn==="fillText"&&label==="◆ 护阵使").length,2);
   }
 });
+test("offline departure from a reloaded home shows rejected confirmation and saves a valid run",()=>{
+  const {g,v,calls}=setup();
+  Object.assign(g.profile,{completed:[0,1],unlocked:2,realm:2,coins:3000});
+  g.drop(g.player.x,g.player.y,"ore",{amount:2});
+  const resumed=new Game(JSON.parse(JSON.stringify(g.toSave())),seeded(9));
+  assert.equal(resumed.mode,"home");
+  assert.equal(resumed.world,undefined);
+  const view=new View(v.canvas,resumed);
+  const p=resumed.profile,{budget,reserve}=p.farming.config,ore=p.ore;
+  view.draw();tap(view,"homefarming");
+  view.draw();tap(view,"farmOffline");
+  p.coins=budget+reserve-1;
+  view.draw();tap(view,"confirmYes");
+  calls.length=0;
+  view.draw();
+  assert.ok(calls.some(([fn,label])=>fn==="fillText"&&label===`灵石不足：预留预算后至少保留${reserve}灵石`));
+  assert.equal(view.panel,"farming");
+  assert.equal(resumed.mode,"home");
+  assert.equal(p.coins,budget+reserve-1);
+  assert.equal(p.farming.pending,null);
+
+  p.coins=3000;
+  view.draw();tap(view,"farmOffline");
+  view.draw();tap(view,"confirmYes");
+  view.draw();
+  assert.ok(view.buttons.some(({id})=>id==="farmStop"));
+  assert.equal(resumed.inCamp,true);
+  assert.equal(p.coins,3000-budget);
+  assert.equal(p.ore,ore+2);
+  assert.equal(p.farming.pending.kind,"offline");
+  assert.equal(resumed.toSave().farming.pending.budget,budget);
+});
 test("drawers dismiss by downward swipe and UI taps do not issue world navigation",()=>{
   const {g,v}=setup();v.draw();tap(v,"battleGearToggle");v.draw();
   v.pointerDown(1,210,440);v.pointerMove(1,210,490);v.pointerUp(1);v.draw();
