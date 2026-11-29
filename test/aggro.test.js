@@ -136,6 +136,8 @@ test("ambient spawns in all six layouts stay outside the arrival area", () => {
     g.start();
     g.profile.unlocked = 47;
     g.enter(region * 8);
+    assert.ok(g.enemies.every(e => range(e,g.player) >= 190 && e.aggro === "idle"));
+    g.enemies = [];
     for (let n = 0; n < 30; n++) g.spawn();
     assert.ok(g.enemies.length > 0);
     for (const e of g.enemies) {

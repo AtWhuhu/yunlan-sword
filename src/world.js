@@ -220,7 +220,7 @@ export function unstuckBody(world, body) {
 
 // A small shared navigation grid also keeps monsters on floating-island bridges.
 // It is built once per map; reverse distance fields are reused while a target stays in its cell.
-export function pathTo(world, from, target) {
+export function pathTo(world, from, target, budget = { remaining: Infinity }) {
   const step = 50,
     l = world.layout,
     nx = Math.floor(l.width / step) + 1,
@@ -310,19 +310,22 @@ export function pathTo(world, from, target) {
     world.nav.links.set(id, out);
     return out;
   };
-  let previous = world.nav.fields.get(goal);
-  if (!previous) {
-    previous = new Int32Array(nx * ny).fill(-1);
-    previous[goal] = goal;
-    const queue = [goal];
-    for (let i = 0; i < queue.length; i++)
-      for (const next of neighbors(queue[i]))
-        if (previous[next] < 0) {
-          previous[next] = queue[i];
-          queue.push(next);
-        }
+  let field = world.nav.fields.get(goal);
+  if (!field) {
+    field = { previous: new Int32Array(nx * ny).fill(-1), queue: [goal], head: 0 };
+    field.previous[goal] = goal;
     if (world.nav.fields.size > 10) world.nav.fields.clear();
-    world.nav.fields.set(goal, previous);
+    world.nav.fields.set(goal, field);
+  }
+  const { previous, queue } = field;
+  while (previous[start] < 0 && field.head < queue.length && budget.remaining > 0) {
+    const current = queue[field.head++];
+    budget.remaining--;
+    for (const next of neighbors(current))
+      if (previous[next] < 0) {
+        previous[next] = current;
+        queue.push(next);
+      }
   }
   if (previous[start] < 0) return [];
   const route = [];

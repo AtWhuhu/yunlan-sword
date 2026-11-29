@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Game } from "../src/engine.js";
 import { cleanProfile, characterStats } from "../src/profile.js";
+import { processDeathBursts } from "../src/growth-combat.js";
 import {
   growthLevel,
   growthUnlocked,
@@ -86,10 +87,10 @@ test("equipped colour sets change actual stats and six-gem kill/crit/dodge effec
   assert.equal(gemSets(g.profile).ruby, 3);
   jewels(g, "ruby");
   const root = target(g, 0, 1),
-    next = target(g, 80);
+    next = target(g, 120);
   g.hitEnemy(root, 1000);
-  assert.ok(next.hp < next.maxHP, "six red gems cause a real area hit on kill");
-  assert.equal(g.growthBurstClock, 4);
+  processDeathBursts(g);
+  assert.ok(next.hp < next.maxHP, "six red gems extend the realm burst beyond its base range");
   jewels(g, "jade");
   g.player.stamina = 0;
   assert.equal(g.dodge(), true);

@@ -6,7 +6,6 @@ export function updateGrowthCombat(g, dt) {
     "petClock",
     "artifactCooldown",
     "growthChainClock",
-    "growthBurstClock",
     "growthHealClock",
   ])
     g[key] = Math.max(0, (g[key] || 0) - dt);
@@ -227,21 +226,21 @@ export function growthKill(g, enemy) {
       g.player.hp + g.stats.hp * g.growth.healKill,
     );
   }
-  if (g.growth?.burst && !(g.growthBurstClock > 0)) {
-    g.growthBurstClock = Math.max(1, 4 - (g.growth.burstReduction || 0));
-    g.effect("spin", enemy.x, enemy.y, {
-      r: 130,
-      color: "#ffb180",
-      life: 0.5,
-      max: 0.5,
+  const awakened = g.profile.realm > 0;
+  if (awakened || enemy.sealMarked)
+    g.deathBursts.push({
+      x: enemy.x, y: enemy.y,
+      r: 104 + (awakened ? g.growth.burstRange : 0) + (enemy.sealMarked ? 18 : 0),
+      damage: g.stats.atk * ((awakened ? 0.9 + g.growth.burstAmp : 0.72) + (awakened && enemy.sealMarked ? 0.22 : 0)),
     });
-    g.radialDamage(
-      enemy.x,
-      enemy.y,
-      130,
-      g.stats.atk * (0.9 + (g.growth.burstAmp || 0)),
-      0,
-      true,
-    );
+}
+
+export const MAX_DEATH_BURSTS_PER_FRAME = 8;
+
+export function processDeathBursts(g) {
+  for (let i = 0; i < MAX_DEATH_BURSTS_PER_FRAME && g.deathBursts.length; i++) {
+    const {x, y, r, damage} = g.deathBursts.shift();
+    g.effect("spin", x, y, { r, color: "#ffb180", life: 0.38, max: 0.38 });
+    g.radialDamage(x, y, r, damage, 0, true);
   }
 }

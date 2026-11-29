@@ -1,6 +1,7 @@
 // Fixed encounter tables, never scaled to the player's current equipment.
 // Outgearing old maps remains useful; fresh maps should not be basic-hit fodder.
-export const COMBAT_BALANCE_VERSION = 3;
+export const COMBAT_BALANCE_VERSION = 4;
+export const NORMAL_VITALITY_FACTOR = 0.48;
 export const EQUIPMENT_DROP_RATES = Object.freeze({normal:.025,elite:.18,boss:1});
 export const equipmentDropChance = e => EQUIPMENT_DROP_RATES[e.boss?"boss":e.elite?"elite":"normal"];
 export const FIRST_ALTAR_STAGE = 1;
@@ -16,7 +17,7 @@ export function enemyVitality(stage, enemy = {}, version = COMBAT_BALANCE_VERSIO
   if (version === 1 || version === true)
     return Math.round((44+s*8)*(1+region*.2)*(enemy.elite?24:1));
   const vitality = s === FIRST_ALTAR_STAGE && version >= 3 ? 138 : 125+s*38;
-  return Math.round(vitality*(1+region*.42)*(enemy.elite?12:1));
+  return Math.round(vitality*(1+region*.42)*(enemy.elite?12:version>=4&&!enemy.trial?NORMAL_VITALITY_FACTOR:1));
 }
-export const normalEnemyDamage = stage =>
-  (15 + stage.id * (stage.id === FIRST_ALTAR_STAGE ? 0.8 : 2.8)) * (1 + stage.region * 0.2);
+export const normalEnemyDamage = (stage, trial = false) =>
+  (15 + stage.id * (stage.id === FIRST_ALTAR_STAGE ? 0.8 : 2.8)) * (1 + stage.region * 0.2) * (trial ? 1 : stage.id === 0 ? 0.33 : 0.42);

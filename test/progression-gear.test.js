@@ -18,7 +18,7 @@ import {
 } from "../src/equipment.js";
 import { canAutoSell } from "../src/farming.js";
 import { seeded } from "../src/world.js";
-import { growthKill, growthHit } from "../src/growth-combat.js";
+import { growthKill, growthHit, processDeathBursts } from "../src/growth-combat.js";
 import { View } from "../src/render.js";
 function fixture(level = 20) {
   const g = new Game(null, seeded(763));
@@ -61,9 +61,10 @@ test("all three sets trigger actual chained damage, a stronger blast or dodge sh
   assert.ok(b.hp < 10000 && c.hp < 10000);
   wear(g, "ember");
   const hp = b.hp;
-  g.growthBurstClock = 0;
   growthKill(g, a);
-  assert.equal(g.growthBurstClock, 2.5);
+  assert.ok(g.deathBursts[0].r > 104);
+  assert.ok(g.deathBursts[0].damage > g.stats.atk * .9);
+  processDeathBursts(g);
   assert.ok(b.hp < hp);
   wear(g, "clear");
   g.player.shield = 0;
