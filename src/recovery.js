@@ -39,7 +39,7 @@ function equipSetPair(profile) {
     const key = `${item.setId}:${item.slot}`;
     bySlot.set(key, [...(bySlot.get(key) || []), item]);
   }
-  const groups = [...bySlot.values()].map((items) =>
+  const groups = Array.from(bySlot.values(), (items) =>
     items.sort((a, b) => itemPower(b) - itemPower(a)).slice(0, 3),
   );
   let best = null,
