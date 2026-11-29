@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { transform } from 'esbuild';
 import { packageWeChatBundles } from '../scripts/package-cocos-wechat.mjs';
@@ -310,6 +311,22 @@ test('Generated Creator runtime follows short drags and reversals without leavin
   v.pointerCancel(1);
   assert.deepEqual(g.move,{x:0,y:0});
   assert.equal(g.moveTarget,null);
+});
+test('Creator package excludes the live QA overlay and its hooks',{skip:!process.env.COCOS_BUILD_TARGET},async()=>{
+  const target=process.env.COCOS_BUILD_TARGET;
+  assert.ok(['web-mobile','wechatgame'].includes(target),'expected a Creator build target');
+  const root=fileURLToPath(new URL('../cocos/build/'+target+'/',import.meta.url));
+  await readFile(join(root,target==='web-mobile'?'index.html':'game.js'));
+  const marker=/\bLive\s+QA\b|\b__qa[\w$]*/i;
+  async function scan(dir) {
+    for(const entry of await readdir(dir,{withFileTypes:true})) {
+      const path=join(dir,entry.name);
+      if(entry.isDirectory()){await scan(path);continue;}
+      const match=marker.exec(entry.name)||marker.exec(await readFile(path,'latin1'));
+      assert.ok(!match,`QA marker ${match?.[0]} found in ${path}`);
+    }
+  }
+  await scan(root);
 });
 test('Creator reload renders the camp level and preserves saved progression',async()=>{
   let GameClass,ViewClass,read=readSave,write=writeSave,decodePaint=rgba;
