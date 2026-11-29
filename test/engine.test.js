@@ -259,6 +259,26 @@ test("one-touch equip swaps a forged low-level weapon for a stronger higher-qual
   assert.deepEqual(higherQuality.gems, ["ruby:3", "jade:1"]);
   assert.deepEqual(worn.gems, []);
 });
+test("one-touch equip takes two set pieces together when only the pair raises power", () => {
+  const g = game(), p = g.profile;
+  p.completed = [14];
+  const pieces = ["weapon", "ring"].map((slot) => {
+    const worn = makeItem(p, g.random, 0, { tier: 2, level: 20, slot });
+    const set = makeItem(p, g.random, 0, { tier: 2, level: 19, slot });
+    worn.setId = null;
+    set.setId = "night";
+    worn.affixes = set.affixes = [];
+    p.inventory.push(worn, set);
+    g.equip(worn.uid);
+    return set;
+  });
+  for (const set of pieces) assert.ok(g.equipmentGain(set) <= 0);
+  const before = g.stats.power;
+  assert.equal(g.equipBest(), 2);
+  assert.equal(p.equipped.weapon, pieces[0].uid);
+  assert.equal(p.equipped.ring, pieces[1].uid);
+  assert.ok(g.stats.power > before);
+});
 test("gems that do not fit the new piece go back to the pouch", () => {
   const g = game(), p = g.profile;
   const worn = makeItem(p, g.random, 0, { tier: 5, level: 3, slot: "ring" });
