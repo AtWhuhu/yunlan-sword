@@ -6,7 +6,7 @@ import { ARTIFACTS, MIND_NODES, PETS, planGrowth } from "./growth.js";
 import { FLIGHTS, GEAR_SETS, MERIDIANS, TITLES } from "./late-content.js";
 import { breakthrough, characterStats, trainSkill } from "./profile.js";
 import { progressionCost, progressionUnlocked, titleAvailable, withProgression } from "./progression.js";
-import { equipBestItems } from "./recovery.js";
+import { equipBestItems, socketBestGems } from "./recovery.js";
 import { placeSkillSeal, SKILL_SEALS, skillSealSlots } from "./skill-seals.js";
 
 const afford = (cost, balance) =>
@@ -31,6 +31,10 @@ export function upgradeAvailability(p, equipmentGain) {
   const worn = p.inventory.filter((item) => equipped(p, item.uid));
   const workshop = worn.some((item) => item.uid === p.equipped.weapon) ? worn :
     [...worn, ...p.inventory.slice(0, 1)];
+  const basePower = (item) => item ? itemPower({ ...item, forge: 0, gems: [] }) : -1;
+  // Forge and gems carry over on swap, so the bag only flags better base gear.
+  const betterBase = (item) => !equipped(p, item.uid) &&
+    basePower(item) > basePower(p.inventory.find((i) => i.uid === p.equipped[item.slot]));
   const bagItem = (item) => {
     mark("bagItem", item.uid);
     add("bagFilter", item.slot === "weapon" ? "weapon" :
@@ -44,8 +48,9 @@ export function upgradeAvailability(p, equipmentGain) {
       add("socketGem", item.uid, key);
       mark("socket", item.uid);
     }
-    if (has("equip", item.uid) || has("forge", item.uid) || has("socket", item.uid))
-      bagItem(item);
+    if (betterBase(item)) bagItem(item);
+    else if (equipped(p, item.uid) && (has("forge", item.uid) || has("socket", item.uid)))
+      mark("gearItem", item.uid);
   }
   const best = {
     ...p,
@@ -54,6 +59,12 @@ export function upgradeAvailability(p, equipmentGain) {
     inventory: p.inventory.map((item) => ({ ...item, gems: [...item.gems] })),
   };
   if (equipBestItems(best) && gainsPower(best)) add("equipBest");
+  const gemmed = {
+    ...p,
+    gems: { ...p.gems },
+    inventory: p.inventory.map((item) => ({ ...item, gems: [...item.gems] })),
+  };
+  if (socketBestGems(gemmed)) add("socketBest");
   for (const { key, items } of mergeCandidates(p)) {
     if (items.length < 3 || p.coins < 35 * (items[0].tier + 1)) continue;
     const uids = items.slice(0, 3).map((item) => item.uid);
@@ -170,12 +181,13 @@ export function upgradeAvailability(p, equipmentGain) {
   }
   if (any("train", "sealSkill")) add("skills");
   if (workshop.some((item) => has("forge", item.uid))) add("workshopForge");
-  if (workshop.some((item) => has("socket", item.uid))) add("workshopSocket");
+  if (has("socketBest") || workshop.some((item) => has("socket", item.uid)))
+    add("workshopSocket");
   if (any("workshopSocket", "gemMerge")) add("gems");
   if (any("pets", "artifacts", "mind", "gems")) add("growth");
   if (any("flight", "sets", "collection", "meridians")) add("progression");
   if (any("breakthrough", "skills", "growth", "progression")) add("cultivation");
-  if (any("bagItem", "equipBest", "quickMerge")) add("bag");
+  if (any("bagItem", "gearItem", "equipBest", "quickMerge")) add("bag");
   if (any("merge", "gemMerge", "workshopForge", "workshopSocket")) add("workshop");
   if (any("bag", "cultivation", "workshop")) add("more");
   return { has };

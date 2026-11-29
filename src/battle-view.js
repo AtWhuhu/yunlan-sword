@@ -158,7 +158,7 @@ export function drawBattleEquipment(v) {
     else v.text("待拾获",x+28,yy+30,9,C.muted,"center");
     if(item||!row)v.text(row?`${item.level}级 · 新`:SLOT_NAMES[slot],x+28,yy+51,9,C.ink,"center");
     if(item){qualityFrame(v,x,yy,56,60,item.tier);if(item.forge)v.text(`+${item.forge}`,x+50,yy+8,8,C.gold,"right");}
-    if(item&&v.hasUpgrade("bagItem",item.uid))v.upgradeDot(x+8,yy+8);
+    if(item&&v.hasUpgrade(row?"bagItem":"gearItem",item.uid))v.upgradeDot(x+8,yy+8);
     v.hotspot(row?`battleLoot${item?.uid||i}`:`battleGear${slot}`,x,yy,56,60,()=>{v.open("bag");if(item)v.itemId=item.uid;});
   }
   v.text("最近拾获",31,y+148,10,C.muted);

@@ -1,5 +1,5 @@
 import { CLASSES, REALMS, ACHIEVEMENTS } from "./content.js";
-import { SLOTS, GEM_TYPES, itemStats, makeItem } from "./equipment.js";
+import { SLOTS, GEM_TYPES, itemStats, makeItem, returnMisfitGems } from "./equipment.js";
 import { GEAR_SETS } from "./late-content.js";
 import { newGrowth, cleanGrowth, growthBonuses } from "./growth.js";
 import { newFarming, cleanFarming } from "./farming.js";
@@ -168,6 +168,7 @@ export function cleanProfile(raw) {
   p.gems = {};
   for (const [key, value] of Object.entries(raw.gems || {}))
     if (validGem(key)) p.gems[key] = integer(value, 0, 9999);
+  returnMisfitGems(p);
   for (const c of CLASSES)
     p.skillLevels[c.id] = [0, 1, 2].map((i) =>
       integer(raw.skillLevels?.[c.id]?.[i], i < 2 ? 1 : 0, 5),
@@ -237,7 +238,7 @@ export function characterStats(profile) {
   s.crit = Math.min(0.6, s.crit);
   s.haste = Math.min(0.65, s.haste);
   s.leech = Math.min(0.06, s.leech);
-  s.power = Math.round(
+  s.rawPower =
     s.atk * 4 +
       s.hp * 0.22 +
       s.def * 2 +
@@ -251,8 +252,8 @@ export function characterStats(profile) {
       (growth.chain || 0) * 90 +
       (r > 0 ? 120 + growth.burstRange * 2 + growth.burstAmp * 100 : 0) +
       (growth.ward || 0) * 800 +
-      (growth.healKill || 0) * 8000,
-  );
+      (growth.healKill || 0) * 8000;
+  s.power = Math.round(s.rawPower);
   return s;
 }
 export function realmCost(profile) {

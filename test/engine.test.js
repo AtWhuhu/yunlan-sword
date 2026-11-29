@@ -13,6 +13,8 @@ import {
 } from "../src/profile.js";
 import {
   makeItem,
+  gemFits,
+  socketLimit,
   itemStats,
   itemPower,
   forgeCost,
@@ -240,7 +242,7 @@ test("one-touch equip swaps a forged low-level weapon for a stronger higher-qual
   const g = game(), p = g.profile;
   const worn = makeItem(p, g.random, 0, { tier: 2, level: 3, slot: "weapon" });
   worn.forge = 7;
-  worn.gems = ["ruby:3", "jade:1"];
+  worn.gems = ["ruby:3", "moon:1"];
   const sameQuality = makeItem(p, g.random, 0, { tier: 2, level: 9, slot: "weapon" });
   const higherQuality = makeItem(p, g.random, 0, { tier: 3, level: 8, slot: "weapon" });
   higherQuality.forge = 2;
@@ -256,7 +258,7 @@ test("one-touch equip swaps a forged low-level weapon for a stronger higher-qual
   assert.equal(g.stats.power - before, gain);
   assert.equal(higherQuality.forge, 7);
   assert.equal(worn.forge, 2);
-  assert.deepEqual(higherQuality.gems, ["ruby:3", "jade:1"]);
+  assert.deepEqual(higherQuality.gems, ["ruby:3", "moon:1"]);
   assert.deepEqual(worn.gems, []);
 });
 test("one-touch equip takes two set pieces together when only the pair raises power", () => {
@@ -647,4 +649,112 @@ test("import from a paused file picker returns to a usable home and resumes the 
   const before = snapshot();
   assert.equal(g.loadProfile({ broken: true }), false);
   assert.deepEqual(snapshot(), before);
+});
+test("gems only fit their parts and misfits go back to the pouch", () => {
+  const g = game(), p = g.profile;
+  const weapon = p.inventory.find((i) => i.uid === p.equipped.weapon);
+  weapon.gems = [];
+  p.gems = { "amber:2": 1, "jade:1": 1, "moon:1": 1 };
+  assert.match(g.previewSocket(weapon.uid, "amber:2").error, /法衣/);
+  assert.ok(!g.previewSocket(weapon.uid, "moon:1").error);
+  const robe = makeItem(p, g.random, 0, { tier: 3, slot: "robe" });
+  robe.gems = ["ruby:3", "jade:2"];
+  p.inventory.push(robe);
+  const clean = cleanProfile(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(clean.inventory.find((i) => i.uid === robe.uid).gems, ["jade:2"]);
+  assert.equal(clean.gems["ruby:3"], 1);
+  const next = makeItem(p, g.random, 0, { tier: 3, slot: "robe" });
+  p.inventory.push(next);
+  g.equip(robe.uid);
+  g.equip(next.uid);
+  assert.deepEqual(next.gems, ["jade:2"]);
+  assert.equal(p.gems["ruby:3"], 1);
+});
+test("one-touch socketing fills worn sockets with the best fitting gems", () => {
+  const g = game(), p = g.profile;
+  const weapon = p.inventory.find((i) => i.uid === p.equipped.weapon);
+  weapon.gems = ["ruby:1"];
+  p.gems = { "ruby:4": 1, "amber:3": 1, "jade:5": 1 };
+  g.refreshStats();
+  const count = (prof) =>
+    Object.values(prof.gems).reduce((a, b) => a + b, 0) +
+    prof.inventory.reduce((n, i) => n + i.gems.length, 0);
+  const total = count(p), before = g.stats.power;
+  assert.ok(g.socketBest() > 0);
+  assert.ok(weapon.gems.includes("ruby:4"));
+  assert.ok(g.stats.power > before);
+  assert.equal(count(p), total);
+  for (const item of p.inventory) for (const key of item.gems) assert.ok(gemFits(item, key));
+  assert.equal(g.socketBest(), 0);
+});
+test("one-touch socketing completes a gem resonance set when it beats single gems", () => {
+  const g = game(), p = g.profile;
+  p.completed = [1];
+  for (const slot of ["weapon", "ring", "charm"]) {
+    const worn = p.inventory.find((i) => i.uid === p.equipped[slot]);
+    if (worn) worn.gems = [];
+  }
+  const armor = ["robe", "crown", "boots"].map((slot) => {
+    const item = makeItem(p, g.random, 0, { tier: 0, slot });
+    item.setId = null;
+    p.inventory.push(item);
+    g.equip(item.uid);
+    return p.inventory.find((i) => i.uid === p.equipped[slot]);
+  });
+  for (const item of armor) item.gems = [];
+  p.gems = { "jade:1": 3, "amber:1": 3 };
+  g.refreshStats();
+  let best = 0;
+  for (let mask = 0; mask < 8; mask++) {
+    armor.forEach((item, i) => (item.gems = [mask >> i & 1 ? "amber:1" : "jade:1"]));
+    best = Math.max(best, characterStats(p).power);
+  }
+  for (const item of armor) item.gems = [];
+  g.socketBest();
+  assert.equal(characterStats(p).power, best);
+  assert.equal(new Set(armor.map((item) => item.gems[0])).size, 1);
+});
+test("one-touch socketing matches the best complete gem loadout", () => {
+  for (let seed = 1; seed <= 25; seed++) {
+    const r = seeded(seed * 7919), g = new Game(newProfile("sword", r), r);
+    g.start();
+    const p = g.profile;
+    p.completed = [Math.floor(r() * 10)];
+    for (const slot of ["weapon", "robe", "crown", "boots", "ring", "charm"]) {
+      const item = makeItem(p, r, 0, { tier: Math.floor(r() * 6), slot });
+      item.setId = null;
+      p.inventory.push(item);
+      g.equip(item.uid);
+    }
+    const worn = p.inventory.filter((i) => p.equipped[i.slot] === i.uid);
+    for (const item of worn) item.gems = [];
+    p.gems = {};
+    for (const type of ["ruby", "moon", "jade", "amber"])
+      for (let k = 0; k < 4; k++) {
+        const key = `${type}:${1 + Math.floor(r() * 5)}`;
+        p.gems[key] = (p.gems[key] || 0) + 1;
+      }
+    const ranked = (type) => Object.keys(p.gems).filter((k) => k.startsWith(type))
+      .sort((a, b) => b.split(":")[1] - a.split(":")[1]).flatMap((k) => Array(p.gems[k]).fill(k));
+    const attack = worn.filter((i) => ["weapon", "ring", "charm"].includes(i.slot)),
+      armor = worn.filter((i) => !attack.includes(i)),
+      cap = (items) => items.reduce((n, i) => n + socketLimit(i), 0),
+      place = (items, x, y, a, b) => {
+        const gems = [...x.slice(0, a), ...y.slice(0, b)];
+        for (const item of items) item.gems = gems.splice(0, socketLimit(item));
+      };
+    const [R, M, J, A] = ["ruby", "moon", "jade", "amber"].map(ranked);
+    let best = characterStats(p).power;
+    for (let a = 0; a <= Math.min(cap(attack), R.length); a++)
+      for (let b = 0; b <= Math.min(cap(attack) - a, M.length); b++)
+        for (let c = 0; c <= Math.min(cap(armor), J.length); c++)
+          for (let d = 0; d <= Math.min(cap(armor) - c, A.length); d++) {
+            place(attack, R, M, a, b);
+            place(armor, J, A, c, d);
+            best = Math.max(best, characterStats(p).power);
+          }
+    for (const item of worn) item.gems = [];
+    g.socketBest();
+    assert.equal(characterStats(p).power, best, `seed ${seed}`);
+  }
 });

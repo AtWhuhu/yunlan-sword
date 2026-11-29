@@ -6,7 +6,7 @@ import {
   COMBAT_BALANCE_VERSION, FIRST_ALTAR_STAGE, altarHoldTime, enemyVitality,
   equipmentDropChance, normalEnemyDamage, BOSS_TECHNIQUES,
 } from "./combat-balance.js";
-import { equipBestItems } from "./recovery.js";
+import { equipBestItems, socketBestGems } from "./recovery.js";
 import { initAwareness, awarenessIntent, awarenessRanges, provokeEnemy } from "./aggro.js";
 import { claimStory as performStory, storyReady } from "./story.js";
 import {
@@ -1875,6 +1875,14 @@ export class Game {
         : "已无更强装备 · 套装部位只换同套系",
     );
     this.saveNow();
+    return changes;
+  }
+  socketBest() {
+    const before = this.stats.power;
+    const changes = socketBestGems(this.profile);
+    this.refreshStats();
+    this.notify(changes ? `一键镶嵌 · 武力 +${this.stats.power - before}` : "灵晶已是最优");
+    if (changes) this.saveNow();
     return changes;
   }
   changeClass(id) {

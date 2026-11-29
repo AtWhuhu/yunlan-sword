@@ -83,3 +83,20 @@ test("growth and progression require unlocks, materials, and prerequisites", () 
   for (const args of [["artifactAwaken", "seal"], ["meridians", "gleam"], ["imprint", gear.uid]])
     assert.equal(has(...args), false, args.join("/"));
 });
+
+test("bag dots only mark unworn gear with better base stats; worn gear gets forge and socket dots", () => {
+  const random = seeded(23), p = newProfile("sword", random);
+  Object.assign(p, { coins: 250, ore: 25, gems: { "ruby:1": 1 } });
+  const weapon = p.inventory.find((i) => i.uid === p.equipped.weapon);
+  weapon.forge = 0;
+  const weaker = makeItem(p, random, 0, { tier: 0, level: 1, slot: "weapon" });
+  weaker.affixes = [];
+  const stronger = makeItem(p, random, 0, { tier: 3, level: 9, slot: "weapon" });
+  p.inventory.push(weaker, stronger);
+  const { has } = availability(p);
+  assert.equal(has("bagItem", stronger.uid), true);
+  assert.equal(has("bagItem", weaker.uid), false);
+  assert.equal(has("bagItem", weapon.uid), false);
+  assert.equal(has("gearItem", weapon.uid), true);
+  assert.equal(has("bag"), true);
+});

@@ -1,5 +1,5 @@
 import {
-  SLOTS, equipItem, forgeCost, itemPower, forgeEquipment, mergeCandidates, mergeEquipment,
+  SLOTS, equipItem, forgeCost, gemFits, itemPower, socketLimit, forgeEquipment, mergeCandidates, mergeEquipment,
   previewEquip,
 } from "./equipment.js";
 import { breakthrough, characterStats, realmCost } from "./profile.js";
@@ -60,6 +60,55 @@ function equipSetPair(profile) {
   for (const item of best) equipItem(profile, item);
   return 2;
 }
+const GEM_GROUPS = [["ruby", "moon"], ["jade", "amber"]];
+
+// Refills every worn socket from the pouch plus the gems already worn. Gem stats are
+// flat, but resonance pays at 3 and 6 of a type, so each socket group (attack parts,
+// armor parts) tries every count split of its two types with their best ranks.
+// Displaced gems go back to the pouch; nothing changes unless power rises.
+export function socketBestGems(profile) {
+  const worn = SLOTS.map((slot) => profile.inventory.find((i) => i.uid === profile.equipped[slot]))
+    .filter(Boolean);
+  const before = characterStats(profile).power,
+    original = worn.map((item) => item.gems),
+    pool = { ...profile.gems };
+  for (const item of worn) for (const key of item.gems) pool[key] = (pool[key] || 0) + 1;
+  const ranked = (type) => Object.keys(pool)
+    .filter((key) => key.split(":")[0] === type && pool[key] > 0)
+    .sort((a, b) => b.split(":")[1] - a.split(":")[1])
+    .flatMap((key) => Array(pool[key]).fill(key));
+  const groups = GEM_GROUPS.map(([a, b]) => {
+    const items = worn.filter((item) => gemFits(item, `${a}:1`));
+    return { items, lists: [ranked(a), ranked(b)], cap: items.reduce((n, i) => n + socketLimit(i), 0) };
+  });
+  const place = (group, a, b) => {
+    const gems = [...group.lists[0].slice(0, a), ...group.lists[1].slice(0, b)];
+    for (const item of group.items) item.gems = gems.splice(0, socketLimit(item));
+  };
+  for (const group of groups) place(group, 0, 0);
+  for (let pass = 0; pass < 2; pass++)
+    for (const group of groups) {
+      let best = [0, 0],
+        bestPower = -Infinity;
+      for (let a = 0; a <= Math.min(group.cap, group.lists[0].length); a++)
+        for (let b = 0; b <= Math.min(group.cap - a, group.lists[1].length); b++) {
+          place(group, a, b);
+          const power = characterStats(profile).rawPower;
+          if (power > bestPower) [best, bestPower] = [[a, b], power];
+        }
+      place(group, ...best);
+    }
+  const same = (a, b) => [...a].sort().join() === [...b].sort().join();
+  const changes = worn.filter((item, i) => !same(item.gems, original[i])).length;
+  if (!changes || characterStats(profile).power <= before) {
+    worn.forEach((item, i) => (item.gems = original[i]));
+    return 0;
+  }
+  for (const item of worn) for (const key of item.gems) pool[key]--;
+  profile.gems = pool;
+  return changes;
+}
+
 export function equipBestItems(profile) {
   let changes = equipSingles(profile);
   for (let round = 0; round < 3; round++) {
