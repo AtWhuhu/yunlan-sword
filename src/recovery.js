@@ -1,5 +1,5 @@
 import {
-  SLOTS, equipItem, forgeCost, forgeEquipment, mergeCandidates, mergeEquipment,
+  SLOTS, equipItem, forgeCost, itemPower, forgeEquipment, mergeCandidates, mergeEquipment,
   previewEquip,
 } from "./equipment.js";
 import { breakthrough, characterStats, realmCost } from "./profile.js";
@@ -7,25 +7,65 @@ import { breakthrough, characterStats, realmCost } from "./profile.js";
 // Forge levels and gems carry over to the new piece, so a stronger base always
 // wins. A worn set piece is only replaced by the same set, since set effects are
 // not all counted in power.
-export function equipBestItems(profile) {
+const swappable = (profile, item) => {
+  const current = profile.inventory.find((i) => i.uid === profile.equipped[item.slot]);
+  return item !== current && (!current?.setId || item.setId === current.setId);
+};
+function equipSingles(profile) {
   let changes = 0;
   for (const slot of SLOTS) {
-    const current = profile.inventory.find((i) => i.uid === profile.equipped[slot]);
-    let best = current,
+    let best = null,
       bestPower = characterStats(profile).power;
     for (const item of profile.inventory) {
-      if (item.slot !== slot || item === current) continue;
-      if (current?.setId && item.setId !== current.setId) continue;
+      if (item.slot !== slot || !swappable(profile, item)) continue;
       const power = characterStats(previewEquip(profile, item)).power;
       if (power > bestPower) {
         best = item;
         bestPower = power;
       }
     }
-    if (best && best !== current) {
+    if (best) {
       equipItem(profile, best);
       changes++;
     }
+  }
+  return changes;
+}
+// Two pieces of one set can reach a set bonus that neither reaches alone.
+function equipSetPair(profile) {
+  const bySlot = new Map();
+  for (const item of profile.inventory) {
+    if (!item.setId || !swappable(profile, item)) continue;
+    const key = `${item.setId}:${item.slot}`;
+    bySlot.set(key, [...(bySlot.get(key) || []), item]);
+  }
+  const groups = [...bySlot.values()].map((items) =>
+    items.sort((a, b) => itemPower(b) - itemPower(a)).slice(0, 3),
+  );
+  let best = null,
+    bestPower = characterStats(profile).power;
+  for (let i = 0; i < groups.length; i++)
+    for (let j = i + 1; j < groups.length; j++) {
+      if (groups[i][0].setId !== groups[j][0].setId) continue;
+      for (const a of groups[i])
+        for (const b of groups[j]) {
+          const power = characterStats(previewEquip(previewEquip(profile, a), b)).power;
+          if (power > bestPower) {
+            best = [a, b];
+            bestPower = power;
+          }
+        }
+    }
+  if (!best) return 0;
+  for (const item of best) equipItem(profile, item);
+  return 2;
+}
+export function equipBestItems(profile) {
+  let changes = equipSingles(profile);
+  for (let round = 0; round < 3; round++) {
+    const pair = equipSetPair(profile);
+    if (!pair) break;
+    changes += pair + equipSingles(profile);
   }
   return changes;
 }
