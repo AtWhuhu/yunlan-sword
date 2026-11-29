@@ -105,6 +105,40 @@ test("long objective guidance wraps without dropping text at portrait size",()=>
   assert.ok(lines.length>1);
   assert.equal(lines.join(""),g.objective().detail);
 });
+test("portrait objectives wrap complete numbers and number-unit tokens",()=>{
+  const {g,v,ctx,calls}=setup();
+  v.viewportHeight=g.viewportHeight=935;
+  const widthOf=s=>[...s].reduce((n,ch)=>n+(/\p{Script=Han}/u.test(ch)?13:7),0);
+  const check=(token,scale=1)=>{
+    calls.length=0;
+    ctx.measureText=s=>({width:widthOf(s)*scale});
+    v.draw();
+    const lines=calls.filter(([fn,,x,y])=>fn==="fillText"&&x===29&&y>=155&&y<186)
+      .map(([,value])=>value);
+    assert.equal(lines.length,2);
+    assert.equal(lines.join(""),g.objective().detail);
+    assert.ok(lines.some(line=>line.includes(token)),lines.join("\n"));
+  };
+  g.mission.farm=true;
+  g.farmRun={kills:32,spent:210,earned:78,budget:300,seconds:900,elapsed:100};
+  check("90");
+
+  g.farmRun=null;
+  g.profile.unlocked=2;
+  g.enter(2);
+  const cache=g.world.objects[0];
+  cache.activated=true;
+  const checkBoundary=(token)=>{
+    const detail=g.objective().detail;
+    const prefix=detail.slice(0,detail.indexOf(token)+token.length-1);
+    check(token,237/widthOf(prefix));
+  };
+  cache.waves=3;
+  checkBoundary("3/4波");
+  cache.waves=4;
+  cache.progress=1.5;
+  checkBoundary("100%");
+});
 test("escort navigation does not repeat the visible boat labels but keeps its offscreen caption",()=>{
   const {g,v,calls}=setup();
   v.viewportHeight=g.viewportHeight=935;

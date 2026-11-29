@@ -11,6 +11,7 @@ export const battleGearY=v=>battleDockY(v)-292;
 const bossCastY=236,bossCastHeight=33;
 export const guardNameplateMinY=bossCastY+bossCastHeight+7;
 export const guardNameplateHeight=21;
+const objectiveToken=/[+-]?\d+(?:,\d{3})*(?:\.\d+)?(?: *\/ *\d+(?:,\d{3})*(?:\.\d+)?)?(?: *(?:[%％波名息步妖处]|灵石))?|./gsu;
 function plate(v,x,y,w,h,r=15) {
   const c=v.ctx,g=c.createLinearGradient(x,y,x+w,y+h);
   g.addColorStop(0,"#303b56ec");g.addColorStop(1,"#19253ded");v.rect(x,y,w,h,r,g,"#d4cfe34f");
@@ -58,7 +59,7 @@ export function drawBattleHud(v) {
   v.button("pause","Ⅱ",360,98,49,46,()=>g.pause(),"secondary");
   const o=g.objective();plate(v,15,105,270,81,12);
   v.text(o.title,29,128,14,C.ink,"left","600");
-  v.wrap(o.detail,29,155,238,13,C.ink,17);
+  v.wrap(o.detail.match(objectiveToken)||[],29,155,238,13,C.ink,17);
   v.hotspot("questinfo",15,105,270,81,()=>v.open(g.inCamp?"map":"story"));
   v.button("navigate",g.mission.finished?"捷报":"引路",222,108,57,38,()=>guideBattle(v),"secondary");
   const boss=g.enemies.find(e=>e.boss&&e.hp>0);
