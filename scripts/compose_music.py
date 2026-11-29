@@ -46,6 +46,7 @@ class MidiSong:
         self.bpm = bpm
         self.ppq = ppq
         self.events = []  # (tick, order, bytes)
+        self.notes = []   # (ch, pitch, t0, t1, vel)
 
     def tick(self, beat: float) -> int:
         return max(0, round(beat * self.ppq))
@@ -72,8 +73,7 @@ class MidiSong:
         v = max(1, min(127, int(vel)))
         t0 = self.tick(beat)
         t1 = max(t0 + 12, self.tick(beat + dur))
-        self.events.append((t0, 5, bytes([0x90 | ch, p, v])))
-        self.events.append((t1, 4, bytes([0x80 | ch, p, 0])))
+        self.notes.append((ch, p, t0, t1, v))
 
     def expressive_note(self, ch: int, pitch: int, beat: float, dur: float, vel: int = 85, slide: float = 0.0, vib: float = 0.0):
         """Play a wind/bowed note with subtle Chinese pitch-slide grace and vibrato."""
@@ -105,6 +105,34 @@ class MidiSong:
             t = beat + (span * i / max(1, n))
             self.note(ch, p, t, max(0.45, span * 2.2), int(vel * (0.75 + 0.25 * (i / max(1, n - 1)))))
 
+    def compiled_events(self):
+        """Resolve same-channel/same-pitch overlaps so an earlier note-off never
+        cuts short a retriggered pitch; note-offs sort before note-ons at the same tick."""
+        by_key = {}
+        for ch, p, t0, t1, v in self.notes:
+            by_key.setdefault((ch, p), []).append([t0, t1, v])
+        events = list(self.events)
+        for (ch, p), spans in by_key.items():
+            spans.sort(key=lambda s: (s[0], s[1]))
+            resolved = []
+            for t0, t1, v in spans:
+                if resolved and resolved[-1][0] == t0:
+                    # Merge simultaneous duplicate triggers on same (ch, pitch)
+                    resolved[-1][1] = max(resolved[-1][1], t1)
+                    resolved[-1][2] = max(resolved[-1][2], v)
+                    continue
+                if resolved and resolved[-1][1] > t0:
+                    # Truncate previous note cleanly right before retrigger
+                    resolved[-1][1] = t0
+                resolved.append([t0, t1, v])
+            for t0, t1, v in resolved:
+                if t1 <= t0:
+                    continue
+                events.append((t0, 5, bytes([0x90 | ch, p, v])))
+                events.append((t1, 4, bytes([0x80 | ch, p, 0])))
+        events.sort(key=lambda e: (e[0], e[1]))
+        return events
+
     def write(self, path: Path, total_beats: float):
         tempo_us = round(60_000_000 / self.bpm)
         # Track 0: tempo meta track
@@ -112,11 +140,11 @@ class MidiSong:
         t0 += _vlq(0) + bytes([0xFF, 0x51, 0x03, (tempo_us >> 16) & 0xFF, (tempo_us >> 8) & 0xFF, tempo_us & 0xFF])
         t0 += _vlq(0) + bytes([0xFF, 0x2F, 0x00])
 
-        # Track 1: all channel events sorted cleanly
-        self.events.sort(key=lambda e: (e[0], e[1]))
+        # Track 1: all channel events sorted cleanly (note-offs before note-ons at same tick)
+        events = self.compiled_events()
         t1 = bytearray()
         last_tick = 0
-        for tick, _, msg in self.events:
+        for tick, _, msg in events:
             t1 += _vlq(tick - last_tick) + msg
             last_tick = tick
         end_tick = max(last_tick, self.tick(total_beats))
@@ -176,10 +204,34 @@ def load_wav(path: Path) -> np.ndarray:
     return np.column_stack([data, data])
 
 
-def master_and_save_mp3(name: str, data: np.ndarray, sr: int = RENDER_SR, bitrate: str = "64k", target_rms: float = 0.145, loop: bool = True):
-    # High-pass filter at 32 Hz to remove sub-bass DC/rumble
+def highpass_stereo(data: np.ndarray, sr: int = RENDER_SR) -> np.ndarray:
     b, a = butter(2, 32.0 / (sr / 2.0), btype="highpass")
-    data = filtfilt(b, a, data, axis=0)
+    return filtfilt(b, a, data, axis=0)
+
+
+def measure_mp3_seam(mp3_path: Path) -> float:
+    """Decode the exported MP3 and return the max stereo jump across the loop wrap."""
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+        wav_path = Path(tf.name)
+    try:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(mp3_path), str(wav_path)], check=True)
+        pcm = load_wav(wav_path)
+        return float(np.max(np.abs(pcm[0] - pcm[-1])))
+    finally:
+        wav_path.unlink(missing_ok=True)
+
+
+def master_and_save_mp3(
+    name: str,
+    data: np.ndarray,
+    sr: int = RENDER_SR,
+    bitrate: str = "64k",
+    target_rms: float = 0.145,
+    loop: bool = True,
+    prefiltered: bool = False,
+):
+    if not prefiltered:
+        data = highpass_stereo(data, sr)
 
     # Gentle warm stereo widening (12%) for lush acoustic air
     mid = 0.5 * (data[:, 0] + data[:, 1])
@@ -194,7 +246,15 @@ def master_and_save_mp3(name: str, data: np.ndarray, sr: int = RENDER_SR, bitrat
     if peak > 0.92:
         data = np.tanh(data * (0.94 / peak * 1.15)) / np.tanh(1.15) * 0.92
 
-    if not loop:
+    if loop:
+        # Short 15ms cosine edge micro-taper exceeds LAME's MDCT/resampler ringing
+        # window so non-gapless browser/WeChat MP3 decoders wrap with zero click.
+        taper = min(int(sr * 0.015), len(data) // 40)
+        if taper > 0:
+            ramp = 0.5 * (1.0 - np.cos(np.pi * np.arange(taper) / taper))[:, None]
+            data[:taper] *= ramp
+            data[-taper:] *= ramp[::-1]
+    else:
         fade_n = min(len(data) // 6, int(sr * 0.015))
         if fade_n > 0:
             data[-fade_n:] *= np.linspace(1.0, 0.0, fade_n)[:, None]
@@ -237,38 +297,46 @@ def master_and_save_mp3(name: str, data: np.ndarray, sr: int = RENDER_SR, bitrat
 
 
 def render_seamless_loop(name: str, bpm: float, loop_bars: int, build_pass, bitrate: str = "64k", target_rms: float = 0.145):
-    """Render two full passes of the piece and slice the 2nd pass so reverb/sustain
-    wraps seamlessly across the loop boundary with zero click or tail cutoff."""
+    """Render three passes so pass 2 is bracketed by steady-state reverb and the
+    pass-3 opening attack, apply high-pass filtering on the continuous render
+    before slicing, and verify the decoded MP3 seam jump."""
     loop_beats = loop_bars * 4
     song = MidiSong(bpm)
     build_pass(song, 0)
     build_pass(song, loop_beats)
-    # Also add first bar of pass 3 softly so crossfade tail never goes silent
+    build_pass(song, loop_beats * 2)
     with tempfile.TemporaryDirectory() as td:
         mid = Path(td) / f"{name}.mid"
         wav = Path(td) / f"{name}.wav"
-        song.write(mid, loop_beats * 2 + 12)
+        song.write(mid, loop_beats * 3 + 8)
         render_midi(mid, wav)
         audio = load_wav(wav)
 
+    # Filter the continuous 3-pass render BEFORE slicing so filter boundaries never sit on the loop seam.
+    audio = highpass_stereo(audio, RENDER_SR)
+
     loop_samples = round((loop_beats * 60.0 / bpm) * RENDER_SR)
-    # Extract pass 2 [loop_samples : 2 * loop_samples]
     start = loop_samples
     end = start + loop_samples
     if end + 2048 > len(audio):
         pad = np.zeros((end + 2048 - len(audio), 2))
         audio = np.vstack([audio, pad])
     seg = audio[start:end].copy()
-    # Micro 25ms cosine crossfade at seam using the overlap immediately before pass 2
+    # Crossfade the opening 25ms with pass 3's matching opening (which carries pass 2's exact tail + downbeat).
     xf = min(1100, loop_samples // 20)
     fade_in = 0.5 * (1.0 - np.cos(np.pi * np.arange(xf) / xf))[:, None]
     fade_out = 1.0 - fade_in
-    # Blend the end of pass 2 with the tail continuing past 2*loop_samples into the start of pass 2
     after_end = audio[end:end + xf]
     seg[:xf] = seg[:xf] * fade_in + after_end * fade_out
-    size = master_and_save_mp3(name, seg, RENDER_SR, bitrate=bitrate, target_rms=target_rms, loop=True)
+
+    size = master_and_save_mp3(
+        name, seg, RENDER_SR, bitrate=bitrate, target_rms=target_rms, loop=True, prefiltered=True
+    )
+    seam = measure_mp3_seam(ROOT / f"{name}.mp3")
+    if seam > 0.01:
+        raise RuntimeError(f"{name}.mp3 loop seam jump too large: {seam:.4f}")
     dur = loop_samples / RENDER_SR
-    print(f"  {name}.mp3: {dur:.1f}s seamless loop, {size / 1024:.1f} KB")
+    print(f"  {name}.mp3: {dur:.1f}s seamless loop, {size / 1024:.1f} KB (decoded seam jump={seam:.4f})")
 
 
 # ---------------------------------------------------------------------------
