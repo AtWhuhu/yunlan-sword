@@ -103,7 +103,10 @@ export function drawFarming(v) {
       45,
       () => {
         if (run.kind === "offline") g.settleFarming();
-        else g.stopFarming();
+        else if (g.ensureBattlefield()) {
+          if (g.farmRun) g.stopFarming();
+          v.open("farming");
+        }
       },
     );
     v.text("最多15分钟 · 入场费不退 · 未用预算全退", 216, 649, 11, C.muted, "center");

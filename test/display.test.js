@@ -16,6 +16,9 @@ function tap(v,id) {
   const b=v.buttons.find(b=>b.id===id);assert.ok(b,id);
   v.pointerDown(9,b.x+b.w/2,b.y+b.h/2+v.contentOffset());v.pointerUp(9);
 }
+function reloadedView(g,v) {
+  return new View(v.canvas,new Game(JSON.parse(JSON.stringify(g.toSave())),seeded(9)));
+}
 test("battle starts clear; drawers pause, are mutually exclusive and leave no hidden input shield",()=>{
   const {g,v}=setup();v.draw();
   assert.equal(v.battleGearOpen,false);
@@ -197,6 +200,64 @@ test("offline departure from a reloaded home shows rejected confirmation and sav
   assert.equal(p.ore,ore+2);
   assert.equal(p.farming.pending.kind,"offline");
   assert.equal(resumed.toSave().farming.pending.budget,budget);
+});
+test("the home map can enter a new stage without skipping the saved victory or entry confirmation",()=>{
+  const {g,v}=setup();
+  Object.assign(g.profile,{completed:[0,1],unlocked:16,coins:3000});
+  assert.ok(g.startFarming({kind:"offline"}).done);
+  g.settleFarming();
+  assert.ok(g.enter(15));
+  g.mission.finished=true;
+
+  const view=reloadedView(g,v),resumed=view.game;
+  assert.equal(resumed.mission,undefined);
+  view.draw();tap(view,"navmap");
+  view.draw();tap(view,"stage16");
+  assert.equal(view.dialog.title,"整备后再挑战");
+  view.draw();tap(view,"confirmYes");
+  assert.equal(resumed.stageId,16);
+  assert.equal(resumed.inCamp,false);
+  assert.ok(resumed.profile.completed.includes(15));
+  assert.ok(!resumed.profile.completed.includes(16));
+  view.draw();
+  assert.equal(view.panel,"farmingResult");
+});
+test("the home cultivation return to camp claims an earned battlefield reward",()=>{
+  const {g,v}=setup();
+  g.mission.finished=true;
+  const view=reloadedView(g,v),resumed=view.game;
+  view.draw();tap(view,"navcultivation");
+  view.draw();tap(view,"campToChange");
+  assert.equal(view.panel,null);
+  assert.equal(resumed.inCamp,true);
+  assert.deepEqual(resumed.profile.completed,[0]);
+});
+test("restarting a saved trial from home confirms the reset and keeps the original return stage",()=>{
+  const {g,v}=setup();
+  Object.assign(g.profile,{completed:[22],unlocked:23});
+  assert.ok(g.enter(23,{camp:true}));
+  assert.ok(g.beginTrial("daily","flight").ok);
+
+  const view=reloadedView(g,v),resumed=view.game;
+  view.draw();tap(view,"homeprogression");
+  view.draw();tap(view,"tabtrials");
+  view.draw();tap(view,"dailyflight");
+  assert.equal(view.dialog.title,"重新入境");
+  view.draw();tap(view,"confirmYes");
+  assert.equal(resumed.mission.challenge.returnStage,23);
+  assert.equal(view.panel,null);
+});
+test("the home farming panel can settle a saved online run without first continuing",()=>{
+  const {g,v}=setup();
+  Object.assign(g.profile,{completed:[0,1],unlocked:2,coins:3000});
+  assert.ok(g.startFarming({kind:"online"}).done);
+  const view=reloadedView(g,v),resumed=view.game,p=resumed.profile;
+  view.draw();tap(view,"homefarming");
+  view.draw();tap(view,"farmStop");
+  assert.equal(p.farming.pending,null);
+  assert.equal(p.coins,3000-p.farming.last.spent);
+  view.draw();
+  assert.equal(view.panel,"farmingResult");
 });
 test("drawers dismiss by downward swipe and UI taps do not issue world navigation",()=>{
   const {g,v}=setup();v.draw();tap(v,"battleGearToggle");v.draw();

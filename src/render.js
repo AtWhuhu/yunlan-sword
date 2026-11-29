@@ -1238,8 +1238,8 @@ export class View extends Scene {
         208,
         31,
         () => {
-          g.returnCamp();
-          this.close();
+          if (g.returnCamp()) this.close();
+          else g.uiPaused = true;
         },
         "secondary",
       );
@@ -1344,16 +1344,19 @@ export class View extends Scene {
             g.notify("请先完成上一道历练");
             return;
           }
+          if (!g.ensureBattlefield()) return;
+          g.uiPaused = true;
           const enter = () => {
             if (g.enter(stage.id)) this.close();
           };
+          const unfinished = !g.inCamp && !g.mission.finished;
           const retry =
-            active &&
-            !g.mission.finished &&
+            unfinished &&
+            g.stageId === stage.id &&
             (g.mode === "dead" || g.mission.time > 8 || done);
           if (retry) this.confirmRetry(stage, enter);
           else if (done) this.confirmEntry(stage, enter);
-          else if (!g.inCamp && !g.mission.finished && g.mission.time > 8)
+          else if (unfinished && g.mission.time > 8)
             this.confirm(
               "更换历练",
               "已拾取物品保留，当前目标进度将重置。",
@@ -1809,8 +1812,7 @@ export class View extends Scene {
   draw() {
     this.buttons = [];
     const g = this.game;
-    if (g.mode !== "home" && g.profile?.farming.last?.unread && this.panel !== "farmingResult") {
-      this.dialog = null;
+    if (!this.dialog && g.mode !== "home" && g.profile?.farming.last?.unread && this.panel !== "farmingResult") {
       this.open("farmingResult");
     }
     if (g.mode !== "dead" || this.panel) this.recovery = null;

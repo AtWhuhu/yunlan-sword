@@ -248,6 +248,10 @@ export class Game {
       this.saveNow();
     }
   }
+  ensureBattlefield() {
+    if (this.mode === "home" && this.profile && !this.world) this.start();
+    return !!(this.world && this.player && this.mission);
+  }
   keepsCacheProgress(stageId) {
     return (
       this.mode === "dead" &&
@@ -1664,6 +1668,7 @@ export class Game {
       this.notify(c.error);
       return c;
     }
+    if (!this.ensureBattlefield()) return { error: "请先进入角色" };
     c.returnStage = this.mission?.challenge?.returnStage ?? this.stageId;
     if (!this.enter(0, { freeEntry: true, challenge: c }))
       return { error: "先收取当前战场的遗留灵器" };
@@ -1886,6 +1891,7 @@ export class Game {
     return this.enter(Math.min(47, this.stageId + 1));
   }
   returnCamp() {
+    if (!this.ensureBattlefield()) return false;
     if (this.farmRun) return this.stopFarming("归宗结束");
     if (this.mission?.farm) this.collectNearby(true);
     if (this.mission?.finished) {
@@ -3014,8 +3020,7 @@ export class Game {
       return { error: "未知巡猎方式" };
     const quote = farmingQuote(this.profile, this.stats, options);
     if (quote.error) return { error: quote.error };
-    if (this.mode === "home" && (!this.world || !this.player)) this.start();
-    if (!this.world || !this.player) return { error: "请先进入角色" };
+    if (!this.ensureBattlefield()) return { error: "请先进入角色" };
     this.collectNearby(true);
     if (this.drops.some((d) => d.kind === "item"))
       return { error: "先收取当前地图遗留装备" };
