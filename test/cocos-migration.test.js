@@ -1,12 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { packageWeChatBundles } from '../scripts/package-cocos-wechat.mjs';
 import { Game } from '../src/engine.js';
 import { View } from '../src/render.js';
 import { newProfile } from '../src/profile.js';
 import { seeded } from '../src/world.js';
 import { DrawContext, Gradient, sampleGradient, identity, point } from '../cocos/assets/scripts/native/DrawContext.js';
+import { GROUND } from '../src/space.js';
 import { SAVE_KEY, readSave, writeSave } from '../cocos/assets/scripts/native/SaveBridge.js';
 
 class RecordingSink {
@@ -30,7 +34,7 @@ function renderCheck(ctx,sink,v) {
   v.draw();assert.equal(ctx.stack.length,0,'all scene save/restore pairs balance');
   assert.ok(sink.commands.length>20);
   for(const c of sink.commands) {
-    assert.ok(['path','image','text'].includes(c.kind));
+    assert.ok(['path','image','text','glow'].includes(c.kind));
     assert.ok(Number.isFinite(c.alpha));
     const points=c.points||c.paths?.flatMap(p=>p.points)||(c.origin?[c.origin]:[]);
     assert.ok(points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)),'native vertices are finite');
@@ -53,6 +57,28 @@ test('Creator staging retains every source byte and all rules/layout inputs',asy
   for(const [path,digest] of Object.entries(m.inputs))assert.equal(hash(await readFile(new URL('../'+path,import.meta.url))),digest,path);
   for(const path of ['src/engine.js','src/profile.js','src/combat-balance.js','src/render.js','src/growth.js','src/progression.js','src/farming.js'])assert.ok(m.inputs[path],path);
   assert.ok(!Object.keys(m.inputs).some(p=>/src\/(web|wechat)\.js$/.test(p)));
+});
+test('WeChat packaging keeps the Creator bundle resolver and game subpackages in sync',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'yunlan-cocos-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const settings=join(root,'src','settings.build.json'),game=join(root,'game.json');
+  const names=['characters','sound','world'];
+  await mkdir(join(root,'src'));
+  await writeFile(settings,JSON.stringify({assets:{projectBundles:names,subpackages:[],bundleVers:{world:'build'}}}));
+  await writeFile(game,'{}');
+  for(const name of names) {
+    const dir=join(root,'assets',name),suffix=name==='world'?'.build':'';
+    await mkdir(dir,{recursive:true});
+    await writeFile(join(dir,'config'+suffix+'.json'),'{}');
+    await writeFile(join(dir,'index'+suffix+'.js'),name);
+  }
+  await packageWeChatBundles(root);
+  await packageWeChatBundles(root);
+  assert.deepEqual(JSON.parse(await readFile(game,'utf8')).subpackages,names.map(name=>({name,root:'subpackages/'+name+'/'})));
+  assert.deepEqual(JSON.parse(await readFile(settings,'utf8')).assets.subpackages,names);
+  assert.equal(await readFile(join(root,'subpackages','world','config.build.json'),'utf8'),'{}');
+  assert.equal(await readFile(join(root,'subpackages','world','game.js'),'utf8'),'world');
+  await assert.rejects(readFile(join(root,'assets','world','config.build.json')),{code:'ENOENT'});
 });
 test('native paint transforms, curves and clips survive nested state without stale masks',()=>{
   const sink=new RecordingSink(),c=new DrawContext(sink);
@@ -93,6 +119,58 @@ test('all approved screens emit native geometry with unchanged battle controls',
     }
     v.open('bag');v.itemId=g.profile.equipped.weapon;renderCheck(ctx,sink,v);
   }
+});
+test('Creator battle relights the ground, projects the exact actor silhouette and blooms only below the HUD',async()=>{
+  const assets=await artAssets(),sink=new RecordingSink(),ctx=new DrawContext(sink,true);
+  const g=new Game(null,seeded(71)),v=new View({getContext:()=>ctx},g,assets);
+  g.start();
+  g.profile.settings.shake=false;
+  const monster={id:12,x:g.player.x+110,y:g.player.y-86,hp:100,maxHP:100,skin:0};
+  g.enemies=[monster];
+  g.effect('castEcho',g.player.x,g.player.y,{style:'sword',index:0,hero:0,angle:0,tx:monster.x,ty:monster.y});
+  g.effect('lightning',g.player.x,g.player.y,{tx:monster.x,ty:monster.y});
+  renderCheck(ctx,sink,v);
+  const commands=sink.commands;
+  const shadows=commands.filter(c=>c.surface==='shadow'),lights=commands.filter(c=>c.kind==='glow');
+  assert.equal(shadows.length,2);
+  assert.equal(lights.length,4);
+  assert.ok(commands.some(c=>c.surface==='terrain'&&c.image===assets.terrain));
+  for(const shadow of shadows){
+    const sprite=commands.find(c=>c.kind==='image'&&!c.surface&&c.image===shadow.image);
+    assert.ok(sprite);
+    assert.deepEqual(shadow.source,sprite.source);
+    assert.ok(shadow.points[0].x < shadow.points[2].x);
+    assert.ok(shadow.points[0].y > shadow.points[2].y);
+    assert.ok(commands.indexOf(shadow)<commands.indexOf(sprite));
+    assert.ok(commands.indexOf(lights[0])<commands.indexOf(shadow));
+    assert.ok(commands.indexOf(sprite)<commands.indexOf(lights.at(-1)));
+  }
+  sink.lowQuality=true;
+  renderCheck(ctx,sink,v);
+  assert.equal(sink.commands.filter(c=>c.kind==='glow').length,3);
+  g.effects=[];
+  renderCheck(ctx,sink,v);
+  assert.ok(!sink.commands.some(c=>c.kind==='glow'));
+  v.open('settings');
+  renderCheck(ctx,sink,v);
+  assert.ok(!sink.commands.some(c=>c.surface||c.kind==='glow'));
+});
+test('Generated Creator runtime follows short drags and reversals without leaving movement active on cancel',async()=>{
+  const generated=await readFile(new URL('../cocos/assets/scripts/generated/GameRuntime.ts',import.meta.url));
+  const runtime=await import('data:text/javascript;base64,'+generated.toString('base64'));
+  const sink=new RecordingSink(),ctx=new DrawContext(sink),g=new runtime.Game(null,seeded(71));
+  const v=new runtime.View({getContext:()=>ctx},g);
+  v.touch=true;g.start();
+  v.pointerDown(1,220,400);
+  v.pointerMove(1,225,400);
+  assert.deepEqual(g.move,{x:1,y:0});
+  v.pointerMove(1,280,400);
+  v.pointerMove(1,272,402);
+  assert.ok(g.move.x<0&&g.move.y>0);
+  assert.ok(Math.abs(g.move.x*GROUND.sx+g.move.y*GROUND.sy)<1e-8);
+  v.pointerCancel(1);
+  assert.deepEqual(g.move,{x:0,y:0});
+  assert.equal(g.moveTarget,null);
 });
 test('Creator save bridge uses the existing key and retains inventory and combat migrations',()=>{
   const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};

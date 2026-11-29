@@ -1,3 +1,5 @@
+import { projectShadow, skillLights } from './BattleLighting.js';
+
 // Coordinate/paint vocabulary shared with the approved interface. This is not a
 // browser Canvas: commands become native Cocos Graphics, Labels and textured
 // Sprite meshes. Keeping the vocabulary avoids a second, divergent game UI.
@@ -66,7 +68,7 @@ const defaultState=()=>({matrix:identity(),globalAlpha:1,fillStyle:'#000000',str
   globalCompositeOperation:'source-over',shadowColor:'transparent',shadowBlur:0,clips:[]});
 const fields=Object.keys(defaultState()).filter(k=>k!=='matrix'&&k!=='clips');
 export class DrawContext {
-  constructor(sink) { this.sink=sink;this.state=defaultState();this.stack=[];this.path=[];this.current=null; }
+  constructor(sink, lighting = false) { this.sink=sink;this.lighting=lighting;this.state=defaultState();this.stack=[];this.path=[];this.current=null; }
   save() { this.stack.push({...this.state,matrix:this.state.matrix.slice()}); }
   restore() { if(this.stack.length)this.state=this.stack.pop(); }
   transform(a,b,c,d,e,f) { this.state.matrix=multiply(this.state.matrix,[a,b,c,d,e,f]); }
@@ -118,7 +120,34 @@ export class DrawContext {
   }
   clip() { this.state.clips=[...this.state.clips,{paths:this.copyPath()}]; }
   copyPath() { return this.path.map(p=>({points:p.points.slice(),closed:p.closed})); }
-  emit(command) { if(this.state.globalAlpha>0)this.sink.emit({...command,alpha:this.state.globalAlpha,blend:this.state.globalCompositeOperation,clips:this.state.clips}); }
+  emit(command) {
+    if(this.state.globalAlpha<=0)return;
+    const c={...command,alpha:this.state.globalAlpha,blend:this.state.globalCompositeOperation,clips:this.state.clips};
+    if(this.actorLayer)this.actorLayer.push(c);
+    else this.sink.emit(c);
+  }
+  beginShadowLayer() { this.actorLayer=[];this.shadows=[]; }
+  shadowFoot(p) { return point(this.state.matrix,p.x,p.y); }
+  endShadowLayer() {
+    const actors=this.actorLayer,shadows=this.shadows;
+    this.actorLayer=this.shadows=null;
+    for(const c of shadows)this.sink.emit(c);
+    for(const c of actors)this.sink.emit(c);
+  }
+  drawBattleLights(g,project,qualityColor,width,height) {
+    const low=this.sink.lowQuality;
+    const lights=skillLights(g,project,qualityColor,width,height,low?2:7);
+    for(const l of lights)this.glow(l.p,l.radius,l.radius*.72,l.color,l.intensity);
+    return () => {
+      for(const l of lights.slice(0,low?1:4))
+        this.glow(l.emitter,l.radius*.62,l.radius*.57,l.color,l.intensity*.58);
+    };
+  }
+  glow(p,rx,ry,color,alpha) {
+    this.save();this.globalAlpha*=alpha;
+    this.emit({kind:'glow',color,points:this.quad(p.x-rx,p.y-ry,rx*2,ry*2)});
+    this.restore();
+  }
   paint(stroke=false) {
     const style=stroke?this.state.strokeStyle:this.state.fillStyle;
     const m=this.state.matrix;
@@ -133,6 +162,21 @@ export class DrawContext {
   strokeRect(x,y,w,h) { const prev=this.path,cur=this.current;this.beginPath();this.rect(x,y,w,h);this.stroke();this.path=prev;this.current=cur; }
   createLinearGradient(...args) { return new Gradient('linear',args,this.state.matrix); }
   createRadialGradient(...args) { return new Gradient('radial',args,this.state.matrix); }
+  quad(x,y,w,h) {
+    const m=this.state.matrix;
+    return [point(m,x,y),point(m,x+w,y),point(m,x,y+h),point(m,x+w,y+h)];
+  }
+  drawTerrain(image,sx,sy,sw,sh,x,y,w,h) {
+    this.emit({kind:'image',surface:'terrain',image,source:{x:sx,y:sy,w:sw,h:sh},points:this.quad(x,y,w,h)});
+  }
+  drawActorImage(foot,image,sx,sy,sw,sh,x,y,w,h) {
+    const source={x:sx,y:sy,w:sw,h:sh},points=this.quad(x,y,w,h);
+    if(this.shadows && this.globalAlpha>0) {
+      this.shadows.push({kind:'image',surface:'shadow',image,source,points:projectShadow(points,foot),
+        alpha:this.globalAlpha*.68,clips:this.state.clips});
+    }
+    this.emit({kind:'image',image,source,points});
+  }
   drawImage(image,...args) {
     if(!image?.width || !image?.height)return;
     let sx=0,sy=0,sw=image.width,sh=image.height,x,y,w,h;
@@ -141,7 +185,7 @@ export class DrawContext {
     else if(args.length===8)[sx,sy,sw,sh,x,y,w,h]=args;
     else throw Error('Unsupported image command');
     if(!sw||!sh||!w||!h)return;
-    this.emit({kind:'image',image,source:{x:sx,y:sy,w:sw,h:sh},points:[point(this.state.matrix,x,y),point(this.state.matrix,x+w,y),point(this.state.matrix,x,y+h),point(this.state.matrix,x+w,y+h)]});
+    this.emit({kind:'image',image,source:{x:sx,y:sy,w:sw,h:sh},points:this.quad(x,y,w,h)});
   }
   fillText(value,x,y) {
     this.emit({kind:'text',text:String(value),origin:point(this.state.matrix,x,y),matrix:this.state.matrix.slice(),

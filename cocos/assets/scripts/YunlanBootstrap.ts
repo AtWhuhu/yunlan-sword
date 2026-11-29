@@ -1,6 +1,7 @@
 import { _decorator, Component, Node, Canvas, Camera, UITransform, Layers, Color, view,
   ResolutionPolicy, assetManager, ImageAsset, Texture2D, Font, AudioClip, AudioSource,
-  input, Input, EventTouch, EventKeyboard, KeyCode, Label, game as lifecycle, Game as CocosGame, sys } from 'cc';
+  input, Input, EventTouch, EventKeyboard, KeyCode, Label, Vec2, EffectAsset, resources as nativeResources,
+  game as lifecycle, Game as CocosGame, sys } from 'cc';
 import { Game, View, AudioMixer, cleanProfile, portraitPoint, W, H } from './generated/GameRuntime';
 import { resources } from './generated/Resources';
 import { DrawContext, point } from './native/DrawContext.js';
@@ -29,6 +30,7 @@ export class YunlanBootstrap extends Component {
   private audioNodes:Node[]=[];
   private assets:any={error:false,headingFont:'Cloudwake Serif'};
   private loading:Label|null=null;
+  private touchLocation=new Vec2();
   async onLoad() {
     this.createDisplay();this.bindInput();
     try {
@@ -37,12 +39,15 @@ export class YunlanBootstrap extends Component {
         const image=await load<ImageAsset>(bundles[res.bundle],res.path,ImageAsset),texture=new Texture2D();texture.image=image;
         this.assets[key]={texture,width:image.width,height:image.height};
       }));
-      const [sans,serif]=await Promise.all([load<Font>(bundles.characters,'sans',Font),load<Font>(bundles.characters,'serif',Font)]);
+      const [sans,serif,lighting]=await Promise.all([
+        load<Font>(bundles.characters,'sans',Font),load<Font>(bundles.characters,'serif',Font),
+        load<EffectAsset>(nativeResources,'battle-lighting',EffectAsset).catch(()=>undefined),
+      ]);
       await new Promise<void>((resolve,reject)=>bundles.sound.loadDir('',AudioClip,(error:any,clips:AudioClip[])=>{
         if(error){reject(error);return;}for(const clip of clips)this.clips.set(clip.name,clip);resolve();
       }));
-      this.renderer=new CocosRenderer(this.displayRoot!,sans,serif);
-      const context=new DrawContext(this.renderer);
+      this.renderer=new CocosRenderer(this.displayRoot!,sans,serif,lighting,this.assets.terrain);
+      const context=new DrawContext(this.renderer,this.renderer.lightingEnabled);
       this.assets.portraitMotion={draw:(ctx:any,image:any,index:number,x:number,bottom:number,height:number,time:number,alpha=1)=>{
         if(!image?.width)return false;
         // The original painted pixels, deformed by the same local idle rig.
@@ -91,20 +96,26 @@ export class YunlanBootstrap extends Component {
   }
   private resize=()=>{
     const size=view.getFrameSize();
-    this.viewportHeight=Math.max(H,Math.min(1200,size.height/Math.max(1,size.width)*W));
+    this.viewportHeight=Math.max(H,size.height/Math.max(1,size.width)*W);
     view.setDesignResolutionSize(W,this.viewportHeight,ResolutionPolicy.SHOW_ALL);
     if(this.camera)this.camera.orthoHeight=this.viewportHeight/2;
     this.displayRoot?.setPosition(-W/2,this.viewportHeight/2,0);
-    if(this.screen){this.screen.viewportHeight=this.viewportHeight;this.simulation.viewportHeight=this.viewportHeight;this.screen.releaseInputs();}
+    if(this.screen){
+      const wx=wxPlatform(),windowHeight=(wx?.getWindowInfo?.()??wx?.getSystemInfoSync?.())?.windowHeight;
+      const capsule=wx?.getMenuButtonBoundingClientRect?.();
+      this.screen.topPad=windowHeight&&capsule?.bottom?
+        Math.max(0,Math.min(this.viewportHeight-H,capsule.bottom*this.viewportHeight/windowHeight+4-22)):0;
+      this.screen.viewportHeight=this.viewportHeight;this.simulation.viewportHeight=this.viewportHeight;this.screen.releaseInputs();
+    }
   };
   private touch=(e:EventTouch,phase:string)=>{
     if(!this.ready)return;
-    const p=e.getUILocation(),y=this.viewportHeight-p.y,id=e.getID();
+    const p=e.getUILocation(this.touchLocation),y=this.viewportHeight-p.y,id=e.getID();
     if(phase==='start'){this.mixer.unlock();this.mixer.resume();this.screen.pointerDown(id,p.x,y);}
     else if(phase==='move')this.screen.pointerMove(id,p.x,y);
     else if(phase==='cancel')this.screen.pointerCancel(id);
     else this.screen.pointerUp(id);
-    this.events();
+    if(phase!=='move')this.events();
   };
   private touchStart=(e:EventTouch)=>this.touch(e,'start');
   private touchMove=(e:EventTouch)=>this.touch(e,'move');
@@ -185,6 +196,7 @@ export class YunlanBootstrap extends Component {
   }
   update(dt:number) {
     if(!this.ready)return;
+    this.renderer!.trackPerformance(dt,this.simulation.active&&!this.simulation.inCamp);
     this.simulation.update(Math.min(.05,dt));this.screen.draw();this.renderer!.endFrame();this.events();
   }
   onDestroy() {
