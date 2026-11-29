@@ -139,6 +139,18 @@ export function makeItem(profile, random, stage = 0, options = {}) {
     name: `${WEAPON_TRAITS[trait]?.name || style.name}·${BASE_NAMES[slot][Math.min(5, Math.floor(stage / 8))]}`,
   };
 }
+export function makeStarterWeapon(profile, random) {
+  const [name, trait] = {
+    sword: ["听岚剑", "echo"],
+    thunder: ["引霄镜", "chase"],
+    spear: ["度云枪", "pierce"],
+  }[profile.classId];
+  return {
+    ...makeItem(profile, random, 0, { slot: "weapon", tier: 2, level: 2 }),
+    name: `${WEAPON_TRAITS[trait].name}·${name}`,
+    trait,
+  };
+}
 export function socketLimit(item) {
   return Math.min(3, 1 + Math.floor(item.tier / 2));
 }
@@ -195,6 +207,9 @@ export function itemPower(item) {
 }
 export function equipped(profile, uid) {
   return Object.values(profile.equipped).includes(uid);
+}
+export function cultivated(item) {
+  return !!(item?.forge || item?.gems?.length || item?.refined);
 }
 export function mergeCandidates(profile) {
   const groups = new Map();
@@ -307,14 +322,26 @@ export function quickMergeEquipment(profile, apply = false) {
   }
   return { count, cost: initial - copy.coins };
 }
-export function socketEquipment(profile, uid, key) {
+export function planSocket(profile, uid, key) {
   const item = profile.inventory.find((i) => i.uid === uid),
     [type, rank] = String(key).split(":");
-  if (!item || !GEM_TYPES[type] || +rank < 1 || +rank > 5)
+  if (
+    !item ||
+    !Object.prototype.hasOwnProperty.call(GEM_TYPES, type) ||
+    !Number.isInteger(+rank) ||
+    +rank < 1 ||
+    +rank > 5
+  )
     return { error: "请选择装备与灵晶" };
   if (item.gems.length >= socketLimit(item))
     return { error: "孔位已满，可先拆卸灵晶" };
   if (!(profile.gems[key] > 0)) return { error: "这枚灵晶已经用完" };
+  return { item };
+}
+export function socketEquipment(profile, uid, key) {
+  const plan = planSocket(profile, uid, key);
+  if (plan.error) return plan;
+  const { item } = plan;
   profile.gems[key]--;
   item.gems.push(key);
   profile.stats.sockets++;

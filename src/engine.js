@@ -51,6 +51,10 @@ import {
   QUALITY,
   itemPower,
   makeItem,
+  makeStarterWeapon,
+  cultivated,
+  equipped,
+  planSocket,
   forgeEquipment,
   mergeEquipment,
   socketEquipment,
@@ -320,6 +324,7 @@ export class Game {
     this.lavaClock = 0;
     this.projectiles = [];
     this.drops = [];
+    this.gearOffer = null;
     this.effects = [];
     this.areas = [];
     this.hazards = [];
@@ -1392,7 +1397,18 @@ export class Game {
       e.boss ? 2 : 1,
     );
     const roll = this.random();
-    if (roll < equipmentDropChance(e)) {
+    const starterWeapon =
+      this.stageId === 0 &&
+      !this.inCamp &&
+      !this.mission.farm &&
+      this.profile.starterWeaponPending &&
+      this.mission.kills === 3;
+    if (starterWeapon) {
+      this.drop(e.x, e.y, "item", {
+        item: makeStarterWeapon(this.profile, this.random),
+        starterWeapon,
+      });
+    } else if (roll < equipmentDropChance(e)) {
       const item = makeItem(this.profile, this.random, this.stageId, {
         boss: e.boss || e.elite,
       });
@@ -1450,11 +1466,11 @@ export class Game {
       const item = drop.item,
         automatic =
           !this.mission.farm &&
+          !drop.starterWeapon &&
           item.tier < p.settings.salvageFloor &&
-          item.forge === 0 &&
-          !item.setId &&
-          !item.refined &&
-          !item.gems.length;
+          !cultivated(item) &&
+          !equipped(p, item.uid) &&
+          !item.setId;
       if (automatic) {
         const ore = 2 + item.tier * 3;
         p.ore += ore;
@@ -1471,22 +1487,27 @@ export class Game {
           return false;
         }
         destination.push(item);
+        if (drop.starterWeapon) p.starterWeaponPending = false;
         if (vault) {
           if (!this.vaultNotice || this.visualTime - this.vaultNotice > 6) {
             this.notify("满包灵器已寄存宝库 · 行囊中可取出");
             this.vaultNotice = this.visualTime;
           }
         } else {
-          const current = p.inventory.find(
-            (i) => i.uid === p.equipped[item.slot],
-          );
-          const better = !current || itemPower(item) > itemPower(current);
-          if (item.tier >= 2 || better)
+          const gain = this.equipmentGain(item);
+          const offer = this.quickEquipOffer();
+          const protectedSlot = cultivated(this.wornInSlot(item.slot));
+          if (this.active && !this.inCamp && gain > 0 && !protectedSlot &&
+              (!offer || gain >= offer.gain))
+            this.gearOffer = { uid: item.uid, until: this.visualTime + 8 };
+          else if (gain > 0 && protectedSlot)
             this.notify(
-              QUALITY[item.tier].name +
-                " · " +
-                item.name +
-                (better ? "  ↑武力" : ""),
+              `武力 +${gain} · 保留已培养灵器，可在行囊比较`,
+              QUALITY[item.tier].color,
+            );
+          else if (item.tier >= 2 || gain > 0)
+            this.notify(
+              `${QUALITY[item.tier].name} · ${item.name}${gain > 0 ? `  ↑武力 +${gain}` : ""}`,
               QUALITY[item.tier].color,
             );
           this.floating(item.name, drop.x, drop.y, QUALITY[item.tier].color);
@@ -1621,6 +1642,22 @@ export class Game {
     if(result!==false)this.colourCast(counts,Math.min(5,2+Math.floor((this.profile.growth.artifacts[this.profile.growth.artifact]?.level||1)/3)));
     return result;
   }
+  previewSocket(uid, key) {
+    const plan = planSocket(this.profile, uid, key);
+    if (plan.error) return plan;
+    const { item } = plan;
+    const next = { ...item, gems: [...item.gems, key] };
+    const profile = {
+      ...this.profile,
+      inventory: this.profile.inventory.map((i) => i.uid === uid ? next : i),
+    };
+    return {
+      before: characterStats(this.profile).power,
+      after: characterStats(profile).power,
+      itemBefore: itemPower(item),
+      itemAfter: itemPower(next),
+    };
+  }
   transact(action, ...args) {
     this.upgradeFx=null;
     const actions = {
@@ -1663,19 +1700,43 @@ export class Game {
     this.saveNow();
     return true;
   }
+  wornInSlot(slot) {
+    return this.profile.inventory.find((i) => i.uid === this.profile.equipped[slot]);
+  }
+  equipmentGain(item) {
+    const p = this.profile;
+    if (p.equipped[item.slot] === item.uid) return 0;
+    return characterStats({
+      ...p,
+      equipped: { ...p.equipped, [item.slot]: item.uid },
+    }).power - this.stats.power;
+  }
+  quickEquipOffer() {
+    if (!this.gearOffer || this.visualTime >= this.gearOffer.until) return null;
+    const item = this.profile.inventory.find((i) => i.uid === this.gearOffer.uid);
+    const gain = item && !cultivated(this.wornInSlot(item.slot))
+      ? this.equipmentGain(item)
+      : 0;
+    return gain > 0 ? { item, gain } : null;
+  }
+  quickEquip(uid) {
+    if (!this.active || this.inCamp || this.quickEquipOffer()?.item.uid !== uid)
+      return false;
+    this.gearOffer = null;
+    return this.equip(uid);
+  }
   equipBest() {
     let changes = 0;
     const before = this.stats.power;
     for (const slot of SLOTS) {
-      const current = this.profile.inventory.find(
-          (i) => i.uid === this.profile.equipped[slot],
-        ),
-        best = this.profile.inventory
-          .filter(
-            (i) =>
-              i.slot === slot && (!current?.setId || i.setId === current.setId),
-          )
-          .sort((a, b) => itemPower(b) - itemPower(a))[0];
+      const current = this.wornInSlot(slot);
+      if (cultivated(current)) continue;
+      const best = this.profile.inventory
+        .filter(
+          (i) =>
+            i.slot === slot && (!current?.setId || i.setId === current.setId),
+        )
+        .sort((a, b) => itemPower(b) - itemPower(a))[0];
       if (best && (!current || itemPower(best) > itemPower(current))) {
         this.profile.equipped[slot] = best.uid;
         changes++;
@@ -1685,7 +1746,7 @@ export class Game {
     this.notify(
       changes
         ? `一键穿戴 · 武力 +${this.stats.power - before}`
-        : "保留当前套系 · 已是最佳面板",
+        : "没有可自动替换的装备 · 保留已培养灵器与当前套系",
     );
     this.saveNow();
     return changes;
