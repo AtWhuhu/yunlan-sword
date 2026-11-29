@@ -59,8 +59,21 @@ export function drawBattleHud(v) {
   v.hotspot("questinfo",15,105,270,81,()=>v.open(g.inCamp?"map":"story"));
   v.button("navigate",g.mission.finished?"捷报":"引路",222,108,57,38,()=>guideBattle(v),"secondary");
   const boss=g.enemies.find(e=>e.boss&&e.hp>0);
-  if(boss){plate(v,92,197,248,31,10);v.text(g.region.boss,216,206,10,C.gold,"center");v.bar(104,217,224,5,boss.hp/boss.maxHP,"#e5a29a");}
-  else if(o.escort&&!g.mission.finished){
+  if(boss) {
+    const guarding=o.guards?.length || g.enemies.filter(e=>e.hp>0&&e.guardFor===boss.id).length;
+    plate(v,92,197,248,31,10);
+    v.text(guarding ? `护阵未破 · 先斩护阵使 ${guarding} 名` : g.region.boss,216,206,11,C.gold,"center","600");
+    v.bar(104,217,224,5,boss.hp/boss.maxHP,guarding ? "#ffe3a0" : "#e5a29a");
+    if(!v.battleMoreOpen&&!v.battleGearOpen) {
+      const cast=[...g.hazards,...g.projectiles].reduce((next,attack)=>
+        attack.bossId===boss.id && attack.delay>0 && (!next||attack.delay<next.delay) ? attack : next,null);
+      if(cast) {
+        v.rect(94,236,244,33,9,"#40272def","#ffb296");
+        v.text(`首领蓄势 · ${cast.warning}`,216,248,12,"#ffe0cb","center","600");
+        v.bar(105,259,222,5,1-cast.delay/cast.originalDelay,"#ffad85");
+      }
+    }
+  } else if(o.escort&&!g.mission.finished){
     const es=o.escort,tone=es.stopped?"#ffad8a":es.attackers.length?"#ff8e80":"#9cecca",
       tag=es.stopped?"离舟停航":es.attackers.length?`受攻×${es.attackers.length}`:"护航前行";
     plate(v,15,192,270,34,10);
@@ -71,14 +84,16 @@ export function drawBattleHud(v) {
     for(let i=1;i<segs;i++)v.rect(27+246*(i/segs),215,1.5,7,0,"#141d31aa");
   }
   const waypoint=o.waypoint||o.target;
-  if(waypoint&&range(waypoint,g.player)>120&&!boss) {
+  const guard=waypoint?.guardFor&&waypoint.guardFor===boss?.id;
+  if(waypoint&&range(waypoint,g.player)>120&&(!boss||guard)) {
     const target=v.pos(waypoint.x,waypoint.y),hero=v.pos(g.player.x,g.player.y),
-      a=Math.atan2(target.y-hero.y,target.x-hero.x),x=clamp(target.x,28,404),y=clamp(target.y,210,h-205),
+      a=Math.atan2(target.y-hero.y,target.x-hero.x),x=clamp(target.x,guard?34:28,guard?398:404),y=clamp(target.y,guard?285:210,h-205),
       warn=o.escort&&(o.escort.stopped||o.escort.attackers.length),
       arrowColor=o.escort?.stopped?"#ffad8a":o.escort?.attackers.length?"#ff8e80":C.gold,
       steps=Math.ceil(range(waypoint,g.player)/40);
     c.save();c.translate(x,y);c.rotate(a);c.beginPath();c.moveTo(8,0);c.lineTo(-5,-5);c.lineTo(-2,0);c.lineTo(-5,5);c.closePath();c.fillStyle=arrowColor;c.fill();c.restore();
-    v.text(warn?`${o.escort.stopped?"灵舟停":"灵舟受攻"} · ${steps}步`:`${steps}步`,x,y+16,9,arrowColor,"center");
+    if(guard) v.rect(x-30,y+7,60,19,5,"#21273fef","#ffdc8390");
+    v.text(warn?`${o.escort.stopped?"灵舟停":"灵舟受攻"} · ${steps}步`:`${guard?"护阵使 · ":""}${steps}步`,x,y+16,9,arrowColor,"center");
   }
   if(v.battleGearOpen)drawBattleEquipment(v);
   else if(v.battleMoreOpen)drawMore(v);

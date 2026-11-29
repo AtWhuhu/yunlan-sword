@@ -1,7 +1,11 @@
 import { W, H, CLASSES, REALMS, REGIONS, STAGES, MAP_OPENERS } from "./content.js";
 import { confineCamera } from "./space.js";
 import { celebrateUpgrade } from "./upgrade-effects.js";
-import { COMBAT_BALANCE_VERSION, enemyVitality, equipmentDropChance } from "./combat-balance.js";
+import {
+  COMBAT_BALANCE_VERSION, FIRST_ALTAR_STAGE, altarHoldTime, enemyVitality,
+  equipmentDropChance, normalEnemyDamage, BOSS_TECHNIQUES,
+} from "./combat-balance.js";
+import { equipBestItems } from "./recovery.js";
 import { initAwareness, awarenessIntent, provokeEnemy } from "./aggro.js";
 import { claimStory as performStory, storyReady } from "./story.js";
 import {
@@ -504,7 +508,7 @@ export class Game {
       if (!saved) continue;
       obj.done = !!saved.done;
       obj.activated = !!saved.activated;
-      obj.progress = clamp(finite(saved.progress), 0, 24);
+      obj.progress = clamp(finite(saved.progress), 0, obj.type === "altar" ? altarHoldTime(this.stage) : 24);
       obj.waves = clamp(Math.floor(finite(saved.waves)), 0, 4);
       obj.waveClock = clamp(finite(saved.waveClock, 6), 0, 6);
       obj.channelClock = clamp(finite(saved.channelClock, 6), 0, 6);
@@ -557,10 +561,13 @@ export class Game {
         slow: 0,
       }));
     for (const e of this.enemies) {
-      if((cp.combatVersion||1)<COMBAT_BALANCE_VERSION && !e.trial) {
-        const ratio=enemyVitality(this.stage,e)/enemyVitality(this.stage,e,true);
+      const version = cp.combatVersion || 1;
+      if(version<COMBAT_BALANCE_VERSION && !e.trial) {
+        const ratio=enemyVitality(this.stage,e)/enemyVitality(this.stage,e,version);
         const fraction=clamp(e.hp/e.maxHP,0,1);
         e.maxHP=clamp(e.maxHP*ratio,1,1e7);e.hp=Math.max(.01,e.maxHP*fraction);
+        if (this.stageId === FIRST_ALTAR_STAGE && !e.boss && !e.elite)
+          e.damage = normalEnemyDamage(this.stage);
       }
       if (!canStand(this.world, e.x, e.y)) unstuckBody(this.world, e);
       initAwareness(e);
@@ -739,7 +746,7 @@ export class Game {
         ? (65 + s * 8) * (1 + region * 0.55)
         : elite
           ? (25 + s * 4) * (1 + region * 0.3)
-          : (15 + s * 2.8) * (1 + region * 0.2),
+          : normalEnemyDamage(this.stage),
       cooldown: 0.8 + this.random(),
       windup: 0,
       flash: 0,
@@ -1347,7 +1354,7 @@ export class Game {
         range(e, o) < 200 &&
         range(this.player, o) < 170
       )
-        o.progress = Math.min(24, o.progress + 2);
+        o.progress = Math.min(altarHoldTime(this.stage), o.progress + 2);
     this.mission.kills++;
     if (e.huntCaptain)
       this.mission.commanders = (this.mission.commanders || 0) + 1;
@@ -1669,6 +1676,8 @@ export class Game {
   }
   transact(action, ...args) {
     this.upgradeFx=null;
+    const equipMerged = action === "mergeAndEquip";
+    if (equipMerged) action = "merge";
     const actions = {
       forge: forgeEquipment,
       merge: mergeEquipment,
@@ -1685,6 +1694,7 @@ export class Game {
       result = actions[action](this.profile, ...args);
     if (result.error) this.notify(result.error, "#ffc4a2");
     else {
+      if (equipMerged) this.profile.equipped[result.item.slot] = result.item.uid;
       this.refreshStats(action === "breakthrough");
       if(!celebrateUpgrade(this,action,args,result,before))this.emit("craft");
       this.notify(
@@ -1735,22 +1745,8 @@ export class Game {
     return this.equip(uid);
   }
   equipBest() {
-    let changes = 0;
     const before = this.stats.power;
-    for (const slot of SLOTS) {
-      const current = this.wornInSlot(slot);
-      if (cultivated(current)) continue;
-      const best = this.profile.inventory
-        .filter(
-          (i) =>
-            i.slot === slot && (!current?.setId || i.setId === current.setId),
-        )
-        .sort((a, b) => itemPower(b) - itemPower(a))[0];
-      if (best && (!current || itemPower(best) > itemPower(current))) {
-        this.profile.equipped[slot] = best.uid;
-        changes++;
-      }
-    }
+    const changes = equipBestItems(this.profile);
     this.refreshStats();
     this.notify(
       changes
@@ -2001,21 +1997,20 @@ export class Game {
       };
     }
     if (s.type === "boss") {
-      const boss = this.enemies.find((e) => e.boss);
+      const boss = this.enemies.find((e) => e.boss && e.hp > 0),
+        guards = boss ? this.enemies.filter((e) => e.hp > 0 && e.guardFor === boss.id) : [];
       return {
         title: boss ? this.region.boss : "灵脉决战",
         detail: boss
-          ? this.enemies.some((e) => e.guardFor === boss.id)
-            ? "先斩两名护阵使，破开首领护阵"
+          ? guards.length
+            ? `先斩护阵使 · 尚有 ${guards.length} 名`
             : this.region.bossTip
           : "点击前往目标，寻找灵脉守卫",
         ratio: boss ? 1 - boss.hp / boss.maxHP : 0,
         target: boss || this.world.objects[0],
         waypoint:
-          (boss &&
-            this.enemies.find((e) => e.hp > 0 && e.guardFor === boss.id)) ||
-          boss ||
-          this.world.objects[0],
+          guards[0] || boss || this.world.objects[0],
+        guards,
       };
     }
     const done = this.world.objects.filter((o) => o.done).length,
@@ -2193,10 +2188,11 @@ export class Game {
         }
       }
       if (o.type === "altar" && d < 145) {
+        const hold = altarHoldTime(s);
         const blocked =
           this.enemies.filter((e) => e.hp > 0 && range(e, o) < 100).length >= 3;
-        o.progress = Math.min(24, o.progress + dt * (blocked ? 0.45 : 1));
-        if (o.progress >= 24) {
+        o.progress = Math.min(hold, o.progress + dt * (blocked ? 0.45 : 1));
+        if (o.progress >= hold) {
           o.done = true;
           this.effect("seal", o.x, o.y, { r: 130, life: 1.5, max: 1.5 });
           this.notify("灵灯已净化，寻找下一盏");
@@ -2409,7 +2405,8 @@ export class Game {
   bossAbility(e) {
     const p = this.player,
       region = this.stage.region,
-      phase = e.phase;
+      phase = e.phase,
+      warning = e.boss ? { bossId: e.id, warning: BOSS_TECHNIQUES[region] } : {};
     this.emit("enemyCast");
     e.windup = 0.8;
     if (region === 0) {
@@ -2420,6 +2417,7 @@ export class Game {
           78,
           0.95 + i * 0.12,
           e.damage * 1.4,
+          "circle", 0.4, warning,
         );
     }
     if (region === 1) {
@@ -2432,6 +2430,7 @@ export class Game {
           e.damage * 0.65,
           "poison",
           5,
+          warning,
         );
     }
     if (region === 2 || region === 4) {
@@ -2451,19 +2450,21 @@ export class Game {
           kind: region === 4 ? "feather" : "ice",
           width: 15,
           damage: e.damage,
+          ...(e.boss ? { ...warning, delay: e.windup, originalDelay: e.windup } : {}),
         });
       }
     }
     if (region === 3) {
       const a = Math.atan2(p.y - e.y, p.x - e.x);
       this.hazard(e.x, e.y, 500, 0.9, e.damage * 1.8, "charge", 0.35, {
+        ...warning,
         angle: a,
       });
       for (let i = 0; i < 3; i++)
-        this.hazard(p.x + (i - 1) * 115, p.y, 60, 1.7, e.damage, "fire", 3);
+        this.hazard(p.x + (i - 1) * 115, p.y, 60, 1.7, e.damage, "fire", 3, warning);
     }
     if (region === 5) {
-      this.hazard(p.x, p.y, 190, 1.1, e.damage * 0.8, "vortex", 5);
+      this.hazard(p.x, p.y, 190, 1.1, e.damage * 0.8, "vortex", 5, warning);
       for (let i = 0; i < 8; i++)
         this.projectiles.push({
           id: ++this.entityId,
@@ -2476,6 +2477,7 @@ export class Game {
           kind: "ice",
           width: 16,
           damage: e.damage,
+          ...(e.boss ? { ...warning, delay: e.windup, originalDelay: e.windup } : {}),
         });
     }
     if (phase === 2)
@@ -2626,13 +2628,14 @@ export class Game {
         this.advanceEnemy(e, angle, speed, dt);
       } else if (dist <= e.radius + 27 && e.cooldown <= 0 && e.windup <= 0) {
         e.cooldown = e.boss ? 1.1 : 1.55;
-        e.windup = 0.3;
+        e.windup = e.boss ? 0.55 : 0.3;
         this.hazard(
           e.x + Math.cos(angle) * 24,
           e.y + Math.sin(angle) * 24,
           e.boss ? 76 : 43,
-          0.3,
+          e.windup,
           e.damage,
+          "circle", 0.4, e.boss ? { bossId: e.id, warning: "近身横扫" } : {},
         );
       }
       // A light separation keeps a crowd readable without expensive world physics.
@@ -2668,6 +2671,10 @@ export class Game {
   }
   updateProjectiles(dt) {
     for (const shot of this.projectiles) {
+      if (shot.delay > 0) {
+        shot.delay -= dt;
+        if (shot.delay > 0) continue;
+      }
       shot.life -= dt;
       if (shot.targetId) {
         const target = this.enemies.find(
@@ -2895,7 +2902,9 @@ export class Game {
       !this.mission.finished
     ) {
       this.spawnClock =
-        this.stageId === 0 && this.mission.time < 15
+        this.stageId === FIRST_ALTAR_STAGE && !this.mission.farm
+          ? 4.2
+          : this.stageId === 0 && this.mission.time < 15
           ? 4.5
           : this.stage.type === "boss" && this.bossSpawned
             ? 5
@@ -2903,7 +2912,9 @@ export class Game {
               ? 2.6
               : 3.4;
       const n =
-        this.stageId === 0 && this.mission.time < 15
+        this.stageId === FIRST_ALTAR_STAGE && !this.mission.farm
+          ? 4
+          : this.stageId === 0 && this.mission.time < 15
           ? 5
           : this.stage.type === "boss" && this.bossSpawned
             ? 2

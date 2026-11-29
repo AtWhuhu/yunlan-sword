@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Game } from "../src/engine.js";
 import { seeded } from "../src/world.js";
-import { EQUIPMENT_DROP_RATES, equipmentDropChance, enemyVitality } from "../src/combat-balance.js";
+import { EQUIPMENT_DROP_RATES, equipmentDropChance, enemyVitality, altarHoldTime } from "../src/combat-balance.js";
 import { STAGES } from "../src/content.js";
 test("starter normal mobs withstand multiple basic hits without gaining attack",()=>{
   for(const id of ["sword","thunder","spear"]){
@@ -39,4 +39,38 @@ test("automatic targeting breaks boss guards before wasting attacks on a shielde
   const guard=g.spawn({elite:true,guardFor:boss.id,x:g.player.x+180,y:g.player.y});
   assert.equal(g.nearest(300),guard);
   guard.hp=0;assert.equal(g.nearest(300),boss);
+});
+test("1-2 reduces pressure at the first lamps without shortening later altar stages",()=>{
+  const g=new Game(null,seeded(63));g.start();g.profile.unlocked=1;g.enter(1);
+  const saved=g.checkpoint(), savedEnemy=saved.enemies[0];
+  assert.equal(savedEnemy.maxHP,138);
+  assert.equal(savedEnemy.damage,15.8);
+  assert.equal(altarHoldTime(STAGES.find(s=>s.id>1&&s.type==="altar")),24);
+  saved.combatVersion=2;
+  Object.assign(savedEnemy,{hp:81.5,maxHP:163,damage:17.8});
+  const resumed=new Game({...g.profile,checkpoint:saved},seeded(63));resumed.start();
+  const enemy=resumed.enemies.find(e=>e.id===savedEnemy.id);
+  assert.equal(enemy.maxHP,138);assert.equal(enemy.hp,69);assert.equal(enemy.damage,15.8);
+  g.enemies=[];
+  g.spawnClock=0;
+  g.update(.05);
+  assert.equal(g.enemies.length,4);
+  assert.equal(g.spawnClock,4.2);
+  const lamp=g.world.objects[0];
+  g.enemies=[];
+  Object.assign(g.player,{x:lamp.x,y:lamp.y});
+  g.updateMission(15.9);assert.equal(lamp.done,false);
+  g.updateMission(.15);assert.equal(lamp.done,true);
+});
+test("projectile boss wind-ups mark the attack and cannot deal damage before release",()=>{
+  const g=new Game(null,seeded(64));g.start();g.profile.unlocked=23;g.enter(23);
+  const boss=g.spawn({boss:true,x:g.player.x+200,y:g.player.y});
+  g.bossAbility(boss);
+  const shot=g.projectiles[0], origin={x:shot.x,y:shot.y};
+  assert.equal(shot.bossId,boss.id);
+  assert.ok(shot.warning);
+  g.updateProjectiles(.5);
+  assert.deepEqual({x:shot.x,y:shot.y},origin);
+  g.updateProjectiles(.31);
+  assert.notDeepEqual({x:shot.x,y:shot.y},origin);
 });

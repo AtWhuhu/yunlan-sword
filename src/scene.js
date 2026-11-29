@@ -9,6 +9,7 @@ import { W, H, REALMS, CLASSES, MAP_OPENERS } from "./content.js";
 import { QUALITY, GEM_TYPES } from "./equipment.js";
 import { project, unproject, GROUND } from "./space.js";
 import { range, clamp } from "./world.js";
+import { altarHoldTime } from "./combat-balance.js";
 const TAU = Math.PI * 2;
 export class Scene extends Painter {
   pos(x, y, z = 0) {
@@ -365,7 +366,7 @@ export class Scene extends Painter {
           "#aaf9dc66",
         );
       if (o.type === "altar" && !o.done && o.progress > 0)
-        this.bar(p.x - 36, p.y - 120, 72, 5, o.progress / 24);
+        this.bar(p.x - 36, p.y - 120, 72, 5, o.progress / altarHoldTime(g.stage));
       if (o.type === "cache") {
         const status = g.cacheStatus(o);
         this.groundRing(o.x, o.y, 51, o.done ? "#a2b9a366" : "#ffe6a2bb");
@@ -458,7 +459,7 @@ export class Scene extends Painter {
       p = this.pos(e.x, e.y),
       dead = e.hp <= 0,
       size = e.boss ? 152 : e.elite ? 96 : e.skin === 2 ? 72 : 62;
-    if (p.x < -120 || p.x > W + 120 || p.y < -20 || p.y > H + size) return;
+    if (p.x < -120 || p.x > W + 120 || p.y < -20 || p.y > (this.viewportHeight || H) + size) return;
     const bob = dead
         ? 0
         : Math.abs(Math.sin(g.visualTime * 5 + e.id)) * (e.boss ? 2 : 4),
@@ -500,6 +501,8 @@ export class Scene extends Painter {
     }
     if (e.boss)
       this.groundRing(e.x, e.y, e.radius + 14, "#ffcc9966", "#c7745012");
+    if (!dead && e.guardFor)
+      this.groundRing(e.x, e.y, e.radius + 9, "#ffe19b", "#b4774240", 3);
     if (e.aimShot) {
       const to = this.pos(
         e.x + Math.cos(e.aimShot.angle) * 400,
@@ -566,21 +569,19 @@ export class Scene extends Painter {
         this.text("攻舟", p.x, p.y - size - 7, 9, "#ff9b8e", "center", "600");
       else if (e.vanguard && e.vanguardName)
         this.text(e.vanguardName, p.x, p.y - size - 7, 9, vOp?.color || C.gold, "center", "600");
-      else if (e.elite || e.goalId || e.guardFor)
+      else if (!e.guardFor && (e.elite || e.goalId))
         this.text(
-          e.guardFor
-            ? "护阵使 · 先斩"
-            : e.goalId
-              ? "目标守卫"
-              : e.huntCaptain
-                ? "督战使"
-                : "领主",
+          e.goalId ? "目标守卫" : e.huntCaptain ? "督战使" : "领主",
           p.x,
           p.y - size - 7,
           9,
           C.gold,
           "center",
         );
+      if (e.guardFor) {
+        this.rect(p.x - 39, p.y - size - 35, 78, 21, 6, "#27243bee", "#ffe19b");
+        this.text("◆ 护阵使", p.x, p.y - size - 24, 11, "#ffe19b", "center", "600");
+      }
     }
   }
   drawSword(x, y, angle, scale = 1, color = "#dcffe3") {
@@ -690,8 +691,8 @@ export class Scene extends Painter {
           h.r,
           94,
           2,
-          active ? "#ffbd7b99" : "#ff8b6933",
-          "#ffb184cc",
+          active ? "#ffbd7b99" : h.bossId ? "#ff8b6955" : "#ff8b6933",
+          h.bossId ? "#ffe0ae" : "#ffb184cc",
         );
         c.restore();
       } else {
@@ -700,8 +701,9 @@ export class Scene extends Painter {
           h.x,
           h.y,
           h.r,
-          color + "b0",
-          color + (active ? "55" : "20"),
+          h.bossId && !active ? "#ffd0a9" : color + "b0",
+          color + (active ? "55" : h.bossId ? "46" : "20"),
+          h.bossId && !active ? 3 : 2,
         );
         this.groundRing(h.x, h.y, h.r * ratio, color + "aa", color + "13");
         if (active) {
@@ -798,6 +800,12 @@ export class Scene extends Painter {
     const g = this.game,
       c = this.ctx;
     for (const s of g.projectiles) {
+      if (s.delay > 0) {
+        const from = this.pos(s.x, s.y, 25),
+          to = this.pos(s.x + Math.cos(s.angle) * 310, s.y + Math.sin(s.angle) * 310, 25);
+        this.line(from, to, "#ffbb9899", 2);
+        continue;
+      }
       const p = this.pos(s.x, s.y, 25),
         angle = Math.atan2(
           Math.sin(s.angle) * GROUND.sy,
