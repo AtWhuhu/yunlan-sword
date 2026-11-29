@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game } from "../src/engine.js";
+import { Game, STAGES } from "../src/engine.js";
 import { View } from "../src/render.js";
 import { AudioMixer } from "../src/audio.js";
 import { makeItem } from "../src/equipment.js";
 import { seeded } from "../src/world.js";
-import { isUnderpowered, recoveryOptions } from "../src/recovery.js";
+import { recoveryOptions } from "../src/recovery.js";
+import { isUnderpowered, recommendedPower } from "../src/combat-balance.js";
 export function mockCanvas() {
   const texts = [],
     gradient = { addColorStop() {} },
@@ -67,15 +68,32 @@ test("the death page previews and applies all four upgrades without reviving the
 test("locked map cards stay locked and unlocked stages below their recommendation are marked", () => {
   const { g, v, texts } = setup();
   g.start();
-  assert.equal(isUnderpowered(449, { power: 450 }), true);
-  assert.equal(isUnderpowered(450, { power: 450 }), false);
+  g.stats.power = 349;
+  assert.equal(isUnderpowered(349, STAGES[1]), true);
+  assert.equal(isUnderpowered(350, STAGES[1]), false);
   v.open("map");
   v.draw();
   assert.equal(texts.some(t => t.includes("武力不足")), false);
   g.profile.unlocked = 1;
   v.draw();
-  assert.ok(texts.includes("建议武力 450 · 武力不足"));
+  assert.ok(texts.includes("建议武力 350 · 武力不足"));
   assert.ok(texts.includes("完成前一道历练后解锁"));
+});
+test("typical early progression leaves only the first boss marked on the map", () => {
+  const { g, v, texts } = setup();
+  g.start();
+  const arrivalPower = [353, 456, 618, 783, 783, 783, 1122, 1189];
+  for (const [index, power] of arrivalPower.slice(0, -1).entries())
+    assert.equal(isUnderpowered(power, STAGES[index]), false, STAGES[index].title);
+  Object.assign(g.profile, { unlocked: 7, completed: [0, 1, 2, 3, 4, 5, 6] });
+  g.stats.power = arrivalPower[7];
+  v.open("map");
+  v.draw();
+  assert.deepEqual(texts.filter(t => t.includes("武力不足")), ["建议武力 1500 · 武力不足"]);
+  const bossGap = recommendedPower(STAGES[7]) / g.stats.power - 1;
+  assert.ok(bossGap >= .25 && bossGap <= .30);
+  assert.equal(isUnderpowered(800, STAGES[6], true), false);
+  assert.equal(isUnderpowered(500, STAGES[6], true), true);
 });
 test("boss warning has a separate portrait HUD row and the remaining guard takes priority", () => {
   const { g, v, texts } = setup();

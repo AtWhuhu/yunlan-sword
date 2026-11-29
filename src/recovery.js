@@ -3,8 +3,6 @@ import {
 } from "./equipment.js";
 import { breakthrough, characterStats, realmCost } from "./profile.js";
 
-export const isUnderpowered = (power, stage) => power < stage.power;
-
 export function equipBestItems(profile) {
   let changes = 0;
   for (const slot of SLOTS) {

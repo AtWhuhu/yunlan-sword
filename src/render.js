@@ -28,7 +28,8 @@ import {
   mergeCandidates,
 } from "./equipment.js";
 import { realmCost, skillCost } from "./profile.js";
-import { isUnderpowered, recoveryOptions } from "./recovery.js";
+import { recoveryOptions } from "./recovery.js";
+import { isUnderpowered, recommendedPower } from "./combat-balance.js";
 import { clamp } from "./world.js";
 import { drawGrowth } from "./growth-view.js";
 import { GEAR_SETS } from "./late-content.js";
@@ -1290,8 +1291,9 @@ export class View extends Scene {
         const x = 23 + (i % 2) * 197,
           y = 396 + Math.floor(i / 2) * 74,
           locked = stage.id > p.unlocked,
-          underpowered = !locked && isUnderpowered(g.stats.power, stage),
           done = p.completed.includes(stage.id),
+          recommended = recommendedPower(stage),
+          underpowered = !locked && isUnderpowered(g.stats.power, stage, done),
           active = !g.inCamp && g.stageId === stage.id;
         this.rect(
           x,
@@ -1312,7 +1314,7 @@ export class View extends Scene {
           "600",
         );
         this.text(
-          locked ? "完成前一道历练后解锁" : `建议武力 ${stage.power}${underpowered ? " · 武力不足" : ""}`,
+          locked ? "完成前一道历练后解锁" : `建议武力 ${recommended}${underpowered ? " · 武力不足" : ""}`,
           x + 12,
           y + 41,
           10,
@@ -1349,10 +1351,10 @@ export class View extends Scene {
               "已拾取物品保留，当前目标进度将重置。",
               enter,
             );
-          else if (g.stats.power < stage.power * 0.6)
+          else if (g.stats.power < recommended * 0.6)
             this.confirm(
               "整备后再挑战",
-              `建议武力 ${stage.power}，当前 ${g.stats.power}。可先到工坊锻造、在修行提升法诀；确认则仍然挑战。`,
+              `建议武力 ${recommended}，当前 ${g.stats.power}。可先到工坊锻造、在修行提升法诀；确认则仍然挑战。`,
               enter,
             );
           else enter();
@@ -1657,8 +1659,8 @@ export class View extends Scene {
     } else {
       this.text("装备、修为与材料保留 · 武力为预计提升", 216, 316, 12, C.muted, "center");
       this.text(
-        `当前武力 ${g.stats.power} · 此境建议 ${g.stage.power}`,
-        216, 342, 12, isUnderpowered(g.stats.power, g.stage) ? "#f4b59f" : C.gold, "center",
+        `当前武力 ${g.stats.power} · 此境建议 ${recommendedPower(g.stage)}`,
+        216, 342, 12, isUnderpowered(g.stats.power, g.stage, p.completed.includes(g.stageId)) ? "#f4b59f" : C.gold, "center",
       );
       const options = this.recovery ??= recoveryOptions(p, g.stats.power);
       const actions = [

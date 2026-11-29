@@ -4,6 +4,10 @@ export const COMBAT_BALANCE_VERSION = 3;
 export const EQUIPMENT_DROP_RATES = Object.freeze({normal:.025,elite:.18,boss:1});
 export const equipmentDropChance = e => EQUIPMENT_DROP_RATES[e.boss?"boss":e.elite?"elite":"normal"];
 export const FIRST_ALTAR_STAGE = 1;
+const FIRST_REGION_POWER = [300, 350, 550, 750, 780, 780, 950, 1500];
+export const recommendedPower = stage => FIRST_REGION_POWER[stage.id] ?? stage.power;
+export const isUnderpowered = (power, stage, cleared = false) =>
+  power < recommendedPower(stage) * (cleared ? 0.75 : 1);
 export const BOSS_TECHNIQUES = ["地脉震裂", "毒阵伏地", "寒翎扇射", "烬甲冲阵", "金羽环射", "玄潮卷浪"];
 export const altarHoldTime = stage => stage.id === FIRST_ALTAR_STAGE ? 16 : 24;
 export function enemyVitality(stage, enemy = {}, version = COMBAT_BALANCE_VERSION) {
