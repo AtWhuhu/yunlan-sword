@@ -42,6 +42,32 @@ function setup() {
     v = new View(mock.canvas, g, assets);
   return { g, v, ...mock };
 }
+test("a realm upgrade dots the home entry, realm tab and action, then clears after spending", () => {
+  const { g, v } = setup();
+  g.start();
+  g.home();
+  Object.assign(g.profile, { cultivation: 280, coins: 200, essence: 1 });
+  const dots = [];
+  v.upgradeDot = (x, y) => dots.push([x, y]);
+  const badge = (id) => {
+    const { x, y, w } = v.buttons.find((button) => button.id === id);
+    return dots.some(([dx, dy]) => dx === x + w - 8 && dy === y + 7);
+  };
+  v.draw();
+  assert.equal(badge("navcultivation"), true);
+  const nav = v.buttons.find((button) => button.id === "navcultivation");
+  v.click(nav.x + 5, nav.y + 5);
+  dots.length = 0;
+  v.draw();
+  assert.equal(badge("tabrealm"), true);
+  assert.equal(badge("breakthrough"), true);
+  v.click(260, 402);
+  dots.length = 0;
+  v.draw();
+  assert.equal(g.profile.realm, 1);
+  assert.equal(badge("tabrealm"), false);
+  assert.equal(badge("breakthrough"), false);
+});
 test("the death page previews and applies all four upgrades without reviving the hero", () => {
   for (const action of ["forge", "merge", "breakthrough", "equip"]) {
     const { g, v, texts } = setup();

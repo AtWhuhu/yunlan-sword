@@ -254,16 +254,6 @@ const RESOURCE_NAMES = {
   petSigils: "灵契碎片",
   artifactDust: "器纹砂",
 };
-function pay(p, cost) {
-  for (const [key, amount] of Object.entries(cost)) {
-    const bag = key === "coins" ? p : p.growth;
-    if ((bag[key] || 0) < amount)
-      return { error: `${RESOURCE_NAMES[key]}不足，需要${amount}` };
-  }
-  for (const [key, amount] of Object.entries(cost))
-    (key === "coins" ? p : p.growth)[key] -= amount;
-  return null;
-}
 export function growthCost(p, action, id) {
   const g = p.growth;
   if (action === "hatch") return { eggs: 1, coins: 60 };
@@ -289,7 +279,7 @@ export function growthCost(p, action, id) {
     };
   return {};
 }
-export function grow(p, action, id) {
+export function planGrowth(p, action, id) {
   const g = p.growth,
     system = ["hatch", "petLevel", "petStar", "summon"].includes(action)
       ? "pets"
@@ -330,8 +320,20 @@ export function grow(p, action, id) {
   }
   if (action === "mindReset" && !Object.keys(g.nodes).length)
     return { error: "尚未分配心法点" };
-  const error = pay(p, growthCost(p, action, id));
-  if (error) return error;
+  const cost = growthCost(p, action, id);
+  for (const [key, amount] of Object.entries(cost)) {
+    const bag = key === "coins" ? p : g;
+    if ((bag[key] || 0) < amount)
+      return { error: `${RESOURCE_NAMES[key]}不足，需要${amount}` };
+  }
+  return { cost };
+}
+export function grow(p, action, id) {
+  const plan = planGrowth(p, action, id);
+  if (plan.error) return plan;
+  const g = p.growth;
+  for (const [key, amount] of Object.entries(plan.cost))
+    (key === "coins" ? p : g)[key] -= amount;
   if (action === "hatch") {
     g.pets[id] = { level: 1, star: 0 };
     g.pet = id;

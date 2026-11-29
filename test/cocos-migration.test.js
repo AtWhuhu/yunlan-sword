@@ -9,6 +9,7 @@ import { transform } from 'esbuild';
 import { packageWeChatBundles } from '../scripts/package-cocos-wechat.mjs';
 import { Game } from '../src/engine.js';
 import { View } from '../src/render.js';
+import { forgeCost } from '../src/equipment.js';
 import { newProfile } from '../src/profile.js';
 import { seeded } from '../src/world.js';
 import { DrawContext, Gradient, sampleGradient, identity, point, rgba } from '../cocos/assets/scripts/native/DrawContext.js';
@@ -208,6 +209,33 @@ test('Creator lighting falls back at sustained four FPS and ignores the first fr
   assert.equal(renderer.slowFrames,59);
   trackPerformance.call(renderer,.25,true);
   assert.equal(renderer.lowQuality,true);
+});
+test('Creator renders available upgrade dots in the HUD and workshop and clears them after spending',async()=>{
+  const target=process.env.COCOS_BUILD_TARGET,load=target&&await builtCreatorModules(target);
+  const {Game:RuntimeGame,View:RuntimeView}=load?load('chunks:///_virtual/GameRuntime.ts'):{Game,View};
+  const Context=load?load('chunks:///_virtual/DrawContext.js').DrawContext:DrawContext;
+  const assets=await artAssets(),sink=new RecordingSink(),ctx=new Context(sink,true);
+  const g=new RuntimeGame(null,seeded(71)),v=new RuntimeView({getContext:()=>ctx},g,assets);
+  g.start();
+  const weapon=g.profile.inventory.find(item=>item.uid===g.profile.equipped.weapon);
+  Object.assign(g.profile,forgeCost(weapon));
+  g.profile.gems={};
+  const hasDot=id=>{
+    const b=v.buttons.find(b=>b.id===id);assert.ok(b,id);
+    return sink.commands.some(c=>c.kind==='path'&&!c.stroke&&c.style==='#f4aa96'&&
+      c.paths.some(path=>path.points.some(p=>Math.abs(p.x-(b.x+b.w-3.5))<1e-8&&
+        Math.abs(p.y-(b.y+v.contentOffset()+7))<1e-8)));
+  };
+  renderCheck(ctx,sink,v);
+  assert.ok(hasDot('battleMoreToggle'));
+  v.open('forge');v.forgeTab='forge';
+  renderCheck(ctx,sink,v);
+  assert.ok(hasDot('tabforge'));
+  assert.ok(hasDot('forgeNow'));
+  tap(v,'forgeNow');
+  assert.equal(weapon.forge,1);
+  renderCheck(ctx,sink,v);
+  assert.equal(hasDot('forgeNow'),false);
 });
 test('Creator A/B combat feedback lights the ground and blooms within the mobile budget',async()=>{
   const assets=await artAssets(),sink=new RecordingSink(),ctx=new DrawContext(sink,true);
