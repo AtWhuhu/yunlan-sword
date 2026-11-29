@@ -1,6 +1,7 @@
 import { _decorator, Node, Sprite, SpriteFrame, Texture2D, Color, Graphics,
-  Label, UITransform, Mask, Layers, Font, gfx } from 'cc';
+  Label, UITransform, Mask, Layers, Font, EffectAsset, Material, Vec4, gfx } from 'cc';
 import { Gradient, rgba, sampleGradient } from './DrawContext.js';
+import { SUN } from './BattleLighting.js';
 const { ccclass } = _decorator;
 type P = {x:number,y:number};
 type Image = {width:number,height:number,texture:Texture2D,frame?:SpriteFrame};
@@ -110,12 +111,38 @@ export class CocosRenderer {
   private gradients=new Map<string,{image:Image,used:number}>();
   private metrics=new Map<string,number>();
   private measure:Label;
-  constructor(public root:Node,private sans:Font,private serif:Font) {
+  private lighting:Record<string,Material>={};
+  private lightQuad:Image|null=null;
+  private slowFrames=0;
+  lowQuality=false;
+  get lightingEnabled() { return this.lightQuad!==null; }
+  constructor(public root:Node,private sans:Font,private serif:Font,effect?:EffectAsset,terrain?:Image) {
     const node=new Node('Text metrics');node.layer=Layers.Enum.UI_2D;
     node.addComponent(UITransform);this.measure=node.addComponent(Label);
-    this.measure.cacheMode=Label.CacheMode.CHAR;
+    this.measure.cacheMode=Label.CacheMode.NONE;
     node.parent=root;node.setPosition(-10000,-10000);
     this.measure.color=new Color(255,255,255,0);
+    if(effect&&terrain) {
+      for(const [technique,name] of ['terrain','shadow','glow'].entries()){
+        const material=new Material();material.initialize({effectAsset:effect,technique});
+        this.lighting[name]=material;
+      }
+      if(!Object.values(this.lighting).every(material=>material.passes[0]?.tryCompile())){
+        for(const material of Object.values(this.lighting))material.destroy();
+        this.lighting={};
+        return;
+      }
+      this.lighting.terrain.setProperty('terrainParams',new Vec4(1/terrain.width,1/terrain.height,SUN.x,SUN.y));
+      const texture=new Texture2D();
+      texture.reset({width:1,height:1,format:Texture2D.PixelFormat.RGBA8888});
+      texture.uploadData(new Uint8Array([255,255,255,255]));
+      this.lightQuad={texture,width:1,height:1};
+    }
+  }
+  trackPerformance(dt:number,battle:boolean,resumed=false) {
+    if(!battle||this.lowQuality||!this.lightQuad||resumed)return;
+    this.slowFrames=dt>1/29 ? this.slowFrames+1 : Math.max(0,this.slowFrames-1);
+    if(this.slowFrames>=60)this.lowQuality=true;
   }
   beginFrame() {
     this.frame++;this.cursors.clear();this.clipNodes.clear();this.order.clear();this.lastGraphics=null;
@@ -140,7 +167,7 @@ export class CocosRenderer {
       let comp:any;
       if(kind.startsWith('image'))comp=node.addComponent(QuadSprite);
       else if(kind.startsWith('graphics'))comp=node.addComponent(Graphics);
-      else if(kind==='text'){comp=node.addComponent(Label);comp.cacheMode=Label.CacheMode.CHAR;}
+      else if(kind==='text'){comp=node.addComponent(Label);comp.cacheMode=Label.CacheMode.NONE;}
       else {comp=node.addComponent(Mask);comp.type=Mask.Type.GRAPHICS_STENCIL;}
       if(kind.endsWith(':add'))blend(comp,true);
       e={node,comp,used:0};pool.push(e);
@@ -179,6 +206,10 @@ export class CocosRenderer {
   emit(command:any) {
     const parent=this.clipped(command.clips),additive=command.blend==='lighter';
     if(command.kind==='image'){this.image(command,parent,additive);return;}
+    if(command.kind==='glow'){
+      if(this.lightQuad)this.image({...command,surface:'glow',image:this.lightQuad,source:{x:0,y:0,w:1,h:1}},parent,false);
+      return;
+    }
     if(command.kind==='text'){this.text(command,parent);return;}
     if(command.style instanceof Gradient) {
       this.gradient(command,parent,additive);return;
@@ -210,8 +241,12 @@ export class CocosRenderer {
   }
   private image(c:any,parent:Node,additive:boolean) {
     this.lastGraphics=null;
-    const e=this.entry('image'+(additive?':add':''),parent),sprite=e.comp as QuadSprite;
-    sprite.setGeometry(c.points,c.source,c.image);sprite.color=new Color(255,255,255,Math.round(255*Math.max(0,Math.min(1,c.alpha))));
+    const material=c.surface==='terrain'&&this.lowQuality?null:this.lighting[c.surface];
+    if(c.surface==='shadow'&&!material)return;
+    const e=this.entry('image'+(material?':'+c.surface:additive?':add':''),parent),sprite=e.comp as QuadSprite;
+    if(material&&sprite.customMaterial!==material)sprite.customMaterial=material;
+    sprite.setGeometry(c.points,c.source,c.image);
+    sprite.color=c.color?color(c.color,c.alpha):new Color(255,255,255,Math.round(255*Math.max(0,Math.min(1,c.alpha))));
   }
   private gradient(c:any,parent:Node,additive:boolean) {
     const box=bounds(c.paths);
@@ -279,6 +314,8 @@ export class CocosRenderer {
     this.measure.node.destroy();
     for(const pool of this.pools.values())for(const e of pool)e.node.destroy();
     for(const {image} of this.gradients.values()){image.frame?.destroy();image.texture.destroy();}
+    this.lightQuad?.frame?.destroy();this.lightQuad?.texture.destroy();
+    for(const material of Object.values(this.lighting))material.destroy();
     this.pools.clear();this.gradients.clear();
   }
 }

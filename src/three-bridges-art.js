@@ -73,8 +73,9 @@ function drawBridge(c, y, rows) {
     }
     c.restore();
   }
+  const shade = c.lighting === true ? c.groundShadowOffset(12) : { x: 0, y: 0 };
   c.fillStyle = "#22304f66";
-  c.fillRect(-289, -79, 578, 177);
+  c.fillRect(-289 + shade.x, -79 + shade.y, 578, 177);
   c.fillStyle = "#404b69";
   c.fillRect(-285, -80, 570, 160);
   for (let row = 0; row < rows.length; row++) {

@@ -1,3 +1,5 @@
+import { projectShadow, skillLights, SUN } from './BattleLighting.js';
+
 // Coordinate/paint vocabulary shared with the approved interface. This is not a
 // browser Canvas: commands become native Cocos Graphics, Labels and textured
 // Sprite meshes. Keeping the vocabulary avoids a second, divergent game UI.
@@ -14,7 +16,7 @@ export function rgba(value) {
   if (value === 'black') return [0,0,0,255];
   if (String(value).startsWith('#')) {
     let hex=value.slice(1);
-    if (hex.length===3 || hex.length===4) hex=[...hex].map(c=>c+c).join('');
+    if (hex.length===3 || hex.length===4) hex=Array.from(hex,c=>c+c).join('');
     if (hex.length===6) hex+='ff';
     if (!/^[\da-f]{8}$/i.test(hex)) throw Error('Unsupported paint: '+value);
     return [0,2,4,6].map(i=>parseInt(hex.slice(i,i+2),16));
@@ -63,10 +65,10 @@ export function sampleGradient(gradient,x,y) {
 }
 const defaultState=()=>({matrix:identity(),globalAlpha:1,fillStyle:'#000000',strokeStyle:'#000000',
   lineWidth:1,lineCap:'butt',lineJoin:'miter',font:'14px sans-serif',textAlign:'left',textBaseline:'alphabetic',
-  globalCompositeOperation:'source-over',shadowColor:'transparent',shadowBlur:0,clips:[]});
-const fields=Object.keys(defaultState()).filter(k=>k!=='matrix'&&k!=='clips');
+  globalCompositeOperation:'source-over',shadowColor:'transparent',shadowBlur:0,clips:[],dash:[]});
+const fields=Object.keys(defaultState()).filter(k=>k!=='matrix'&&k!=='clips'&&k!=='dash');
 export class DrawContext {
-  constructor(sink) { this.sink=sink;this.state=defaultState();this.stack=[];this.path=[];this.current=null; }
+  constructor(sink, lighting = false) { this.sink=sink;this.lighting=lighting;this.state=defaultState();this.stack=[];this.path=[];this.current=null; }
   save() { this.stack.push({...this.state,matrix:this.state.matrix.slice()}); }
   restore() { if(this.stack.length)this.state=this.stack.pop(); }
   transform(a,b,c,d,e,f) { this.state.matrix=multiply(this.state.matrix,[a,b,c,d,e,f]); }
@@ -118,11 +120,80 @@ export class DrawContext {
   }
   clip() { this.state.clips=[...this.state.clips,{paths:this.copyPath()}]; }
   copyPath() { return this.path.map(p=>({points:p.points.slice(),closed:p.closed})); }
-  emit(command) { if(this.state.globalAlpha>0)this.sink.emit({...command,alpha:this.state.globalAlpha,blend:this.state.globalCompositeOperation,clips:this.state.clips}); }
+  setLineDash(values) {
+    if(values.some(v=>!Number.isFinite(v)||v<0))return;
+    this.state.dash=values.some(v=>v>0)?values.concat(values.length%2?values:[]):[];
+  }
+  dashedPath() {
+    const dash=this.state.dash,result=[];
+    const [a,b,c,d]=this.state.matrix,det=a*d-b*c;
+    if(!det)return this.copyPath();
+    for(const path of this.path) {
+      const points=path.closed?path.points.concat(path.points[0]):path.points;
+      let index=0,left=dash[0],line=null;
+      for(let i=1;i<points.length;i++) {
+        const p=points[i-1],q=points[i],dx=q.x-p.x,dy=q.y-p.y;
+        const length=Math.hypot(dx*d-dy*c,dy*a-dx*b)/Math.abs(det);
+        const at=t=>({x:p.x+dx*t/length,y:p.y+dy*t/length});
+        for(let pos=0;pos<length;) {
+          if(left<=0){index=(index+1)%dash.length;left=dash[index];if(index%2&&left>0)line=null;continue;}
+          const step=Math.min(left,length-pos);
+          if(index%2===0) {
+            if(!line){line={points:[at(pos)],closed:false};result.push(line);}
+            line.points.push(at(pos+step));
+          }
+          pos+=step;left-=step;
+        }
+      }
+    }
+    return result;
+  }
+  emit(command) {
+    if(this.state.globalAlpha<=0)return;
+    const c={...command,alpha:this.state.globalAlpha,blend:this.state.globalCompositeOperation,clips:this.state.clips};
+    if(this.actorLayer)this.actorLayer.push(c);
+    else this.sink.emit(c);
+  }
+  beginShadowLayer() { this.actorLayer=[];this.shadows=[]; }
+  shadowFoot(p) { return point(this.state.matrix,p.x,p.y); }
+  groundShadowOffset(height) {
+    const [a,b,c,d]=this.state.matrix,det=a*d-b*c;
+    const x=-SUN.x*height,y=-SUN.y*height;
+    return {x:(x*d-y*c)/det,y:(y*a-x*b)/det};
+  }
+  castPathShadow(x,y,draw) {
+    if(!this.shadows)return;
+    const actors=this.actorLayer;
+    this.actorLayer=this.shadows;
+    this.save();
+    this.transform(1,0,SUN.x,SUN.y,x,y);
+    try{draw('#15173545');}
+    finally{this.restore();this.actorLayer=actors;}
+  }
+  endShadowLayer() {
+    const actors=this.actorLayer,shadows=this.shadows;
+    this.actorLayer=this.shadows=null;
+    for(const c of shadows)this.sink.emit(c);
+    for(const c of actors)this.sink.emit(c);
+  }
+  drawBattleLights(g,project,qualityColor,width,height) {
+    const low=this.sink.lowQuality;
+    const lights=skillLights(g,project,qualityColor,width,height,low?2:7);
+    for(const l of lights)this.glow(l.p,l.radius,l.radius*.72,l.color,l.intensity);
+    return () => {
+      for(const l of lights.slice(0,low?1:4))
+        this.glow(l.emitter,l.radius*.62,l.radius*.57,l.color,l.intensity*.58);
+    };
+  }
+  glow(p,rx,ry,color,alpha) {
+    this.save();this.globalAlpha*=alpha;
+    this.emit({kind:'glow',color,points:this.quad(p.x-rx,p.y-ry,rx*2,ry*2)});
+    this.restore();
+  }
   paint(stroke=false) {
     const style=stroke?this.state.strokeStyle:this.state.fillStyle;
     const m=this.state.matrix;
-    this.emit({kind:'path',paths:this.copyPath(),style,stroke,
+    this.emit({kind:'path',paths:stroke&&this.state.dash.length?this.dashedPath():this.copyPath(),style,stroke,
       matrix:m.slice(),nativeLineWidth:this.state.lineWidth,
       lineWidth:this.state.lineWidth*(Math.hypot(m[0],m[1])+Math.hypot(m[2],m[3]))/2,
       lineCap:this.state.lineCap,lineJoin:this.state.lineJoin,shadowColor:this.state.shadowColor,shadowBlur:this.state.shadowBlur});
@@ -133,6 +204,21 @@ export class DrawContext {
   strokeRect(x,y,w,h) { const prev=this.path,cur=this.current;this.beginPath();this.rect(x,y,w,h);this.stroke();this.path=prev;this.current=cur; }
   createLinearGradient(...args) { return new Gradient('linear',args,this.state.matrix); }
   createRadialGradient(...args) { return new Gradient('radial',args,this.state.matrix); }
+  quad(x,y,w,h) {
+    const m=this.state.matrix;
+    return [point(m,x,y),point(m,x+w,y),point(m,x,y+h),point(m,x+w,y+h)];
+  }
+  drawTerrain(image,sx,sy,sw,sh,x,y,w,h) {
+    this.emit({kind:'image',surface:'terrain',image,source:{x:sx,y:sy,w:sw,h:sh},points:this.quad(x,y,w,h)});
+  }
+  drawActorImage(foot,image,sx,sy,sw,sh,x,y,w,h) {
+    const source={x:sx,y:sy,w:sw,h:sh},points=this.quad(x,y,w,h);
+    if(this.shadows && this.globalAlpha>0) {
+      this.shadows.push({kind:'image',surface:'shadow',image,source,points:projectShadow(points,foot),
+        alpha:this.globalAlpha*.68,clips:this.state.clips});
+    }
+    this.emit({kind:'image',image,source,points});
+  }
   drawImage(image,...args) {
     if(!image?.width || !image?.height)return;
     let sx=0,sy=0,sw=image.width,sh=image.height,x,y,w,h;
@@ -141,7 +227,7 @@ export class DrawContext {
     else if(args.length===8)[sx,sy,sw,sh,x,y,w,h]=args;
     else throw Error('Unsupported image command');
     if(!sw||!sh||!w||!h)return;
-    this.emit({kind:'image',image,source:{x:sx,y:sy,w:sw,h:sh},points:[point(this.state.matrix,x,y),point(this.state.matrix,x+w,y),point(this.state.matrix,x,y+h),point(this.state.matrix,x+w,y+h)]});
+    this.emit({kind:'image',image,source:{x:sx,y:sy,w:sw,h:sh},points:this.quad(x,y,w,h)});
   }
   fillText(value,x,y) {
     this.emit({kind:'text',text:String(value),origin:point(this.state.matrix,x,y),matrix:this.state.matrix.slice(),
