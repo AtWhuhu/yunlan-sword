@@ -1,7 +1,7 @@
 import { Painter, C } from "./ui.js";
 import { drawBattleHud, guardNameplateHeight, guardNameplateMinY } from "./battle-view.js";
 import { qualityGlow } from "./item-effects.js";
-import { castLift, drawCastEcho } from "./skill-art.js";
+import { castLift, drawCastEcho, swordSpriteRotation } from "./skill-art.js";
 import { drawPet } from "./pet-art.js";
 import { mountedFlight, drawFlight } from "./flight-art.js";
 import { TITLES } from "./late-content.js";
@@ -593,7 +593,7 @@ export class Scene extends Painter {
   drawSword(x, y, angle, scale = 1, color = "#dcffe3") {
     const c = this.ctx;
     if(this.assets.cloudwakeIcons?.width) {
-      c.save();c.translate(x,y);c.rotate(angle+Math.PI/4);
+      c.save();c.translate(x,y);c.rotate(swordSpriteRotation(angle));
       this.rawGearIcon("weapon",0,0,scale*43,color,{tier:-1});c.restore();return;
     }
     c.save();
