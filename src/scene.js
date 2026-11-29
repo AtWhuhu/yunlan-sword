@@ -1,5 +1,5 @@
 import { Painter, C } from "./ui.js";
-import { drawBattleHud } from "./battle-view.js";
+import { drawBattleHud, guardNameplateHeight, guardNameplateMinY } from "./battle-view.js";
 import { qualityGlow } from "./item-effects.js";
 import { castLift, drawCastEcho } from "./skill-art.js";
 import { drawPet } from "./pet-art.js";
@@ -579,8 +579,9 @@ export class Scene extends Painter {
           "center",
         );
       if (e.guardFor) {
-        this.rect(p.x - 39, p.y - size - 35, 78, 21, 6, "#27243bee", "#ffe19b");
-        this.text("◆ 护阵使", p.x, p.y - size - 24, 11, "#ffe19b", "center", "600");
+        const y = Math.max(p.y - size - 35, guardNameplateMinY);
+        this.rect(p.x - 39, y, 78, guardNameplateHeight, 6, "#27243bee", "#ffe19b");
+        this.text("◆ 护阵使", p.x, y + 11, 11, "#ffe19b", "center", "600");
       }
     }
   }

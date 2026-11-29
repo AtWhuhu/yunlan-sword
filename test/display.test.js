@@ -131,6 +131,41 @@ test("escort navigation does not repeat the visible boat labels but keeps its of
   g.camera.x=boat.x+600;
   assert.ok(labels().includes(caption));
 });
+test("both phase-two guard nameplates clear the boss HUD and waypoint in portrait",()=>{
+  const {g,v,calls}=setup();
+  v.viewportHeight=g.viewportHeight=935;
+  g.profile.unlocked=7;
+  g.enter(7);
+  const gate=g.world.objects.find(o=>o.type==="bossGate");
+  Object.assign(g.player,{x:gate.x,y:gate.y});
+  g.updateMission(.05);
+  const boss=g.enemies.find(e=>e.boss);
+  g.hitEnemy(boss,1e8);
+  g.updateEnemies(.05);
+  const guards=g.enemies.filter(e=>e.guardFor===boss.id);
+  assert.equal(guards.length,2);
+  g.bossAbility(boss);
+  Object.assign(g.player,{x:boss.x,y:guards[0].y+260});
+  Object.assign(g.camera,{x:g.player.x,y:g.player.y});
+
+  const boxes=[],rect=v.rect.bind(v);
+  v.rect=(x,y,w,h,r,fill,...args)=>{
+    boxes.push({y,h,fill});
+    return rect(x,y,w,h,r,fill,...args);
+  };
+  for(const offset of [0,70]){
+    g.camera.y=g.player.y+offset;
+    boxes.length=calls.length=0;
+    v.draw();
+    const cast=boxes.find(({fill})=>fill==="#40272def");
+    const waypoint=boxes.find(({fill})=>fill==="#21273fef");
+    const plates=boxes.filter(({fill})=>fill==="#27243bee");
+    assert.ok(cast&&waypoint);
+    assert.equal(plates.length,2);
+    assert.ok(plates.every(({y,h})=>y>cast.y+cast.h&&y+h<waypoint.y));
+    assert.equal(calls.filter(([fn,label])=>fn==="fillText"&&label==="◆ 护阵使").length,2);
+  }
+});
 test("drawers dismiss by downward swipe and UI taps do not issue world navigation",()=>{
   const {g,v}=setup();v.draw();tap(v,"battleGearToggle");v.draw();
   v.pointerDown(1,210,440);v.pointerMove(1,210,490);v.pointerUp(1);v.draw();

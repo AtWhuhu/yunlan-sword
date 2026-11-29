@@ -8,6 +8,9 @@ import { storyReady } from "./story.js";
 const height=v=>v.viewportHeight||800;
 export const battleDockY=v=>height(v)-72;
 export const battleGearY=v=>battleDockY(v)-292;
+const bossCastY=236,bossCastHeight=33;
+export const guardNameplateMinY=bossCastY+bossCastHeight+7;
+export const guardNameplateHeight=21;
 function plate(v,x,y,w,h,r=15) {
   const c=v.ctx,g=c.createLinearGradient(x,y,x+w,y+h);
   g.addColorStop(0,"#303b56ec");g.addColorStop(1,"#19253ded");v.rect(x,y,w,h,r,g,"#d4cfe34f");
@@ -68,9 +71,9 @@ export function drawBattleHud(v) {
       const cast=[...g.hazards,...g.projectiles].reduce((next,attack)=>
         attack.bossId===boss.id && attack.delay>0 && (!next||attack.delay<next.delay) ? attack : next,null);
       if(cast) {
-        v.rect(94,236,244,33,9,"#40272def","#ffb296");
-        v.text(`首领蓄势 · ${cast.warning}`,216,248,12,"#ffe0cb","center","600");
-        v.bar(105,259,222,5,1-cast.delay/cast.originalDelay,"#ffad85");
+        v.rect(94,bossCastY,244,bossCastHeight,9,"#40272def","#ffb296");
+        v.text(`首领蓄势 · ${cast.warning}`,216,bossCastY+12,12,"#ffe0cb","center","600");
+        v.bar(105,bossCastY+23,222,5,1-cast.delay/cast.originalDelay,"#ffad85");
       }
     }
   } else if(o.escort&&!g.mission.finished){
@@ -87,7 +90,8 @@ export function drawBattleHud(v) {
   const guard=waypoint?.guardFor&&waypoint.guardFor===boss?.id;
   if(waypoint&&range(waypoint,g.player)>120&&(!boss||guard)) {
     const target=v.pos(waypoint.x,waypoint.y),hero=v.pos(g.player.x,g.player.y),
-      a=Math.atan2(target.y-hero.y,target.x-hero.x),x=clamp(target.x,guard?34:28,guard?398:404),y=clamp(target.y,guard?285:210,h-205),
+      a=Math.atan2(target.y-hero.y,target.x-hero.x),x=clamp(target.x,guard?34:28,guard?398:404),
+      y=clamp(target.y,guard?guardNameplateMinY+guardNameplateHeight+12:210,h-205),
       warn=o.escort&&(o.escort.stopped||o.escort.attackers.length),
       arrowColor=o.escort?.stopped?"#ffad8a":o.escort?.attackers.length?"#ff8e80":C.gold,
       steps=Math.ceil(range(waypoint,g.player)/40),
