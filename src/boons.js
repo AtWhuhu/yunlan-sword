@@ -1,7 +1,15 @@
 import { growthUnlocked } from "./growth.js";
 
-export const BOON_KILL_STEP = 14;
-export const BOON_MAX_OFFERS = 8;
+export const BOON_KILL_STEP = 28;
+export const BOON_KILL_GROWTH = 10;
+export const BOON_ELITE_KILLS = 8;
+export const BOON_MAX_OFFERS = 5;
+export const BOON_OFFER_COOLDOWN = 22;
+
+export function boonThreshold(run) {
+  const n = Math.max(0, (run?.offers || 0) + (run?.queue || 0));
+  return BOON_KILL_STEP + n * BOON_KILL_GROWTH;
+}
 
 export const BOONS = Object.freeze([
   { id: "sw_split", cls: "sword", name: "分岚倍增", desc: "分岚斩额外追加 2 道贯穿剑气", max: 3, part: 1 },
@@ -126,13 +134,14 @@ export function drawOffer(run, profile, random = Math.random) {
 
 export function noteKill(run, enemy) {
   if (!run || run.offers + run.queue >= BOON_MAX_OFFERS) return false;
-  if (enemy?.elite || enemy?.boss) {
+  if (enemy?.boss) {
     run.queue++;
     return true;
   }
-  run.kills++;
-  if (run.kills >= BOON_KILL_STEP) {
-    run.kills -= BOON_KILL_STEP;
+  run.kills += enemy?.elite ? BOON_ELITE_KILLS : 1;
+  const need = boonThreshold(run);
+  if (run.kills >= need) {
+    run.kills -= need;
     run.queue++;
     return true;
   }

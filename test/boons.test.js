@@ -4,7 +4,10 @@ import {
   BOONS,
   FUSIONS,
   BOON_KILL_STEP,
+  BOON_KILL_GROWTH,
+  BOON_ELITE_KILLS,
   BOON_MAX_OFFERS,
+  boonThreshold,
   newRunBoons,
   cleanRunBoons,
   boonPool,
@@ -94,15 +97,21 @@ test("pickBoon fuses exactly once when both parts held", () => {
   assert.equal(pickBoon(run, "sw_split", "sword").fusion, null);
 });
 
-test("noteKill steps every 14 normals, instantly on elites, capped at 8", () => {
+test("noteKill escalates kill thresholds, weights elites, triggers on boss, and caps offers", () => {
   const run = newRunBoons();
+  assert.equal(boonThreshold(run), BOON_KILL_STEP);
   for (let i = 0; i < BOON_KILL_STEP - 1; i++)
     assert.equal(noteKill(run, {}), false);
   assert.equal(noteKill(run, {}), true);
   assert.equal(run.queue, 1);
-  assert.equal(noteKill(run, { elite: true }), true);
+  // Second threshold is higher so drafts space out over a run.
+  const secondNeed = boonThreshold(run);
+  assert.equal(secondNeed, BOON_KILL_STEP + BOON_KILL_GROWTH);
+  // An elite counts as BOON_ELITE_KILLS toward the next threshold instead of interrupting immediately.
+  assert.equal(noteKill(run, { elite: true }), false);
+  assert.equal(run.kills, BOON_ELITE_KILLS);
   assert.equal(noteKill(run, { boss: true }), true);
-  assert.equal(run.queue, 3);
+  assert.equal(run.queue, 2);
   run.offers = BOON_MAX_OFFERS - run.queue;
   assert.equal(noteKill(run, { boss: true }), false);
   assert.equal(noteStage(run), false);

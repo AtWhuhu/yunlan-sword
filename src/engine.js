@@ -44,6 +44,7 @@ import {
   growthUnlocked,
 } from "./growth.js";
 import {
+  BOON_OFFER_COOLDOWN,
   newRunBoons,
   cleanRunBoons,
   drawOffer,
@@ -444,6 +445,7 @@ export class Game {
     this.burstState = !camp && !farming ? newBurstState() : null;
     this.boonFx = boonEffects(this.runBoons);
     this.boonOffer = null;
+    this.boonCooldown = 8;
     this.fusionBanner = null;
     this.meteorCd = 0;
     if (farming) this.world.objects = [];
@@ -559,6 +561,7 @@ export class Game {
     }
     this.boonFx = boonEffects(this.runBoons);
     this.boonOffer = null;
+    this.boonCooldown = cp.mission?.boonOfferPending ? 0 : 8;
     this.fusionBanner = this.runBoons?.fusion
       ? { name: this.runBoons.fusion.name, life: 0 }
       : null;
@@ -1137,6 +1140,7 @@ export class Game {
     );
     this.boonFx = boonEffects(this.runBoons);
     this.boonOffer = null;
+    this.boonCooldown = BOON_OFFER_COOLDOWN;
     if (info)
       this.floating(
         `玉简 · ${info.name}`,
@@ -3523,6 +3527,7 @@ export class Game {
     if (
       !this.boonOffer &&
       this.runBoons?.queue > 0 &&
+      (this.boonCooldown || 0) <= 0 &&
       !this.inCamp &&
       !this.farmRun &&
       this.mode === "playing"
@@ -3541,6 +3546,7 @@ export class Game {
       Date.now() - pending.startAt >= pending.seconds * 1000
     ) this.settleFarming();
     if (!this.active) return;
+    if (this.boonCooldown > 0) this.boonCooldown = Math.max(0, this.boonCooldown - dt);
     if (this.farmRun && !updateFarming(this, dt)) return;
     this.profile.played += dt;
     this.autoSaveClock += dt;
