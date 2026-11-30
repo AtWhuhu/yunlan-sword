@@ -603,7 +603,7 @@ export class CultivationScreen {
     const se = m.seals;
     this.seTitle.node.active = this.seRes.node.active = !!se;
     this.seBack.setActive(!!se); this.seRemove.setActive(!!se);
-    this.seSlots.forEach((b) => b.setActive(!!se));
+    this.seSlots.forEach((b, i) => b.setActive(!!se?.slots[i]));
     this.seRows.forEach((r, i) => {
       const s = se?.seals[i];
       r.set(s ? { title: s.name, color: s.color, sub: s.sub, btn: s.btn, disabled: s.disabled, dot: s.dot, tap: s.tap } : null);
