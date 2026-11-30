@@ -2,7 +2,7 @@
 // cultivation, growth, progression (incl. trials) and gearGuide. Same rules
 // as MenuLayer: fixed node trees, SLICED sprites, shared materials, pooled
 // widgets, set-if-changed updates, data models in model/menus2.js.
-import { Node } from 'cc';
+import { Node, Tween, tween, UIOpacity, Vec3 } from 'cc';
 import { UiSkin } from './UiSkin';
 import { frameFor } from '../Frames';
 import { UiLabel, UiSprite, UiButton, UiIcon, col } from './widgets';
@@ -26,7 +26,7 @@ class Tabs {
     for (let i = 0; i < n; i++) {
       const x = x0 + i * (w + 4);
       const board = tabBoard(l.spr, x, y, w, h); board.node.active = false;
-      const lb = label(l.lab, fonts, 12, CM, 'center'); lb.place(x + w / 2, y + h / 2);
+      const lb = label(l.lab, fonts, 12, CM, 'center'); lb.place(x + w / 2, y + (h - 4) / 2 - 1);
       const dot = new UiSprite(l.spr, skin.circle.frame, { color: '#c84b27' }); dot.place(x + w - 12, y + 2, 8, 8); dot.node.active = false;
       const hit = new HitArea(l.hit, ui, `${idBase}${i}`, { x, y: y - 3, w, h: h + 5 }, () => {});
       this.items.push({ board, l: lb, hit, dot });
@@ -342,10 +342,13 @@ export class ForgeScreen {
   private gemRows: Row[] = [];
   private scene: ScnPic; private itemName: UiLabel; private itemSub: UiLabel;
   private forgePlate: UiSprite; private forgeEdge: UiSprite; private forgePedestal: UiSprite; private forgeIcon: UiIcon;
+  private forgeFlash: UiSprite; private forgePop: UiLabel; private lastForgeKey = ''; private lastForgeLv = -1;
   private statL: UiLabel[] = []; private cost1: UiLabel; private cost2: UiLabel;
   private forgeB: UiButton; private forgeNote: UiLabel; private pickB: UiButton;
-  private slots: { bg: UiSprite; ic: UiIcon; l: UiLabel; hit: HitArea }[] = [];
+  private sockItemBg: UiSprite; private sockItemIcon: UiIcon; private sockItemName: UiLabel; private sockItemSub: UiLabel;
+  private slots: { bg: UiSprite; well: UiSprite; rim: UiSprite; ic: UiIcon; l: UiLabel; hit: HitArea }[] = [];
   private gemSel: { bg: UiSprite; ic: UiIcon; t: UiLabel; s: UiLabel; hit: HitArea; dot: UiSprite }[] = [];
+  private sockEmptyBg: UiSprite; private sockEmptyL: UiLabel;
   private sockHint: UiLabel; private sockNote: UiLabel; private sockB: UiButton; private sockBest: UiButton;
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
     this.g = grp(parent, 'forge');
@@ -367,11 +370,15 @@ export class ForgeScreen {
     this.pager = new PagerB(this.g, skin, fonts, 701);
     for (let i = 0; i < 6; i++) this.gemRows.push(new Row(this.g, skin, fonts, ui, assets, 24, 285 + i * 64, 384, 56, `gm${i}`, 30));
     // forge tab
-    this.scene = new ScnPic(this.g, skin, assets, 129, 288, 283, 187, true);
+    this.scene = new ScnPic(this.g, skin, assets, 23, 288, 386, 187, true);
     this.forgePlate = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#fff8e7' }); this.forgePlate.place(23, 478, 386, 119);
     this.forgeEdge = new UiSprite(spr, skin.rrLine.frame, { sliced: true }); this.forgeEdge.place(23, 478, 386, 119);
-    this.forgePedestal = ellipse(spr, skin, 145, 453, 68, 13, '#72563d38');
-    this.forgeIcon = new UiIcon(ico, skin, assets, 152); this.forgeIcon.node.setPosition(145, -374);
+    this.forgePedestal = ellipse(spr, skin, 216, 453, 72, 13, '#72563d48');
+    this.forgeFlash = new UiSprite(spr, skin.circle.frame, { color: '#ffd966' });
+    this.forgeFlash.place(216, 374, 150, 150, .5, .5); this.forgeFlash.node.active = false;
+    this.forgeIcon = new UiIcon(ico, skin, assets, 152); this.forgeIcon.node.setPosition(216, -374);
+    this.forgePop = label(lab, fonts, 18, '#c86a12', 'center', true);
+    this.forgePop.place(216, 316); this.forgePop.node.active = false;
     this.pickB = new UiButton(spr, skin, fonts, 'forgePick', { x: 285, y: 246, w: 122, h: 26 }, { labelParent: lab, hitParent: hit });
     this.itemName = label(lab, fonts, 24, CI, 'left', true); this.itemName.place(37, 503);
     this.itemSub = label(lab, fonts, 13, CG); this.itemSub.place(37, 531);
@@ -380,15 +387,23 @@ export class ForgeScreen {
     this.cost2 = label(lab, fonts, 13, CM); this.cost2.place(231, 618);
     this.forgeB = new UiButton(spr, skin, fonts, 'forgeNow', { x: 23, y: 669, w: 386, h: 49 }, { labelParent: lab, hitParent: hit });
     this.forgeNote = label(lab, fonts, 10, CM, 'center'); this.forgeNote.place(216, 646);
-    // socket tab
+    // socket tab: equipped item preview + centered framed gem-socket pedestals + non-overlapping empty hint
+    this.sockItemBg = new UiSprite(spr, skin.plate.frame, { sliced: true }); this.sockItemBg.place(24, 282, 384, 58);
+    this.sockItemIcon = new UiIcon(ico, skin, assets, 42); this.sockItemIcon.node.setPosition(56, -311);
+    this.sockItemName = label(lab, fonts, 16, CI, 'left', true); this.sockItemName.place(88, 301);
+    this.sockItemSub = label(lab, fonts, 11, CM); this.sockItemSub.place(88, 323);
     for (let i = 0; i < 3; i++) {
-      const x = 82 + i * 133 - 43;
-      const bg = new UiSprite(spr, skin.rr.frame, { sliced: true }); bg.place(x, 357, 86, 64);
-      const ic = new UiIcon(ico, skin, assets, 26); ic.node.setPosition(x + 43, -378);
-      const l = label(lab, fonts, 9, CM, 'center'); l.place(x + 43, 407);
-      const ha = new HitArea(hit, ui, `gemSlot${i}`, { x, y: 357, w: 86, h: 64 }, () => {});
-      this.slots.push({ bg, ic, l, hit: ha });
+      const x = 44 + i * 120;
+      const bg = new UiSprite(spr, skin.plate.frame, { sliced: true }); bg.place(x, 358, 104, 88);
+      const well = new UiSprite(spr, skin.circle.frame, { color: '#e6d3ae' }); well.place(x + 52, 392, 44, 44, .5, .5);
+      const rim = new UiSprite(spr, skin.circleLine.frame, { color: '#8f6c3e' }); rim.place(x + 52, 392, 46, 46, .5, .5);
+      const ic = new UiIcon(ico, skin, assets, 30); ic.node.setPosition(x + 52, -392);
+      const l = label(lab, fonts, 10, CM, 'center'); l.place(x + 52, 431);
+      const ha = new HitArea(hit, ui, `gemSlot${i}`, { x, y: 358, w: 104, h: 88 }, () => {});
+      this.slots.push({ bg, well, rim, ic, l, hit: ha });
     }
+    this.sockEmptyBg = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); this.sockEmptyBg.place(48, 472, 336, 40);
+    this.sockEmptyL = label(lab, fonts, 12, CM, 'center'); this.sockEmptyL.place(216, 492);
     for (let i = 0; i < 6; i++) {
       const bg = new UiSprite(spr, skin.rr.frame, { sliced: true }); bg.place(0, 0, 188, 47);
       const ic = new UiIcon(ico, skin, assets, 22);
@@ -448,6 +463,16 @@ export class ForgeScreen {
       this.scene.set(fm.scene ?? 1);
       this.forgeEdge.tint(fm.color + '66');
       this.forgeIcon.set(m.item.slot, 152, fm.color, m.item.tier);
+      const itemKey = String(m.item.uid ?? m.item.name);
+      if (this.lastForgeKey === itemKey && this.lastForgeLv >= 0 && m.item.forge > this.lastForgeLv) {
+        this.playForgeFx(m.item.forge);
+      }
+      this.lastForgeKey = itemKey;
+      this.lastForgeLv = m.item.forge;
+    } else {
+      this.forgeFlash.node.active = false;
+      this.forgePop.node.active = false;
+      this.lastForgeKey = ''; this.lastForgeLv = -1;
     }
     this.pickB.setActive(!!(m.item && (fm || m.socket)));
     if (m.item && (fm || m.socket)) {
@@ -476,12 +501,34 @@ export class ForgeScreen {
     if (m.noItem) { this.emptyL[0].node.active = true; this.emptyL[0].set(m.noItem); }
     // socket tab
     const sm = m.socket;
+    this.sockItemBg.node.active = this.sockItemIcon.node.active = this.sockItemName.node.active = this.sockItemSub.node.active = !!(sm && m.item);
+    if (sm && m.item) {
+      this.sockItemIcon.set(m.item.slot, 42, '#ffffff', m.item.tier);
+      this.sockItemName.set(`${m.item.name}${m.item.forge ? ` +${m.item.forge}` : ''}`, CI);
+      const filled = sm.slots.filter((s: any) => s.rank).length;
+      this.sockItemSub.set(`已镶嵌 ${filled} / ${sm.slots.length} 孔位 · 点击孔位可拆卸`);
+    }
+    const slotCount = sm?.slots?.length || 0;
+    const slotGap = 16, slotW = 104;
+    const slotStartX = Math.round(216 - (slotCount * slotW + Math.max(0, slotCount - 1) * slotGap) / 2);
     this.slots.forEach((w, i) => {
       const s = sm?.slots[i];
-      w.bg.node.active = w.ic.node.active = w.l.node.active = !!s;
+      w.bg.node.active = w.well.node.active = w.rim.node.active = w.ic.node.active = w.l.node.active = !!s;
+      w.hit.node.active = !!s;
       if (!s) return;
-      w.bg.tint('#faf0db'); w.ic.set('gem', 26, s.color, s.rank ? Math.min(5, s.rank - 1) : -1);
-      w.l.set(s.label, s.color); w.hit.action = s.tap || (() => {});
+      const sx = slotStartX + i * (slotW + slotGap);
+      w.bg.place(sx, 358, slotW, 88);
+      w.well.place(sx + 52, 392, 44, 44, .5, .5);
+      w.well.tint(s.rank ? '#fff6e0' : '#e4d0aa');
+      w.rim.place(sx + 52, 392, 46, 46, .5, .5);
+      w.rim.tint(s.rank ? s.color : '#8f6c3e');
+      w.ic.node.setPosition(sx + 52, -392);
+      w.ic.set('gem', 30, s.color, s.rank ? Math.min(5, s.rank - 1) : -1);
+      w.l.place(sx + 52, 431);
+      w.l.set(s.label, s.rank ? s.color : CM);
+      w.hit.entry.x = sx; w.hit.entry.y = 358;
+      w.hit.node.setPosition(sx + 52, -(358 + 44), 0);
+      w.hit.action = s.tap || (() => {});
     });
     this.gemSel.forEach((w, i) => {
       const s = sm?.gems[i];
@@ -498,7 +545,8 @@ export class ForgeScreen {
       w.hit.action = s.tap;
     });
     const sockEmpty = sm?.empty;
-    if (sockEmpty) { this.emptyL[0].node.active = true; this.emptyL[0].set(sockEmpty); }
+    this.sockEmptyBg.node.active = this.sockEmptyL.node.active = !!sockEmpty;
+    if (sockEmpty) this.sockEmptyL.set(sockEmpty);
     this.sockHint.node.active = !!sm; this.sockNote.node.active = !!sm;
     if (sm) { this.sockHint.set(sm.hint); this.sockNote.set(sm.note); }
     this.sockB.setActive(!!sm); this.sockBest.setActive(!!sm);
@@ -510,6 +558,30 @@ export class ForgeScreen {
     }
     this.hint.node.active = !!(mm?.hint || m.gems?.hint);
     if (mm?.hint) this.hint.set(mm.hint); else if (m.gems?.hint) this.hint.set(m.gems.hint);
+  }
+  private playForgeFx(level: number) {
+    const icon = this.forgeIcon.node;
+    Tween.stopAllByTarget(icon);
+    icon.setScale(new Vec3(1.26, 1.26, 1));
+    tween(icon)
+      .to(0.11, { scale: new Vec3(0.93, 0.93, 1) }, { easing: 'quadOut' })
+      .to(0.16, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+      .start();
+    const fl = this.forgeFlash.node;
+    fl.active = true;
+    const fOp = fl.getComponent(UIOpacity) || fl.addComponent(UIOpacity);
+    Tween.stopAllByTarget(fl); Tween.stopAllByTarget(fOp);
+    fl.setScale(new Vec3(0.55, 0.55, 1)); fOp.opacity = 220;
+    tween(fl).to(0.36, { scale: new Vec3(1.45, 1.45, 1) }, { easing: 'quadOut' }).start();
+    tween(fOp).to(0.36, { opacity: 0 }, { easing: 'quadOut' }).call(() => { fl.active = false; }).start();
+    const pop = this.forgePop.node;
+    pop.active = true;
+    this.forgePop.set(`淬火成功 +${level}`, '#c86a12');
+    const pOp = pop.getComponent(UIOpacity) || pop.addComponent(UIOpacity);
+    Tween.stopAllByTarget(pop); Tween.stopAllByTarget(pOp);
+    pop.setPosition(216, -326, 0); pOp.opacity = 255;
+    tween(pop).to(0.68, { position: new Vec3(216, -292, 0) }, { easing: 'quadOut' }).start();
+    tween(pOp).delay(0.28).to(0.40, { opacity: 0 }).call(() => { pop.active = false; }).start();
   }
 }
 

@@ -443,7 +443,7 @@ export function cultivationModel(g, ui) {
     tap: () => g.transact("breakthrough"),
     note: p.realm ? "爆体：击杀妖灵引发连锁溅伤" : "首次破境领悟爆体；首关首通赠送核心",
     classes: CLASSES.map((cls, i) => ({
-      x: 24 + i * 131, id: cls.id, hero: cls.hero, name: cls.name, color: cls.color,
+      x: 24 + i * 131, id: cls.id, hero: i, name: cls.name, color: cls.color,
       current: p.classId === cls.id,
       hint: p.classId === cls.id ? "当前道途" : "点击转修",
       tap: () => g.changeClass(cls.id),

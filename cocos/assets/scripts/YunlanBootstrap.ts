@@ -103,7 +103,7 @@ export class YunlanBootstrap extends Component {
     const cameraNode=new Node('UI Camera');cameraNode.parent=this.node;cameraNode.setPosition(0,0,1000);
     this.camera=cameraNode.addComponent(Camera);this.camera.projection=Camera.ProjectionType.ORTHO;
     this.camera.near=0.1;this.camera.far=2000;this.camera.visibility=Layers.Enum.UI_2D;
-    this.camera.clearColor=new Color(255,248,231,255);canvas.cameraComponent=this.camera;
+    this.camera.clearColor=new Color(255,241,207,255);canvas.cameraComponent=this.camera;
     const loadingNode=new Node('Loading');loadingNode.layer=Layers.Enum.UI_2D;loadingNode.parent=canvasNode;
     loadingNode.addComponent(UITransform);this.loading=loadingNode.addComponent(Label);
     this.loading.string='山门启卷…';this.loading.fontSize=24;this.loading.color=new Color(151,80,30,255);

@@ -45,7 +45,8 @@ export class UiState {
     this.recovery = null; this.upgrades = null;
   }
   contentOffset() {
-    return this.game.mode === "playing" && !this.panel ? 0 : this.topPad || 0;
+    if (!this.panel && (this.game.mode === "playing" || this.game.mode === "victory" || this.game.mode === "dead")) return 0;
+    return this.topPad || 0;
   }
   hasUpgrade(action, ...ids) {
     const { profile, visualTime } = this.game;

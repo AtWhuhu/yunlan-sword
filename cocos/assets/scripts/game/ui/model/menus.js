@@ -205,8 +205,8 @@ const tileModel = (g, ui, item, slot) => ({
 });
 export const BAG_COLUMNS = 4;
 export const BAG_PAGE_SIZE = BAG_COLUMNS * 3;
-export const BAG_GRID_TOP = 478;
-export const BAG_GRID_BOTTOM = 703;
+export const BAG_GRID_TOP = 472;
+export const BAG_GRID_BOTTOM = 702;
 
 export const bagPages = (g, ui) => Math.max(1, Math.ceil(bagItems(g, ui).items.length / BAG_PAGE_SIZE));
 
@@ -265,7 +265,7 @@ export function bagModel(g, ui) {
       .slice(ui.page * perPage, ui.page * perPage + perPage)
       .map((item, i) => ({
         x: 26 + (i % BAG_COLUMNS) * 99,
-        y: BAG_GRID_TOP + Math.floor(i / BAG_COLUMNS) * 73,
+        y: BAG_GRID_TOP + Math.floor(i / BAG_COLUMNS) * 76,
         item: tileModel(g, ui, item, item.slot),
       })),
     empty: !items.length,
