@@ -106,6 +106,9 @@ export class UiButton {
   static registry: { registerHotspot(b: any): void } | null = null;
   readonly node: Node;
   private bg: UiSprite; private label: UiLabel;
+  private sweep: UiSprite | null = null;
+  private press = { value: 1 };
+  private idleScale = 1;
   private dot: UiSprite | null = null;
   private handler: (() => void) | null = null;
   disabled = false;
@@ -115,7 +118,7 @@ export class UiButton {
   // the interactive container; labelParent gets the text.
   constructor(bgParent: Node, skin: UiSkin, fonts: { sans?: Font | null; serif?: Font | null },
     public id: string, public rect: { x: number; y: number; w: number; h: number },
-    opts: { labelParent?: Node | null; hitParent?: Node | null } = {}) {
+    opts: { labelParent?: Node | null; hitParent?: Node | null; sweep?: boolean } = {}) {
     this.skinRef = skin;
     const hitParent = opts.hitParent || bgParent;
     this.node = new Node('btn-' + id); this.node.layer = Layers.Enum.UI_2D;
@@ -123,8 +126,12 @@ export class UiButton {
     ut.setContentSize(rect.w, rect.h);
     ut.setAnchorPoint(0.5, 0.5);
     this.node.setPosition(rect.x + rect.w / 2, -(rect.y + rect.h / 2), 0);
-    this.bg = new UiSprite(bgParent, skin.btnSecondary.frame, { sliced: true });
-    this.bg.place(rect.x, rect.y, rect.w, rect.h);
+    this.bg = new UiSprite(bgParent, skin.btnSecondary.frame, { sliced: true, name: 'face-' + id });
+    this.bg.place(rect.x + rect.w / 2, rect.y + rect.h / 2, rect.w, rect.h, .5, .5);
+    if (opts.sweep) {
+      this.sweep = new UiSprite(this.bg.node, skin.ctaSweep.frame, { name: 'cta-sweep' });
+      this.sweep.node.active = false;
+    }
     const lp = opts.labelParent || this.node;
     this.label = new UiLabel(lp, { align: 'center', sans: fonts.sans, serif: fonts.serif });
     this.label.place(opts.labelParent ? rect.x + rect.w / 2 : 0, opts.labelParent ? rect.y + rect.h / 2 : 0);
@@ -133,16 +140,32 @@ export class UiButton {
     UiButton.registry?.registerHotspot({ id, ...rect,
       action: () => {
         if (this.disabled) return;
-        Tween.stopAllByTarget(this.bg.node);
-        this.bg.tint('#dfbb7e');
-        tween(this.bg.node).delay(.10).call(() => this.bg.tint('#ffffff')).start();
+        Tween.stopAllByTarget(this.press);
+        this.press.value = .955;
+        this.bg.tint('#e1d4ab');
+        this.applyScale();
+        tween(this.press).delay(.07).to(.13, { value: 1 }, {
+          easing: 'quadOut', onUpdate: () => this.applyScale(),
+        }).call(() => this.bg.tint('#ffffff')).start();
         this.handler?.();
       }, owner: this.node });
   }
   onTap(fn: () => void) { this.handler = fn; return this; }
+  private applyScale() {
+    this.bg.node.setScale(this.idleScale * this.press.value, this.press.value, 1);
+    this.label.node.setScale(this.press.value, this.press.value, 1);
+  }
   breathe(time: number) {
-    const scale = 1 + Math.sin(time * 2.4) * .025;
-    this.bg.node.setScale(scale, 1 + (scale - 1) * 2, 1);
+    this.idleScale = 1 + Math.sin(time * 2.4) * .012;
+    this.applyScale();
+    if (!this.sweep) return;
+    const phase = time % 4 / .85;
+    this.sweep.node.active = phase < 1 && !this.disabled && this.press.value === 1;
+    if (!this.sweep.node.active) return;
+    const band = Math.min(82, this.rect.w * .28);
+    this.sweep.place(12 + phase * (this.rect.w - band - 24) - this.rect.w / 2,
+      -this.rect.h / 2 + 4, band, this.rect.h - 8);
+    this.sweep.tint('#fffefa', Math.sin(phase * Math.PI) * .83);
   }
   setActive(v: boolean) {
     this.node.active = v; this.bg.node.active = v; this.label.node.active = v; if (this.dot) this.dot.node.active = v;
@@ -150,14 +173,14 @@ export class UiButton {
   // Reposition the container, background and layered label (design coords center).
   moveTo(cx: number, cy: number) {
     this.node.setPosition(cx, -cy, 0);
-    this.bg.place(this.rect.w * -0.5 + cx, cy - this.rect.h / 2, this.rect.w, this.rect.h);
+    this.bg.place(cx, cy, this.rect.w, this.rect.h, .5, .5);
     if ((this as any).labelLayered) this.label.place(cx, cy);
     this.rect.x = cx - this.rect.w / 2; this.rect.y = cy - this.rect.h / 2;
   }
   set(opts: { label?: string; kind?: string; disabled?: boolean; upgrade?: boolean; skin?: UiSkin }) {
     opts = { ...opts, skin: opts.skin || this.skinRef };
-    const kind = opts.disabled ? 'btnDisabled' : opts.kind === 'primary' ? 'btnPrimary' : opts.kind === 'selected' ? 'btnSelected' : opts.kind === 'circle' ? 'circleBtn' : 'btnSecondary';
-    this.bg.s.type = kind === 'circleBtn' ? Sprite.Type.SIMPLE : Sprite.Type.SLICED;
+    const kind = opts.disabled ? 'btnDisabled' : opts.kind === 'primary' ? 'btnPrimary' : opts.kind === 'selected' ? 'btnSelected' :
+      opts.kind === 'circleSelected' ? 'circleSelected' : opts.kind === 'circle' ? 'circleBtn' : 'btnSecondary';
     const f = opts.skin[kind].frame;
     if (this.bg.s.spriteFrame !== f) this.bg.s.spriteFrame = f;
     this.disabled = !!opts.disabled;

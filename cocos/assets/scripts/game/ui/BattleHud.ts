@@ -36,7 +36,7 @@ function modalPlaque(parent: Node, skin: UiSkin, y: number, width: number) {
   const x = (W - width) / 2;
   plate(parent, skin, x, y, width, 52);
   for (const cx of [x + 22, W - x - 22])
-    new UiSprite(parent, skin.spark.frame, { color: '#a0652f' }).place(cx, y + 26, 14, 14, .5, .5);
+    new UiSprite(parent, skin.spark.frame, { color: '#e5b740' }).place(cx, y + 26, 14, 14, .5, .5);
 }
 function rectNode(parent: Node, skin: UiSkin, x: number, y: number, w: number, h: number,
   fill: string | null, line: string | null, small = false) {
@@ -58,7 +58,7 @@ class PortraitCard {
     const p = this.root;
     plate(p, skin, 15, 25, 253, 68);
     const ring = new UiSprite(p, skin.circle.frame, { color: '#f0dfbd' }); ring.place(23, 35, 48, 48);
-    const rl = new UiSprite(p, skin.circleLine.frame, { color: '#b58b5599' }); rl.place(23, 35, 48, 48);
+    const rl = new UiSprite(p, skin.circleLine.frame, { color: '#dfb74999' }); rl.place(23, 35, 48, 48);
     this.avatar = new UiSprite(p, skin.circle.frame); this.avatar.place(25, 37, 44, 44);
     // Keep the 44px avatar box: TRIMMED mode would re-apply the 340px bust
     // frame's native size when update() swaps spriteFrames.
@@ -215,7 +215,7 @@ class GearDrawer extends Drawer {
   }
   plate: UiSprite;
   private tile(skin: UiSkin, i: number, rowY: number, idBase: string) {
-    const g = rectNode(this.root, skin, 30 + i * 62, rowY, 56, 60, '#faf0db99', '#92734f99', true);
+    const g = rectNode(this.root, skin, 30 + i * 62, rowY, 56, 60, '#faf0db99', '#dfb74999', true);
     const icon = new UiIcon(g, skin, (this as any).assetsRef, 35); icon.node.setPosition(28, -24);
     const label = new UiLabel(g, { size: 9, align: 'center', sans: (this as any).fontsRef.sans }); label.place(28, 51);
     const dot = new UiSprite(g, skin.circle.frame, { color: '#c84b27' }); dot.place(3.5, 3.5, 9, 9); dot.node.active = false;
@@ -228,7 +228,7 @@ class GearDrawer extends Drawer {
     const apply = (tile: any, t: any, slotName: string | null, idx: number) => {
       const item = t.item;
       (tile.bg.children[0] as any).getComponent(Sprite).color = col(item ? M.QUALITY[item.tier].color + '28' : '#faf0db99');
-      (tile.bg.children[1] as any).getComponent(Sprite).color = col((item ? M.QUALITY[item.tier].color : '#92734f') + '99');
+      (tile.bg.children[1] as any).getComponent(Sprite).color = col((item ? M.QUALITY[item.tier].color : '#dfb749') + '99');
       tile.icon.set(item?.slot || (slotName ? M.SLOTS[idx] : 'robe'), 35, item ? M.QUALITY[item.tier].color : '#92734f', item ? item.tier : null);
       tile.label.set(item ? (slotName ? `${slotName}` : `${item.level}级 · 新`) : (slotName ? slotName : '待拾获'), '#423224');
       tile.label.node.active = !!(item || slotName);
@@ -256,12 +256,12 @@ class SkillButtonW {
     this.root.addComponent(UITransform); this.root.parent = p; this.root.setPosition(x, -y);
     const sh = new UiSprite(this.root, skin.circle.frame, { color: '#fff8e7a6' }); sh.place(-r, -r + 3, r * 2, r * 2);
     this.body = new UiSprite(this.root, skin.circleBtn.frame); this.body.place(-r, -r, r * 2, r * 2);
-    this.ring = new UiSprite(this.root, skin.circleLine.frame, { color: '#b58b5533' }); this.ring.place(-r + 4, -r + 4, r * 2 - 8, r * 2 - 8);
+    this.ring = new UiSprite(this.root, skin.circleLine.frame, { color: '#dfb74944' }); this.ring.place(-r + 4, -r + 4, r * 2 - 8, r * 2 - 8);
     this.icon = new UiIcon(this.root, skin, assets, r * 1.25); this.icon.node.setPosition(0, 2);
     this.cd = new UiSprite(this.root, skin.circle.frame, { color: '#fff8e7d0' });
     this.cd.s.fillType = Sprite.FillType.RADIAL; this.cd.s.fillStart = 0.25; this.cd.s.fillCenter.set(0.5, 0.5);
     this.cd.place(-r + 1, -r + 1, r * 2 - 2, r * 2 - 2); this.cd.node.active = false;
-    this.cdPill = rectNode(this.root, skin, 3, r - 18, 29, 18, '#faf0dbeb', '#b58b5566', true); this.cdPill.active = false;
+    this.cdPill = rectNode(this.root, skin, 3, r - 18, 29, 18, '#faf0dbeb', '#dfb74966', true); this.cdPill.active = false;
     this.cdText = new UiLabel(this.cdPill, { size: 11, align: 'center', bold: true, sans: fonts.sans }); this.cdText.place(14.5, 9);
     this.label = new UiLabel(this.root, { size: 10, align: 'center', bold: true, sans: fonts.sans }); this.label.place(0, r + 11);
     this.small = new UiLabel(this.root, { size: 8, align: 'center', color: '#72563d', sans: fonts.sans }); this.small.place(0, -r - 10);
@@ -311,7 +311,7 @@ class MoreDrawer extends Drawer {
     this.close = new UiButton(this.root, skin, fonts, 'battleMoreClose', { x: 324, y: 10, w: 77, h: 40 });
     M.MORE_ENTRIES.forEach(([id, name, icon], i) => {
       const x = 29 + i % 3 * 128, y = 81 + Math.floor(i / 3) * 64;
-      const bg = rectNode(this.root, skin, x, y, 118, 56, '#faf0db99', '#b58b5538');
+      const bg = rectNode(this.root, skin, x, y, 118, 56, '#f4fff1b0', '#dfb74966');
       const ic = new UiIcon(bg, skin, assets, 26); ic.node.setPosition(25, -27);
       const lb = new UiLabel(bg, { size: 12, sans: fonts.sans }); lb.place(47, 27); lb.set(name, '#423224');
       const dot = new UiSprite(bg, skin.circle.frame, { color: '#c84b27' }); dot.place(105, 2.5, 9, 9); dot.node.active = false;
@@ -336,37 +336,35 @@ class MoreDrawer extends Drawer {
 
 class DockW {
   root: Node; gearIcon: UiIcon; gearLabel: UiLabel; mindIcon: UiIcon; skillsLabel: UiLabel; autoLabel: UiLabel;
-  potion: UiButton; moreLabel: UiLabel; gearHit: HitArea; skillsHit: HitArea; moreHit: HitArea;
+  potion: UiButton; more: UiButton; gearHit: HitArea; skillsHit: HitArea;
   gearDot: UiSprite; moreDot: UiSprite;
   constructor(p: Node, skin: UiSkin, fonts: any, ui: any, assets: any) {
     this.root = new Node('dock'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p;
     plate(this.root, skin, 15, 6, 94, 40);
     plate(this.root, skin, 114, 6, 119, 40);
-    plate(this.root, skin, 346, 6, 71, 40);
     this.gearIcon = new UiIcon(this.root, skin, assets, 25); this.gearIcon.node.setPosition(42, -25);
     this.gearLabel = new UiLabel(this.root, { size: 13, sans: fonts.sans }); this.gearLabel.place(64, 25); this.gearLabel.set('装备');
     this.mindIcon = new UiIcon(this.root, skin, assets, 25); this.mindIcon.node.setPosition(131, -25);
     this.skillsLabel = new UiLabel(this.root, { size: 13, sans: fonts.sans }); this.skillsLabel.place(151, 25); this.skillsLabel.set('法诀');
     this.autoLabel = new UiLabel(this.root, { size: 10, color: '#72563d', sans: fonts.sans }); this.autoLabel.place(183, 25);
     this.potion = new UiButton(this.root, skin, fonts, 'battlePotion', { x: 241, y: 4, w: 98, h: 42 });
-    this.moreLabel = new UiLabel(this.root, { size: 13, align: 'center', sans: fonts.sans }); this.moreLabel.place(380, 25); this.moreLabel.set('··· 更多');
+    this.more = new UiButton(this.root, skin, fonts, 'battleMoreToggle', { x: 358, y: 3, w: 46, h: 46 });
     this.gearHit = new HitArea(this.root, ui, 'battleGearToggle', { x: 15, y: 0, w: 94, h: 51 }, () => {});
     this.skillsHit = new HitArea(this.root, ui, 'battleSkillsToggle', { x: 109, y: 0, w: 128, h: 51 }, () => {});
-    this.moreHit = new HitArea(this.root, ui, 'battleMoreToggle', { x: 344, y: 0, w: 73, h: 51 }, () => {});
     this.gearDot = new UiSprite(this.root, skin.circle.frame, { color: '#c84b27' }); this.gearDot.place(97, 3, 9, 9); this.gearDot.node.active = false;
-    this.moreDot = new UiSprite(this.root, skin.circle.frame, { color: '#c84b27' }); this.moreDot.place(405, 3, 9, 9); this.moreDot.node.active = false;
+    this.moreDot = new UiSprite(this.root, skin.circle.frame, { color: '#c84b27' }); this.moreDot.place(398, 3, 9, 9); this.moreDot.node.active = false;
   }
   update(m: any, skin: UiSkin) {
     this.root.setPosition(0, -m.y, 0);
     this.gearIcon.set('robe', 25, '#ffffff', null); this.mindIcon.set('mind', 25, '#ffffff', null);
     this.gearLabel.set('装备', m.gearActive ? '#97501e' : '#423224');
     this.autoLabel.set(m.autoSkills ? '· 自动' : '· 手动', m.autoSkills ? '#49713e' : '#72563d');
-    this.moreLabel.set('··· 更多', m.moreActive ? '#97501e' : '#423224');
+    this.more.set({ label: '更多', kind: m.moreActive ? 'circleSelected' : 'circle', skin });
     this.gearDot.node.active = m.gearUpgrade; this.moreDot.node.active = m.moreUpgrade;
     this.potion.set({ label: `回春丹 ×${m.potions}`, kind: 'secondary', disabled: !m.potionEnabled, skin: skin });
     (this.potion as any).handler = m.onPotion;
-    this.gearHit.action = m.onGear; this.skillsHit.action = m.onSkills; this.moreHit.action = m.onMore;
+    this.gearHit.action = m.onGear; this.skillsHit.action = m.onSkills; this.more.onTap(m.onMore);
   }
 }
 
@@ -471,7 +469,7 @@ class BoonCard {
     this.halo = new UiSprite(this.face, halo);
     new UiSprite(this.face, skin.circleLine.frame, { color: '#f7cd795e' }).place(-46, -120, 92, 92);
     new UiSprite(this.face, skin.circleLine.frame, { color: '#fbe2a833' }).place(-40, -114, 80, 80);
-    const plaque = new UiSprite(this.face, skin.btnSelected.frame, { color: '#684f52' });
+    const plaque = new UiSprite(this.face, skin.draftPlaque.frame, { color: '#684f52' });
     plaque.place(-55, -192, 110, 33);
     plaque.node.setPosition(-55, 192, 10);
     const copy = new UiSprite(this.face, skin.recess.frame, { color: '#ffffffed' });
@@ -670,13 +668,13 @@ class UnleashButton {
   constructor(p: Node, skin: UiSkin, fonts: any, ui: any, x: number, y: number) {
     this.root = new Node('unleashBtn'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
-    this.glow = new UiSprite(this.root, skin.circle.frame, { color: '#b97522' });
+    this.root.setPosition(x + 30, -y - 30);
+    x = y = -30;
+    this.glow = new UiSprite(this.root, skin.circle.frame, { color: '#f5cc59' });
     this.glow.place(x - 4, y - 4, 68, 68);
-    this.glow.s.color = col('#b97522', 0);
-    const disc = new UiSprite(this.root, skin.circle.frame, { color: '#faf0dbd9' });
+    this.glow.s.color = col('#f5cc59', 0);
+    const disc = new UiSprite(this.root, skin.circleBtn.frame);
     disc.place(x + 2, y + 2, 56, 56);
-    const edge = new UiSprite(this.root, skin.circleLine.frame, { color: '#b38a5599' });
-    edge.place(x + 2, y + 2, 56, 56);
     const fn = new Node('unleashFill'); fn.layer = Layers.Enum.UI_2D;
     const ut = fn.addComponent(UITransform);
     ut.setContentSize(64, 64); ut.setAnchorPoint(0.5, 0.5);
@@ -686,7 +684,7 @@ class UnleashButton {
     this.fill.type = Sprite.Type.FILLED;
     this.fill.fillType = Sprite.FillType.RADIAL;
     this.fill.fillRange = 0;
-    this.fill.color = col('#a8864a');
+    this.fill.color = col('#e2b64a');
     this.shadow = new UiLabel(this.root, { size: 15, bold: true, align: 'center', color: '#fff3dd', sans: fonts.sans, onDark: true });
     this.shadow.place(x + 31, y + 31); this.shadow.set('无双');
     this.label = new UiLabel(this.root, { size: 15, bold: true, align: 'center', sans: fonts.sans });
@@ -704,15 +702,15 @@ class UnleashButton {
       txt = '#423224';
     } else {
       this.fill.fillRange = m.ratio;
-      this.fill.color = col(m.ready ? '#b97522' : '#a8864a');
-      txt = m.ready ? '#fff3c4' : '#6b513a';
+      this.fill.color = col(m.ready ? '#ffcb44' : '#e2b64a');
+      txt = m.ready ? '#49391c' : '#36574d';
       if (m.ready) {
         s = 1 + 0.06 * Math.sin(t * 6);
         glowA = 0.22 + 0.18 * Math.sin(t * 6);
       }
     }
     this.root.setScale(s, s, 1);
-    this.glow.s.color = col('#b97522', glowA);
+    this.glow.s.color = col('#f5cc59', glowA);
     this.shadow.set('无双');
     this.label.set('无双', txt);
     this.hit.action = m.tap;
@@ -905,8 +903,7 @@ export class BattleHud {
     // Map button: circle + map icon + hit area (minimap hotspot).
     this.mapRoot = new Node('mapbtn'); this.mapRoot.layer = Layers.Enum.UI_2D;
     this.mapRoot.addComponent(UITransform); this.mapRoot.parent = p;
-    this.mapBtn = new UiSprite(this.mapRoot, this.skin.circle.frame, { color: '#faf0dbdf' }); this.mapBtn.place(290, 99, 44, 44);
-    const ml = new UiSprite(this.mapRoot, this.skin.circleLine.frame, { color: '#b58b555e' }); ml.place(290, 99, 44, 44);
+    this.mapBtn = new UiSprite(this.mapRoot, this.skin.circleBtn.frame); this.mapBtn.place(290, 99, 44, 44);
     this.mapIcon = new UiIcon(this.mapRoot, this.skin, assets, 25); this.mapIcon.node.setPosition(312, -121);
     this.mapHit = new HitArea(this.mapRoot, ui, 'minimap', { x: 287, y: 96, w: 50, h: 50 }, () => ui.open('map'));
     this.pause = new UiButton(p, this.skin, fonts, 'pause', { x: 360, y: 98, w: 49, h: 46 });

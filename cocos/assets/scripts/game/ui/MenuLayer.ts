@@ -54,7 +54,7 @@ export function plate(p: Node, skin: UiSkin, x: number, y: number, w: number, h:
   s.place(x, y, w, h);
   return s;
 }
-export function rule(p: Node, skin: UiSkin, x: number, y: number, w: number, color = '#b58b553b', h = 1) {
+export function rule(p: Node, skin: UiSkin, x: number, y: number, w: number, color = '#dfb74965', h = 1) {
   const s = new UiSprite(p, skin.rrSm.frame, { color }); s.place(x, y - h / 2, w, h); return s;
 }
 export function diamond(p: Node, skin: UiSkin, x: number, y: number, size: number, color: string) {
@@ -93,7 +93,7 @@ export class ItemTile {
     // replaces the legacy 4-sprite cell stack — every leaf costs draw calls.
     this.frame = new UiSprite(l.spr, skin.cell.frame, { sliced: true, color: '#777e9d' }); this.frame.place(x, y, s, s);
     this.icon = new UiIcon(l.ico, skin, assets, s - 5); this.icon.node.setPosition(x + s / 2, -(y + s / 2 - 1));
-    this.emptyD = diamond(l.spr, skin, x + s / 2, y + s / 2, 3, '#b58b552b'); this.emptyD.node.active = false;
+    this.emptyD = diamond(l.spr, skin, x + s / 2, y + s / 2, 3, '#dfb74966'); this.emptyD.node.active = false;
     this.forgeBg = new UiSprite(l.spr, skin.rrSm.frame, { sliced: true, color: '#faf0dbdb' }); this.forgeBg.place(x + s - 24, y + 3, 21, 15);
     this.forgeL = label(l.lab, fonts, 9, '#73431e', 'right'); this.forgeL.place(x + s - 9, y + 11);
     this.compactBg = new UiSprite(l.spr, skin.rrSm.frame, { sliced: true, color: '#fff8e7df' }); this.compactBg.place(x + 3, y + s - 17, s - 6, 14);
@@ -106,7 +106,7 @@ export class ItemTile {
   }
   set(m: any | null) {
     if (!m) {
-      this.frame.tint('#bd9c6d');
+      this.frame.tint('#e2c76d');
       this.icon.node.active = false; this.emptyD.node.active = true;
       this.forgeBg.node.active = this.forgeL.node.active = this.compactBg.node.active = false;
       this.compactL.node.active = this.wornL.node.active = false;
@@ -114,7 +114,7 @@ export class ItemTile {
       return;
     }
     const q = m.color;
-    this.frame.tint(m.tier >= 0 ? q : '#b58b5580');
+    this.frame.tint(m.tier >= 0 ? q : '#dfb74980');
     this.icon.node.active = true; this.emptyD.node.active = false;
     this.icon.set(m.slot, this.size - 5, '#ffffff', m.tier >= 0 ? m.tier : null);
     this.icon.node.children[0].getComponent(Sprite)!.color = col(m.tier >= 0 ? '#ffffffff' : '#ffffff31');
@@ -179,17 +179,17 @@ class NavBar {
   readonly g: Grp;
   private footer: UiSprite;
   private tabs: { icon: UiIcon; label: UiLabel; sel: UiSprite; selLine: UiSprite; hit: HitArea; dot: UiSprite }[] = [];
-  constructor(parent: Node, skin: UiSkin, fonts: any, ui: any, assets: any) {
+  constructor(parent: Node, private skin: UiSkin, fonts: any, ui: any, assets: any) {
     this.g = grp(parent, 'nav');
     const { spr, ico, lab, hit } = this.g;
-    this.footer = new UiSprite(spr, skin.solid.frame, { color: '#e2bf82' });
+    this.footer = new UiSprite(spr, skin.solid.frame, { color: '#f7eed9' });
     plate(spr, skin, 0, 0, W, 65);
-    rule(spr, skin, 0, 1, W, '#a76c36', 2);
-    for (let i = 1; i < 5; i++) diamond(spr, skin, i * W / 5, 27, 5, '#a76c3688');
+    rule(spr, skin, 0, 1, W, '#efcd67');
+    for (let i = 1; i < 5; i++) diamond(spr, skin, i * W / 5, 27, 5, '#e9c456aa');
     for (let i = 0; i < 5; i++) {
       const sel = new UiSprite(spr, skin.btnSelected.frame);
       sel.place(8 + i * W / 5, 5, W / 5 - 16, 53); sel.node.active = false;
-      const selLine = new UiSprite(spr, skin.rrSm.frame, { color: '#a45a23' });
+      const selLine = new UiSprite(spr, skin.rrSm.frame, { color: '#edbf49' });
       selLine.place(29 + i * W / 5, 1, 28, 2); selLine.node.active = false;
       const icon = new UiIcon(ico, skin, assets, 33); icon.node.setPosition(i * W / 5 + W / 10, -20);
       const l = label(lab, fonts, 11.5, '#72563d', 'center'); l.place(i * W / 5 + W / 10, 45);
@@ -203,7 +203,9 @@ class NavBar {
     this.footer.place(0, 3, W, m.height - 3);
     m.tabs.forEach((t: any, i: number) => {
       const w = this.tabs[i];
-      w.sel.node.active = t.selected; w.selLine.node.active = t.selected;
+      w.sel.node.active = true; w.selLine.node.active = t.selected;
+      const frame = (t.selected ? this.skin.btnSelected : this.skin.btnSecondary).frame;
+      if (w.sel.s.spriteFrame !== frame) w.sel.s.spriteFrame = frame;
       w.icon.set(t.icon, 33, '#ffffff', null);
       w.icon.node.children[0].getComponent(Sprite)!.color = col('#ffffff', t.selected ? 1 : 0.65);
       w.label.set(t.label, t.selected ? '#a45a23' : '#72563d');
@@ -281,7 +283,7 @@ class HomeScreen {
     this.classG = grp(this.g.root, 'classes');
     // currency pill
     const cb = new UiSprite(this.profileG.spr, skin.pill.frame, { color: '#faf0dbc9', sliced: true }); cb.place(258, 25, 112, 28);
-    const cl = new UiSprite(this.profileG.spr, skin.pillLine.frame, { color: '#b58b5547', sliced: true }); cl.place(258, 25, 112, 28);
+    const cl = new UiSprite(this.profileG.spr, skin.pillLine.frame, { color: '#dfb74960', sliced: true }); cl.place(258, 25, 112, 28);
     const coinIcon = new UiIcon(this.profileG.ico, skin, assets, 28); coinIcon.node.setPosition(274, -39); coinIcon.set('coins', 28, '#ffffff', null);
     this.coinL = label(this.profileG.lab, fonts, 13, '#423224', 'right'); this.coinL.place(357, 39);
     plate(this.profileG.spr, skin, 18, 175, 145, 149);
@@ -289,8 +291,7 @@ class HomeScreen {
     text(this.profileG.lab, fonts, 10, '#72563d', 30, 227, '武力');
     this.powerL = label(this.profileG.lab, fonts, 28, '#633f20', 'left', true); this.powerL.place(30, 253);
     this.growth = label(this.profileG.lab, fonts, 11, '#6b513a'); this.growth.place(30, 300);
-    const setC = new UiSprite(this.profileG.spr, skin.circle.frame, { color: '#faf0dbc9' }); setC.place(386, 28, 24, 24);
-    const setL = new UiSprite(this.profileG.spr, skin.circleLine.frame, { color: '#6b513a88' }); setL.place(386, 28, 24, 24);
+    const setC = new UiSprite(this.profileG.spr, skin.circleBtn.frame); setC.place(386, 28, 24, 24);
     for (let i = -1; i <= 1; i++) new UiSprite(this.profileG.spr, skin.circle.frame, { color: '#6b513a' }).place(396.8 + i * 5, 38.8, 2.4, 2.4);
     this.setDot = new UiSprite(this.profileG.spr, skin.circle.frame, { color: '#c84b27' }); this.setDot.place(407, 25, 8, 8); this.setDot.node.active = false;
     this.setHit = new HitArea(this.profileG.hit, ui, 'homeSettings', { x: 380, y: 22, w: 36, h: 36 }, () => {});
@@ -329,13 +330,13 @@ class HomeScreen {
     for (let i = 0; i < 3; i++) {
       plate(this.classG.spr, skin, 20 + i * 133, 579, 126, 90);
       const sel = new UiSprite(this.classG.spr, skin.rr.frame, { sliced: true, color: '#d59b510d' }); sel.place(21 + i * 133, 580, 124, 88); sel.node.active = false;
-      const selL = new UiSprite(this.classG.spr, skin.rrLine.frame, { sliced: true, color: '#b76e2d' }); selL.place(21 + i * 133, 580, 124, 88); selL.node.active = false;
+      const selL = new UiSprite(this.classG.spr, skin.rrLine.frame, { sliced: true, color: '#e9bd46' }); selL.place(21 + i * 133, 580, 124, 88); selL.node.active = false;
       const name = label(this.classG.lab, fonts, 22, '#423224', 'center', true); name.place(83 + i * 133, 605);
       const desc = label(this.classG.lab, fonts, 10, '#72563d', 'center'); desc.place(83 + i * 133, 637);
       const hit = new HitArea(this.classG.hit, ui, `class${i}`, { x: 20 + i * 133, y: 579, w: 126, h: 90 }, () => {});
       this.classes.push({ sel, selL, name, desc, hit });
     }
-    this.start = new UiButton(this.g.btn, skin, fonts, 'start', { x: 20, y: 689, w: 392, h: 43 }, { labelParent: this.g.lab, hitParent: this.g.hit });
+    this.start = new UiButton(this.g.btn, skin, fonts, 'start', { x: 20, y: 689, w: 392, h: 43 }, { labelParent: this.g.lab, hitParent: this.g.hit, sweep: true });
     this.note = text(lab, fonts, 10, '#72563d', 216, 754, '本机自动存档 · 无需登录', 'center');
     this.helpL = text(lab, fonts, 10, '#6b513a', 216, 784, '入山小笺   ›', 'center');
     this.helpHit = new HitArea(hit, ui, 'homeHelp', { x: 130, y: 774, w: 172, h: 25 }, () => {});
@@ -420,7 +421,7 @@ class BagScreen {
     text(lab, fonts, 26, '#423224', 77, 42, '行囊', 'left', true);
     text(lab, fonts, 9, '#72563d', 78, 78, '器 藏 山 海 · 锋 芒 自 成');
     const cb = new UiSprite(spr, skin.pill.frame, { color: '#faf0dbc9', sliced: true }); cb.place(300, 23, 112, 28);
-    const cl = new UiSprite(spr, skin.pillLine.frame, { color: '#b58b5547', sliced: true }); cl.place(300, 23, 112, 28);
+    const cl = new UiSprite(spr, skin.pillLine.frame, { color: '#dfb74960', sliced: true }); cl.place(300, 23, 112, 28);
     const ci = new UiIcon(ico, skin, assets, 28); ci.node.setPosition(316, -37); ci.set('coins', 28, '#ffffff', null);
     this.coinL = label(lab, fonts, 13, '#423224', 'right'); this.coinL.place(399, 37);
     rule(spr, skin, 24, 84, 384);
@@ -460,7 +461,7 @@ class BagScreen {
     this.next = new UiButton(btn, skin, fonts, 'pageNext', { x: 385, y: 402, w: 25, h: 26 }, { labelParent: lab, hitParent: hit });
     for (let i = 0; i < 4; i++) {
       const sel = new UiSprite(spr, skin.btnSelected.frame); sel.place(22 + i * 98, 438, 94, 27); sel.node.active = false;
-      const selL = new UiSprite(spr, skin.rrSm.frame, { color: '#a45a23' }); selL.place(51 + i * 98, 465, 36, 2); selL.node.active = false;
+      const selL = new UiSprite(spr, skin.rrSm.frame, { color: '#edbf49' }); selL.place(51 + i * 98, 465, 36, 2); selL.node.active = false;
       const l = label(lab, fonts, 12, '#72563d', 'center'); l.place(69 + i * 98, 450);
       const dot = new UiSprite(spr, skin.circle.frame, { color: '#c84b27' }); dot.place(105 + i * 98, 439, 8, 8); dot.node.active = false;
       const ha = new HitArea(hit, ui, `filter${i}`, { x: 22 + i * 98, y: 436, w: 94, h: 32 }, () => {});
@@ -509,7 +510,9 @@ class BagScreen {
     this.next.set({ label: '›', kind: 'secondary', disabled: m.nextDisabled, skin: this.skin }); (this.next as any).handler = m.nextTap;
     m.tabs.forEach((t: any, i: number) => {
       const w = this.tabs[i];
-      w.sel.node.active = t.selected; w.selL.node.active = t.selected;
+      w.sel.node.active = true; w.selL.node.active = t.selected;
+      const frame = (t.selected ? this.skin.btnSelected : this.skin.btnSecondary).frame;
+      if (w.sel.s.spriteFrame !== frame) w.sel.s.spriteFrame = frame;
       w.l.set(t.label, t.selected ? '#a45a23' : '#72563d');
       w.hit.action = t.tap; w.dot.node.active = !!t.upgrade;
     });
@@ -537,7 +540,7 @@ class VaultScreen {
     text(lab, fonts, 11, '#72563d', 216, 258, '行囊有空位才能取出；也可直接批量分解宝库闲置', 'center');
     for (let i = 0; i < 7; i++) {
       const r1 = new UiSprite(spr, skin.rrSm.frame, { sliced: true, color: '#faf0db' }); r1.place(24, 279 + i * 54, 384, 48);
-      const r2 = new UiSprite(spr, skin.rrSmLine.frame, { sliced: true, color: '#b58b5555' }); r2.place(24, 279 + i * 54, 384, 48);
+      const r2 = new UiSprite(spr, skin.rrSmLine.frame, { sliced: true, color: '#dfb74955' }); r2.place(24, 279 + i * 54, 384, 48);
       const icon = new UiIcon(ico, skin, assets, 30); icon.node.setPosition(49, -(279 + i * 54 + 24));
       const name = label(lab, fonts, 12, '#423224'); name.place(75, 279 + i * 54 + 17);
       const sub = label(lab, fonts, 10, '#72563d'); sub.place(75, 279 + i * 54 + 36);
@@ -647,7 +650,7 @@ class SettingsScreen {
     const { spr, ico, lab, btn, hit } = this.g;
     for (let i = 0; i < 4; i++) {
       const r1 = new UiSprite(spr, skin.rrSm.frame, { sliced: true, color: '#faf0db' }); r1.place(25, 202 + i * 53, 382, 44);
-      const r2 = new UiSprite(spr, skin.rrSmLine.frame, { sliced: true, color: '#b58b5533' }); r2.place(25, 202 + i * 53, 382, 44);
+      const r2 = new UiSprite(spr, skin.rrSmLine.frame, { sliced: true, color: '#dfb74944' }); r2.place(25, 202 + i * 53, 382, 44);
       const l = label(lab, fonts, 14, '#423224'); l.place(42, 202 + i * 53 + 22);
       const b = new UiButton(btn, skin, fonts, `toggle${i}`, { x: 309, y: 202 + i * 53 + 7, w: 84, h: 29 }, { labelParent: lab, hitParent: hit });
       this.rows.push({ l, btn: b });
@@ -722,11 +725,9 @@ class FarmResultScreen {
     this.g = grp(parent, 'farmResult');
     this.shell = new PanelShell(this.g.root, skin, fonts, assets);
     const { spr, lab, btn, hit } = this.g;
-    const a1 = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); a1.place(24, 201, 384, 204);
-    const a2 = new UiSprite(spr, skin.rrLine.frame, { sliced: true, color: '#97501e66' }); a2.place(24, 201, 384, 204);
+    plate(spr, skin, 24, 201, 384, 204);
     for (let i = 0; i < 5; i++) { const l = label(lab, fonts, 14, '#423224'); l.place(40, 230 + i * 33.5); this.l1.push(l); }
-    const b1 = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); b1.place(24, 425, 384, 177);
-    const b2 = new UiSprite(spr, skin.rrLine.frame, { sliced: true, color: '#97501e66' }); b2.place(24, 425, 384, 177);
+    plate(spr, skin, 24, 425, 384, 177);
     for (let i = 0; i < 3; i++) { const l = label(lab, fonts, 14, '#423224'); l.place(40, 452 + i * 32); this.l2.push(l); }
     this.note1 = label(lab, fonts, 12, '#72563d'); this.note1.place(40, 544);
     this.note2 = label(lab, fonts, 12, '#72563d'); this.note2.place(40, 563);
@@ -748,7 +749,7 @@ class FarmResultScreen {
 class DetailScreen {
   readonly g: Grp;
   readonly shade: UiShade;
-  private cardLine: UiSprite; private icon: UiIcon; private title: UiLabel; private sub: UiLabel;
+  private icon: UiIcon; private title: UiLabel; private sub: UiLabel;
   private gain: UiLabel; private setL: UiLabel; private compT: UiLabel;
   private stats: { l: UiLabel; d: UiLabel }[] = [];
   private affixHint: UiLabel; private affixes: UiLabel[] = [];
@@ -760,7 +761,6 @@ class DetailScreen {
     const { spr, ico, lab, btn, hit } = this.g;
     this.shade = new UiShade(spr, skin, '#493522b8');
     plate(spr, skin, 18, 84, 396, 638);
-    this.cardLine = new UiSprite(spr, skin.foil.frame); this.cardLine.place(18, 84, 396, 638);
     ellipse(spr, skin, 113, 276, 63, 16, '#b58b5555');
     this.icon = new UiIcon(ico, skin, assets, 112); this.icon.node.setPosition(113, -229);
     this.title = label(lab, fonts, 21, '#423224', 'left', true); this.title.place(40, 113);
@@ -797,7 +797,6 @@ class DetailScreen {
   }
   update(m: any) {
     this.title.set(m.title, m.color); this.sub.set(m.sub);
-    this.cardLine.tint(m.color + '99');
     this.gain.set(m.gain, m.gainColor); this.setL.set(m.setLine);
     this.icon.set(m.slot, 112, '#ffffff', m.tier);
     this.compT.set(m.compareTitle);
@@ -846,7 +845,6 @@ class ConfirmDialog {
     const { spr, lab, btn, hit } = this.g;
     this.shade = new UiShade(spr, skin, '#493522b8');
     plate(spr, skin, 29, 270, 374, 257);
-    new UiSprite(spr, skin.foil.frame).place(29, 270, 374, 257);
     this.title = label(lab, fonts, 23, '#97501e', 'center', true); this.title.place(216, 308);
     for (let i = 0; i < 4; i++) { const l = label(lab, fonts, 13, '#72563d'); l.place(52, 352 + i * 23); this.msg.push(l); }
     this.yes = new UiButton(btn, skin, fonts, 'confirmYes', { x: 228, y: 454, w: 151, h: 39 }, { labelParent: lab, hitParent: hit });
