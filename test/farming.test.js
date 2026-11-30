@@ -20,7 +20,6 @@ import {
   releaseReservations,
   finishFarming,
 } from "../src/farming.js";
-import { View } from "../src/render.js";
 
 function game(seed = 16) {
   const g = new Game(null, seeded(seed));
@@ -52,8 +51,7 @@ test("farming rejects locked, unsafe, unaffordable and duplicate requests withou
   const before = JSON.stringify(p);
   assert.ok(g.startFarming({ kind: "online" }).error);
   assert.equal(JSON.stringify(p), before);
-});
-test("real online controller moves, uses skills, loots and stops within the reserved budget without clearing quests", () => {
+});test("real online controller moves, uses skills, loots and stops within the reserved budget without clearing quests", () => {
   const g = game(),
     p = g.profile,
     before = p.coins,
@@ -72,8 +70,7 @@ test("real online controller moves, uses skills, loots and stops within the rese
   assert.equal(p.farming.pending, null);
   assert.equal(g.enemies.length, 0);
   assert.ok(p.coins >= 100);
-});
-test("spawn reservations charge once, release despawns and refund unused money exactly once", () => {
+});test("spawn reservations charge once, release despawns and refund unused money exactly once", () => {
   const g = game(),
     p = g.profile,
     before = p.coins;
@@ -97,8 +94,7 @@ test("spawn reservations charge once, release despawns and refund unused money e
   assert.equal(p.coins, before - report.spent);
   assert.equal(finishFarming(p), null);
   assert.equal(p.coins, before - report.spent);
-});
-test("online manual stop, time, danger and full-storage limits preserve money and protected ground gear", () => {
+});test("online manual stop, time, danger and full-storage limits preserve money and protected ground gear", () => {
   for (const reason of ["manual", "time", "danger"]) {
     const g = game(),
       before = g.profile.coins;
@@ -135,8 +131,7 @@ test("online manual stop, time, danger and full-storage limits preserve money an
   assert.equal(restored.returnCamp(), true);
   assert.ok(restored.profile.inventory.some((i) => i.uid === rare.uid));
   assert.equal(restored.inCamp, true);
-});
-test("refresh stops online farming, preserves actual loot and refunds reservations without inventing offline rewards", () => {
+});test("refresh stops online farming, preserves actual loot and refunds reservations without inventing offline rewards", () => {
   const g = game(),
     p = g.profile,
     before = p.coins;
@@ -153,8 +148,7 @@ test("refresh stops online farming, preserves actual loot and refunds reservatio
   const again = new Game(JSON.parse(JSON.stringify(restored.toSave())));
   again.start();
   assert.equal(again.profile.coins, restored.profile.coins);
-});
-test("legacy completed-field migration never charges unaccepted entry or strands a zero-balance character", () => {
+});test("legacy completed-field migration never charges unaccepted entry or strands a zero-balance character", () => {
   const original = game(),
     raw = JSON.parse(JSON.stringify(original.toSave()));
   raw.checkpoint.worldVersion = "legacy";
@@ -176,8 +170,7 @@ test("legacy completed-field migration never charges unaccepted entry or strands
     assert.ok(enemy.defeated);
     assert.ok(resumed.profile.coins > coins);
   }
-});
-test("current checkpoints retain the accepted per-kill price without a second entry fee", () => {
+});test("current checkpoints retain the accepted per-kill price without a second entry fee", () => {
   const paid = game();
   paid.enter(0);
   const balance = paid.profile.coins,
@@ -199,8 +192,7 @@ test("current checkpoints retain the accepted per-kill price without a second en
   free.start();
   assert.equal(free.profile.coins, sponsored.profile.coins);
   assert.equal(free.mission.paid, false);
-});
-test("offline settlement is bounded, snapshot-based, idempotent and adds no simulated time to manual play", () => {
+});test("offline settlement is bounded, snapshot-based, idempotent and adds no simulated time to manual play", () => {
   const g = game(),
     p = g.profile,
     before = p.coins,
@@ -225,8 +217,7 @@ test("offline settlement is bounded, snapshot-based, idempotent and adds no simu
   const balance = cleaned.coins;
   assert.equal(settleOffline(cleaned, start + 30 * 3600 * 1000), null);
   assert.equal(cleaned.coins, balance);
-});
-test("clock rollback yields zero offline encounters and a full store or unsafe snapshot ends conservatively", () => {
+});test("clock rollback yields zero offline encounters and a full store or unsafe snapshot ends conservatively", () => {
   const g = game(),
     p = g.profile;
   beginFarming(p, g.stats, { kind: "offline", stageId: 0 }, 100000);
@@ -238,8 +229,7 @@ test("clock rollback yields zero offline encounters and a full store or unsafe s
   const danger = settleOffline(p, 100000 + 600000);
   assert.equal(danger.kills, 0);
   assert.ok(danger.reason.includes("危险"));
-});
-test("autosell never touches worn, forged, socketed or heaven gear and does not iterate existing inventory", () => {
+});test("autosell never touches worn, forged, socketed or heaven gear and does not iterate existing inventory", () => {
   const g = game(),
     p = g.profile,
     worn = p.inventory[0],
@@ -261,8 +251,7 @@ test("autosell never touches worn, forged, socketed or heaven gear and does not 
     p.inventory.map((i) => i.uid),
     ids,
   );
-});
-test("repeat fields visibly consume entry and creature coins; empty balances cannot earn an unpaid kill", () => {
+});test("repeat fields visibly consume entry and creature coins; empty balances cannot earn an unpaid kill", () => {
   const g = game(),
     p = g.profile,
     before = p.coins;
@@ -281,8 +270,7 @@ test("repeat fields visibly consume entry and creature coins; empty balances can
   assert.equal(p.stats.kills, kills);
   assert.equal(next.hp, 1);
   assert.equal(g.paused, true);
-});
-test("elite and boss upkeep cover guaranteed sale proceeds and all six fields are net sinks over seeded runs", () => {
+});test("elite and boss upkeep cover guaranteed sale proceeds and all six fields are net sinks over seeded runs", () => {
   for (const stage of STAGES) {
     const rules = farmingRules(stage),
       maximum = saleValue({ level: stage.id + 2 }) + 3 + stage.region;
@@ -322,8 +310,7 @@ test("elite and boss upkeep cover guaranteed sale proceeds and all six fields ar
       `region${region}: spent${spent} versus earned${earned}`,
     );
   }
-});
-test("repeat cache and rift entry covers actual objective cash, item sales and repeat victory payouts", () => {
+});test("repeat cache and rift entry covers actual objective cash, item sales and repeat victory payouts", () => {
   for (const stage of STAGES.filter((s) =>
     ["cache", "rift"].includes(s.type),
   )) {
@@ -355,43 +342,6 @@ test("repeat cache and rift entry covers actual objective cash, item sales and r
     );
   }
 });
-test("farming UI is reachable from the map, shows settings and exposes the stop action", () => {
-  const g = game(),
-    noop = () => {},
-    gradient = { addColorStop() {} };
-  const ctx = new Proxy(
-    {
-      measureText: (t) => ({ width: String(t).length * 7 }),
-      createLinearGradient: () => gradient,
-      createRadialGradient: () => gradient,
-    },
-    { get: (o, k) => (k in o ? o[k] : noop) },
-  );
-  const v = new View({ getContext: () => ctx }, g);
-  v.open("map");
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "farmingOpen"));
-  v.open("farming");
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "farmOnline"));
-  assert.ok(v.buttons.some((b) => b.id === "farmOffline"));
-  g.startFarming({ kind: "online" });
-  v.open("farming");
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "farmStop"));
-  g.farmRun.elapsed = FARM_LIMIT - 0.01;
-  g.uiPaused = false;
-  g.update(0.05);
-  v.draw();
-  assert.equal(g.profile.farming.last.elapsed, FARM_LIMIT);
-  assert.equal(v.panel, "farmingResult");
-  assert.ok(v.buttons.some((b) => b.id === "farmResultClose"));
-  assert.ok(!v.buttons.some((b) => b.id === "farmOnline"));
-  v.key("Escape", true);
-  v.draw();
-  assert.equal(v.panel, null);
-  assert.equal(g.profile.farming.last.unread, false);
-});
 test("offline rewards match delivered materials and open a one-time result after resuming", () => {
   const g = game(), p = g.profile;
   const sumGems = (profile) => Object.values(profile.gems).reduce((a, b) => a + b, 0);
@@ -414,9 +364,7 @@ test("offline rewards match delivered materials and open a one-time result after
   assert.ok(report.rewards.ore >= Math.floor(report.kills / 4));
   assert.equal(report.unread, true);
   assert.deepEqual(cleanProfile(resumed.toSave()).farming.last.rewards, report.rewards);
-});
-
-test("online funded kills and actual pickups appear in the settlement ledger", () => {
+});test("online funded kills and actual pickups appear in the settlement ledger", () => {
   const g = game(), p = g.profile;
   const before = { cultivation: p.cultivation, ore: p.ore };
   g.startFarming({ kind: "online", stageId: 0 });
@@ -429,9 +377,7 @@ test("online funded kills and actual pickups appear in the settlement ledger", (
   assert.equal(report.rewards.cultivation, p.cultivation - before.cultivation);
   assert.equal(report.rewards.ore, p.ore - before.ore);
   assert.ok(report.rewards.ore >= 3);
-});
-
-test("offline patrol reaches the cap and settles even with the panel open", () => {
+});test("offline patrol reaches the cap and settles even with the panel open", () => {
   const g = game();
   g.startFarming({ kind: "offline", budget: 1000, seconds: 300 });
   g.uiPaused = true;
@@ -440,9 +386,7 @@ test("offline patrol reaches the cap and settles even with the panel open", () =
   assert.equal(g.profile.farming.pending, null);
   assert.equal(g.profile.farming.last.elapsed, 300);
   assert.equal(g.profile.farming.last.reason, "达到时限");
-});
-
-test("upgrading a higher-level weapon repeatedly creates scaled stone outlays", () => {
+});test("upgrading a higher-level weapon repeatedly creates scaled stone outlays", () => {
   const p = newProfile();
   const weapon = makeItem(p, seeded(16), 24, { slot: "weapon" });
   const opening = 10000;

@@ -14,7 +14,6 @@ import {
 } from "../src/progression.js";
 import { beginFarming, settleOffline } from "../src/farming.js";
 import { seeded } from "../src/world.js";
-import { View } from "../src/render.js";
 function fixture(level = 12) {
   const g = new Game(null, seeded(271));
   g.start();
@@ -52,8 +51,7 @@ test("late unlock migration grants earned supplies once, not encounters or fabri
   assert.equal(q.codex["0:0"].stars, 0);
   assert.equal(q.codex["9:boss"], undefined);
   assert.deepEqual(q.flights, {});
-});
-test("flight training is stage gated, bounded and atomic on invalid or unaffordable requests", () => {
+});test("flight training is stage gated, bounded and atomic on invalid or unaffordable requests", () => {
   const locked = fixture(9);
   const before = JSON.stringify(locked.profile);
   assert.ok(locked.advance("awaken", "leaf").error);
@@ -74,8 +72,7 @@ test("flight training is stage gated, bounded and atomic on invalid or unafforda
   assert.ok(g.advance("awaken", "ember").error);
   assert.equal(JSON.stringify(p), poor);
   assert.ok(g.advance("equipFlight", "__proto__").error);
-});
-test("riding changes actual movement and switching progression never heals by toggling", () => {
+});test("riding changes actual movement and switching progression never heals by toggling", () => {
   const g = fixture(12);
   g.advance("awaken", "leaf");
   g.enter(0, { camp: true });
@@ -101,8 +98,7 @@ test("riding changes actual movement and switching progression never heals by to
   const resumed = new Game(JSON.parse(JSON.stringify(g.toSave())));
   resumed.start();
   assert.equal(resumed.profile.progression.flights.leaf, 1);
-});
-test("one title and researched codex stars stack with equipment, not with other unselected titles", () => {
+});test("one title and researched codex stars stack with equipment, not with other unselected titles", () => {
   const g = fixture(17),
     p = g.profile,
     base = characterStats(p);
@@ -122,8 +118,7 @@ test("one title and researched codex stars stack with equipment, not with other 
   const snapshot = JSON.stringify(p);
   assert.ok(g.advance("research", "0:0").error);
   assert.equal(JSON.stringify(p), snapshot);
-});
-test("codex kill thresholds and region/species records represent actual encounters", () => {
+});test("codex kill thresholds and region/species records represent actual encounters", () => {
   const g = fixture(12),
     p = g.profile;
   for (const e of [{ skin: 2 }, { skin: 3, elite: true }, { boss: true }]) {
@@ -138,8 +133,7 @@ test("codex kill thresholds and region/species records represent actual encounte
   const before = JSON.stringify(p);
   assert.ok(g.advance("research", "2:boss").error);
   assert.equal(JSON.stringify(p), before);
-});
-test("live and estimated offline harvest feed unlocked progression without changing played time", () => {
+});test("live and estimated offline harvest feed unlocked progression without changing played time", () => {
   const g = fixture(12),
     p = g.profile;
   g.enter(0, { freeEntry: true });
@@ -172,8 +166,7 @@ test("live and estimated offline harvest feed unlocked progression without chang
   const saved = JSON.stringify(p);
   settleOffline(p, 100000);
   assert.equal(JSON.stringify(p), saved);
-});
-test("locked progression never applies imported flight or title bonuses", () => {
+});test("locked progression never applies imported flight or title bonuses", () => {
   const g = fixture(9),
     base = characterStats(g.profile);
   g.profile.progression.flight = "leaf";
@@ -183,35 +176,4 @@ test("locked progression never applies imported flight or title bonuses", () => 
   assert.deepEqual(characterStats(g.profile), base);
   assert.equal(progressionUnlocked(g.profile, "flight"), false);
 });
-test("progression panels expose usable flight and codex actions and honest future-system locks", () => {
-  const g = fixture(12),
-    gradient = { addColorStop() {} },
-    noop = () => {};
-  const ctx = new Proxy(
-    {
-      measureText: (t) => ({ width: String(t).length * 7 }),
-      createLinearGradient: () => gradient,
-      createRadialGradient: () => gradient,
-    },
-    { get: (o, k) => (k in o ? o[k] : noop) },
-  );
-  const v = new View({ getContext: () => ctx }, g);
-  v.open("cultivation");
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "tabprogression"));
-  v.open("progression");
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "flightTrain"));
-  v.lateTab = "collection";
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "titlepath"));
-  v.collectionTab = "codex";
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "codexRegion"));
-  assert.ok(v.buttons.some((b) => b.id === "research0:boss"));
-  for (const id of ["sets", "meridians", "trials"]) {
-    v.lateTab = id;
-    v.draw();
-    assert.ok(v.buttons.some((b) => b.id === "lateContinue"));
-  }
-});
+

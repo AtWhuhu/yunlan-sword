@@ -1,0 +1,176 @@
+// Native battle UI coverage — data models (model/hud.js), state machine
+// (model/state.js) and pointer routing (model/input.js). No painter/canvas.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Game } from "../src/engine.js";
+import { UiState, createMirror } from "../cocos/assets/scripts/game/ui/model/state.js";
+import { pointerDown, pointerMove, pointerUp } from "../cocos/assets/scripts/game/ui/model/input.js";
+import {
+  hudModel, objectiveModel, dockModel, gearDrawerModel, skillsModel, moreModel,
+  quickEquipModel, noticesModel, dialogModel, resultModel, wrapTokens,
+  autoHuntModel, pausedModel,
+  objectiveToken, dockY, gearY,
+} from "../cocos/assets/scripts/game/ui/model/hud.js";
+
+function setup() {
+  const g = new Game(null);
+  g.start();
+  const ui = new UiState(g, { viewportHeight: 800 });
+  return { g, ui };
+}
+test("dock toggles gear/more/skills exclusively; gear+more pause, skills does not", () => {
+  const { g, ui } = setup();
+  ui.toggleDrawer("gear");
+  assert.equal(ui.battleGearOpen, true); assert.equal(g.uiPaused, true);
+  ui.toggleDrawer("more");
+  assert.equal(ui.battleGearOpen, false); assert.equal(ui.battleMoreOpen, true);
+  ui.toggleDrawer("skills");
+  assert.equal(ui.battleMoreOpen, false); assert.equal(ui.battleSkillsOpen, true);
+  assert.equal(g.uiPaused, false);
+});
+test("drawer swipe-down closes (input model, shield hotspot)", () => {
+  const { g, ui } = setup();
+  ui.toggleDrawer("gear");
+  ui.registerHotspot({ id: "battleDockShield", x: 13, y: gearY(ui), w: 406, h: 282 });
+  pointerDown(ui, 2, 100, gearY(ui) + 40);
+  assert.equal(ui.drawerTouch?.id, 2);
+  pointerMove(ui, 2, 100, gearY(ui) + 77);
+  assert.equal(ui.battleGearOpen, false);
+  assert.equal(g.uiPaused, false);
+});
+test("tap above open drawer closes it without hitting a hotspot", () => {
+  const { ui } = setup();
+  ui.toggleDrawer("more");
+  pointerDown(ui, 3, 216, 100);
+  assert.equal(ui.battleMoreOpen, false);
+});
+test("more drawer model: 9 entries + 保存并归宗 confirm returns to camp", () => {
+  const { g, ui } = setup();
+  ui.toggleDrawer("more");
+  const m = moreModel(g, ui);
+  assert.equal(m.entries.length, 9);
+  m.onRecall();
+  assert.equal(ui.dialog?.title, "返回宗门");
+  dialogModel(g, ui).onYes();
+  assert.equal(g.inCamp, true);
+});
+test("blocked returnCamp opens bag (recall + dead camp share the rule)", () => {
+  const { g, ui } = setup();
+  g.returnCamp = () => false;
+  ui.toggleDrawer("more");
+  moreModel(g, ui).onRecall();
+  dialogModel(g, ui).onYes();
+  assert.equal(ui.panel, "bag");
+  ui.panel = null;
+  g.mode = "dead"; g.mission.finished = false;
+  resultModel(g, ui).onCamp();
+  assert.equal(ui.panel, "bag");
+});
+test("dock model: potion action, gear/skills/more toggles, upgrade flags", () => {
+  const { g, ui } = setup();
+  let used = 0; const real = g.usePotion.bind(g); g.usePotion = () => { used++; real(); };
+  const m = dockModel(g, ui);
+  assert.equal(m.y, dockY(ui));
+  m.onPotion();
+  assert.equal(used, 1);
+  m.onGear(); assert.equal(ui.battleGearOpen, true);
+  m.onSkills(); assert.equal(ui.battleSkillsOpen, true);
+});
+test("navigate routes to the objective via moveTo", () => {
+  const { g, ui } = setup();
+  let moved = null; const real = g.moveTo.bind(g); g.moveTo = (x, y) => { moved = [x, y]; return real(x, y); };
+  objectiveModel(g, ui).navAction();
+  assert.ok(moved);
+});
+test("auto-hunt model toggles the profile setting and notifies", () => {
+  const { g, ui } = setup();
+  const before = g.profile.settings.autoHunt;
+  autoHuntModel(g, ui).tap();
+  assert.equal(g.profile.settings.autoHunt, !before);
+});
+test("hudModel exposes bars/power/avatar; skillsModel has cooldown fractions", () => {
+  const { g, ui } = setup();
+  const m = hudModel(g);
+  assert.equal(m.hpMax, g.stats.hp);
+  assert.match(m.power, /\d/);
+  const sm = skillsModel(g, ui);
+  assert.equal(sm.skills.length, 4);
+  assert.equal(sm.skills[3].id, "artifact");
+  g.cooldowns[0] = 3;
+  assert.ok(skillsModel(g, ui).skills[0].frac > 0);
+});
+test("gear drawer model: 6 slots + 6 recent tiles with tap→bag/itemId", () => {
+  const { g, ui } = setup();
+  const m = gearDrawerModel(g, ui);
+  assert.equal(m.slots.length, 6); assert.equal(m.recent.length, 6);
+  m.slots[0].tap();
+  assert.equal(ui.panel, "bag");
+});
+test("objective wrap keeps number tokens intact", () => {
+  const tokens = "斩妖 12/20 并抵达灵灯".match(objectiveToken);
+  const lines = wrapTokens(tokens, 60, 13);
+  assert.ok(lines.length > 1);
+  assert.ok(lines.some((l) => l.includes("12/20")) || lines.every((l) => !/\d/.test(l)));
+});
+test("notices model uses battle placement above the dock", () => {
+  const { g, ui } = setup();
+  g.notify("测试通告");
+  const [n] = noticesModel(g, ui);
+  assert.ok(n.y < dockY(ui) && n.y > dockY(ui) - 60 && n.w > 0);
+});
+test("victory result model exposes next/loot/camp; dead exposes recovery actions", () => {
+  const { g, ui } = setup();
+  g.mode = "victory"; g.mission.finished = true; g.mission.claimed = false;
+  const w = resultModel(g, ui);
+  assert.ok(w.won && w.onNext && w.onLoot && w.onCamp);
+  g.mode = "dead"; g.mission.finished = false;
+  const d = resultModel(g, ui);
+  assert.equal(d.actions.length, 4);
+  assert.ok(d.onRetry && d.onCamp && d.onBag);
+});
+test("world tap→moveTo, drag→setMove, y<160/dock zones ignored", () => {
+  const { g, ui } = setup();
+  let moved = null; g.moveTo = (x, y) => { moved = [x, y]; };
+  pointerDown(ui, 9, 216, 400); pointerUp(ui, 9);
+  assert.ok(moved);
+  pointerDown(ui, 10, 216, 500); pointerMove(ui, 10, 216, 560);
+  assert.notDeepEqual([g.move.x, g.move.y], [0, 0]);
+  pointerUp(ui, 10);
+  assert.equal(g.profile.movementHintSeen, true);
+  g.moveTo = () => { throw new Error("no moveTo"); };
+  pointerDown(ui, 11, 216, 100); pointerUp(ui, 11);
+  pointerDown(ui, 12, 216, dockY(ui) + 10); pointerUp(ui, 12);
+});
+test("quickEquip model surfaces offer and equips on tap", () => {
+  const { g, ui } = setup();
+  g.quickEquipOffer = () => ({ item: { uid: "u9", name: "测试灵剑", tier: 3 }, gain: 7 });
+  let equipped = null; g.quickEquip = (uid) => { equipped = uid; };
+  const m = quickEquipModel(g, ui);
+  assert.ok(m && m.label.includes("+7"));
+  m.tap();
+  assert.equal(equipped, "u9");
+});
+test("pause overlay actions; confirm cancel restores unpaused state", () => {
+  const { g, ui } = setup();
+  g.pause(); assert.equal(g.paused, true);
+  pausedModel(g, ui).onResume();
+  assert.equal(g.paused, false);
+  ui.confirm("测试", "消息", () => {});
+  dialogModel(g, ui).onNo();
+  assert.equal(ui.dialog, null); assert.equal(g.uiPaused, false);
+});
+test("open/close mirror keeps TEMP legacy panels in sync", () => {
+  const { ui } = setup();
+  const legacy = { panel: null, itemId: null, dialog: null };
+  const mirror = createMirror();
+  ui.open("bag"); mirror(ui, legacy);
+  assert.equal(legacy.panel, "bag");
+  legacy.panel = null; mirror(ui, legacy);
+  assert.equal(ui.panel, null);
+});
+test("upgrade dots: hasUpgrade drives gear/more badge state", () => {
+  const { g, ui } = setup();
+  ui.hasUpgrade = (a) => a === "bag";
+  const dm = dockModel(g, ui);
+  assert.equal(dm.gearUpgrade, true);
+});

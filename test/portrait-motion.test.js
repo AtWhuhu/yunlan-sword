@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { portraitPoint, createPortraitMotion } from "../src/portrait-motion.js";
+import { portraitPoint } from "../src/visual-data.js";
 
 test("painted idle motion anchors the expression and feet while moving hair, scarf and spear tassel separately", () => {
   for (const index of [0, 1, 2])
@@ -25,15 +25,4 @@ test("painted idle motion anchors the expression and feet while moving hair, sca
     assert.ok(Math.max(...motion) - Math.min(...motion) > 2);
   assert.notDeepEqual(shifts[0], shifts[1]);
   assert.notDeepEqual(shifts[1], shifts[2]);
-});
-test("unavailable offscreen painting falls back to the original portrait without retry loops", () => {
-  let tries = 0;
-  const animation = createPortraitMotion(() => {
-    tries++;
-    return undefined;
-  });
-  const image = { width: 1536 };
-  assert.equal(animation.draw({}, image, 2, 231, 508, 310, 0), false);
-  assert.equal(animation.draw({}, image, 2, 231, 508, 310, 1), false);
-  assert.equal(tries, 1);
 });

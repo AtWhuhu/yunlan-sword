@@ -44,7 +44,7 @@ for(const name of ['world','characters','sound']) {
       compressionType:{wechatgame:'subpackage'},isRemoteBundle:false}},null,2)+'\n');
 }
 await mkdir('cocos/assets/scripts/generated',{recursive:true});
-await build({entryPoints:['scripts/cocos-runtime.mjs'],bundle:true,format:'esm',target:'es2020',
+await build({entryPoints:['scripts/cocos-runtime.mjs'],bundle:true,format:'esm',target:'es2020',minifySyntax:true,minifyWhitespace:true,
   outfile:'cocos/assets/scripts/generated/GameRuntime.ts',metafile:true,
   banner:{js:'// @ts-nocheck\n// Generated from src/: npm run cocos:sync. Do not edit.'}}).then(async result=>{
   const inputs={};

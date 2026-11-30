@@ -26,3 +26,4 @@ cocos/assets/bundles/
 cocos/assets/scripts/generated/
 cocos/runtime-manifest.json
 __pycache__/
+.probe/

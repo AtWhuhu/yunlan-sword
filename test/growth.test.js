@@ -11,7 +11,6 @@ import {
 } from "../src/growth.js";
 import { SLOTS, makeItem } from "../src/equipment.js";
 import { seeded, range } from "../src/world.js";
-import { View } from "../src/render.js";
 
 function fixture(level = 8) {
   const g = new Game(null, seeded(457));
@@ -76,8 +75,7 @@ test("systems unlock through first clears, not kill totals; rejected growth neve
     g.profile.completed.push(level - 2);
     assert.equal(growthUnlocked(g.profile, id), true);
   }
-});
-test("equipped colour sets change actual stats and six-gem kill/crit/dodge effects", () => {
+});test("equipped colour sets change actual stats and six-gem kill/crit/dodge effects", () => {
   const g = fixture(2);
   jewels(g, "ruby", 3);
   const before = characterStats(g.profile);
@@ -103,8 +101,7 @@ test("equipped colour sets change actual stats and six-gem kill/crit/dodge effec
     hp = b.hp;
   g.hitEnemy(a, 10);
   assert.ok(b.hp < hp, "six moon gems add a real secondary hit");
-});
-test("hatching, leveling, starring and deployment spend once, affect power and persist", () => {
+});test("hatching, leveling, starring and deployment spend once, affect power and persist", () => {
   const g = fixture(4),
     p = g.profile,
     power = g.stats.power;
@@ -127,8 +124,7 @@ test("hatching, leveling, starring and deployment spend once, affect power and p
   const untouched = JSON.stringify(p.growth);
   assert.ok(g.grow("petLevel", "ember").error);
   assert.equal(JSON.stringify(p.growth), untouched);
-});
-test("three pets follow and use distinct real offensive, healing and slow skills", () => {
+});test("three pets follow and use distinct real offensive, healing and slow skills", () => {
   for (const id of ["ember", "moss", "mist"]) {
     const g = fixture(4);
     g.grow("hatch", id);
@@ -151,8 +147,7 @@ test("three pets follow and use distinct real offensive, healing and slow skills
       "companion follows the moving player",
     );
   }
-});
-test("three independent artifacts have real skills, cooldowns, upgrades and shape changes", () => {
+});test("three independent artifacts have real skills, cooldowns, upgrades and shape changes", () => {
   for (const id of ["seal", "mirror", "bell"]) {
     const g = fixture(6);
     assert.ok(g.grow("awaken", id).done);
@@ -177,8 +172,7 @@ test("three independent artifacts have real skills, cooldowns, upgrades and shap
       id === "seal" ? 5 : 2,
     );
   }
-});
-test("mind branches enforce prerequisites and budget, change cooldowns and reset without free coins", () => {
+});test("mind branches enforce prerequisites and budget, change cooldowns and reset without free coins", () => {
   const g = fixture(8),
     p = g.profile,
     coins = p.coins;
@@ -199,8 +193,7 @@ test("mind branches enforce prerequisites and budget, change cooldowns and reset
   assert.equal(p.coins, spent);
   assert.deepEqual(p.growth.nodes, {});
   assert.equal(g.stats.skillHaste, 0);
-});
-test("legacy progression gets one catch-up grant; repeated loads do not refill spent materials", () => {
+});test("legacy progression gets one catch-up grant; repeated loads do not refill spent materials", () => {
   const g = fixture(4),
     raw = JSON.parse(JSON.stringify(g.profile));
   delete raw.growth;
@@ -214,32 +207,4 @@ test("legacy progression gets one catch-up grant; repeated loads do not refill s
   assert.equal(checked.growth.nodes.cascade, undefined);
   assert.equal(checked.growth.nodes.shelter, undefined);
 });
-test("growth panels render with working return and actions for all four systems", () => {
-  const g = fixture(),
-    gradient = { addColorStop() {} },
-    noop = () => {};
-  const ctx = new Proxy(
-    {
-      measureText: (t) => ({ width: String(t).length * 7 }),
-      createLinearGradient: () => gradient,
-      createRadialGradient: () => gradient,
-    },
-    { get: (o, k) => (k in o ? o[k] : noop) },
-  );
-  const v = new View({ getContext: () => ctx }, g);
-  v.open("growth");
-  for (const [id, action] of [
-    ["gems", "growthSocket"],
-    ["pets", "petHatch"],
-    ["artifacts", "artifactAwaken"],
-    ["mind", "mindedge"],
-  ]) {
-    v.growthTab = id;
-    v.draw();
-    assert.ok(v.buttons.some((b) => b.id === "closePanel"));
-    assert.ok(
-      v.buttons.some((b) => b.id === action),
-      id,
-    );
-  }
-});
+

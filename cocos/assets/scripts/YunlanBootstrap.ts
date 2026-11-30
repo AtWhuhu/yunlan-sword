@@ -1,12 +1,15 @@
 import { _decorator, Component, Node, Canvas, Camera, UITransform, Layers, Color, view,
   ResolutionPolicy, assetManager, ImageAsset, Texture2D, Font, AudioClip, AudioSource,
   input, Input, EventTouch, EventKeyboard, KeyCode, Label, Vec2, EffectAsset, resources as nativeResources,
-  game as lifecycle, Game as CocosGame, sys } from 'cc';
-import { Game, View, AudioMixer, cleanProfile, portraitPoint, W, H } from './generated/GameRuntime';
+  game as lifecycle, Game as CocosGame, sys, director, Director } from 'cc';
+import { Game, AudioMixer, cleanProfile, W, H } from './generated/GameRuntime';
 import { resources } from './generated/Resources';
-import { DrawContext, point } from './native/DrawContext.js';
+import { UiState } from './game/ui/model/state.js';
+import { BattleHud } from './game/ui/BattleHud';
+import { MenuLayer } from './game/ui/MenuLayer';
+import { pointerDown, pointerMove, pointerUp, pointerCancel } from './game/ui/model/input.js';
 import { readSave, writeSave } from './native/SaveBridge.js';
-import { CocosRenderer } from './native/CocosRenderer';
+import { BattleLayer } from './game/battle/BattleLayer';
 const { ccclass } = _decorator;
 const wxPlatform=()=> (globalThis as any).wx;
 function load<T>(bundle:any,path:string,type:any):Promise<T> {
@@ -18,20 +21,27 @@ function loadBundle(name:string):Promise<any> {
 @ccclass('YunlanBootstrap')
 export class YunlanBootstrap extends Component {
   private simulation:any;
-  private screen:any;
-  private renderer:CocosRenderer|null=null;
+  private quality={lowQuality:false,slowFrames:0,pin:false};
+  private battle:BattleLayer|null=null;
   private mixer:any;
   private ready=false;
   private resumed=false;
   private storageFailed=false;
   private viewportHeight=H;
-  private displayRoot:Node|null=null;
+  private uiVm:any=null;
+  private uiLayer:BattleHud|null=null;
+  private menuLayer:MenuLayer|null=null;
+  private uiRoot:Node|null=null;
   private camera:Camera|null=null;
   private clips=new Map<string,AudioClip>();
   private audioNodes:Node[]=[];
   private assets:any={error:false,headingFont:'Cloudwake Serif'};
   private loading:Label|null=null;
   private touchLocation=new Vec2();
+  private frameMs:number[]=[];
+  private fullMs:number[]=[];
+  private frameStart=0;
+  private gates={battle:true,hud:true,menu:true};
   async onLoad() {
     this.createDisplay();this.bindInput();
     try {
@@ -40,42 +50,39 @@ export class YunlanBootstrap extends Component {
         const image=await load<ImageAsset>(bundles[res.bundle],res.path,ImageAsset),texture=new Texture2D();texture.image=image;
         this.assets[key]={texture,width:image.width,height:image.height};
       }));
-      const [sans,serif,lighting]=await Promise.all([
+      const [sans,serif,lighting,sway]=await Promise.all([
         load<Font>(bundles.characters,'sans',Font),load<Font>(bundles.characters,'serif',Font),
         load<EffectAsset>(nativeResources,'battle-lighting',EffectAsset).catch(()=>undefined),
+        load<EffectAsset>(nativeResources,'actor-sway',EffectAsset).catch(()=>undefined),
       ]);
       await new Promise<void>((resolve,reject)=>bundles.sound.loadDir('',AudioClip,(error:any,clips:AudioClip[])=>{
         if(error){reject(error);return;}for(const clip of clips)this.clips.set(clip.name,clip);resolve();
       }));
-      this.renderer=new CocosRenderer(this.displayRoot!,sans,serif,lighting,this.assets.terrain);
-      const context=new DrawContext(this.renderer,this.renderer.lightingEnabled);
-      this.assets.portraitMotion={draw:(ctx:any,image:any,index:number,x:number,bottom:number,height:number,time:number,alpha=1)=>{
-        if(!image?.width)return false;
-        // The original painted pixels, deformed by the same local idle rig.
-        // 128 ordinary Cocos Sprite quads batch together; no offscreen Canvas.
-        for(let row=0;row<16;row++)for(let col=0;col<8;col++){
-          const sx=col*64,sy=row*64;
-          const points=[[sx,sy],[sx+64,sy],[sx,sy+64],[sx+64,sy+64]].map(([px,py])=>{
-            const p=portraitPoint(index,px,py,Math.floor(time*24)/24);
-            return point(ctx.state.matrix,x-height/4+p.x/512*height/2,bottom-height*.94+p.y/1024*height);
-          });
-          this.renderer!.emit({kind:'image',image,source:{x:index*512+sx,y:sy,w:64,h:64},points,
-            alpha:ctx.globalAlpha*alpha,blend:ctx.globalCompositeOperation,clips:ctx.state.clips});
-        }
-        return true;
-      }};
       let saved=null;
       try{saved=readSave(sys.localStorage,wxPlatform());}catch{this.storageFailed=true;}
       this.simulation=new (Game as any)(saved);
-      // This logical drawing surface is not a DOM or WeChat Canvas. The native
-      // renderer consumes every instruction through Cocos' normal render loop.
-      this.screen=new (View as any)({getContext:()=>context},this.simulation,this.assets);
-      this.screen.touch=true;
       this.mixer=new (AudioMixer as any)(()=>this.createAudio(),()=>this.simulation.profile?.settings||{},'');
+      // Native retained-mode battlefield below the retained-mode UI layer.
+      const canvasNode=(this.node.getChildByName('Game Canvas'))!;
+      this.battle=new BattleLayer(canvasNode,this.assets,sans,{lighting,sway});
+      this.uiVm=new (UiState as any)(this.simulation,{touch:true,viewportHeight:this.viewportHeight});
+      this.uiVm.ready=()=>this.ready;
+      this.uiVm.assets=this.assets;
+      // Design-surface origin: top-left, y-down, 0..432 x 0..viewportHeight.
+      this.uiRoot=new Node('native-ui');this.uiRoot.layer=Layers.Enum.UI_2D;
+      this.uiRoot.addComponent(UITransform);this.uiRoot.parent=canvasNode;
+      this.uiLayer=new BattleHud(this.uiRoot,this.assets,{sans,serif},this.uiVm,this.battle.textures,null as any);
+      this.menuLayer=new MenuLayer(this.uiRoot,this.assets,{sans,serif},this.uiVm,this.battle.textures,(this.uiLayer as any).skin);
+      
       this.resize();this.ready=true;this.loading?.node.destroy();this.loading=null;
       if(this.storageFailed)this.simulation.notify('本机存档读取失败，请导入备份');
-      // Deliberately separate from the legacy preview marker.
-      (globalThis as any).__YUNLAN_COCOS__={version:'0.9.0-cocos',creator:'3.8.8',backend:'native-nodes'};
+      (globalThis as any).__YUNLAN_COCOS__={version:'1.0.0-cocos',creator:'3.8.8',backend:'native-nodes',
+        debug:{game:this.simulation,screen:this.uiVm,battle:this.battle,ui:this.uiRoot,uiVm:this.uiVm,uiLayer:this.uiLayer,menuLayer:this.menuLayer,quality:this.quality,stats:()=>this.debugStats(),
+          gates:this.gates,sceneStats:()=>this.sceneStats()}};
+      director.on(Director.EVENT_AFTER_DRAW,()=>{
+        const ms=performance.now()-this.frameStart;
+        this.fullMs.push(ms);if(this.fullMs.length>240)this.fullMs.shift();
+      },this);
     } catch(error) {
       console.error('Creator resources failed to load',error);
       this.showLoadError();
@@ -88,8 +95,6 @@ export class YunlanBootstrap extends Component {
     this.camera=cameraNode.addComponent(Camera);this.camera.projection=Camera.ProjectionType.ORTHO;
     this.camera.near=0.1;this.camera.far=2000;this.camera.visibility=Layers.Enum.UI_2D;
     this.camera.clearColor=new Color(23,30,52,255);canvas.cameraComponent=this.camera;
-    this.displayRoot=new Node('Approved Interface');this.displayRoot.layer=Layers.Enum.UI_2D;
-    this.displayRoot.addComponent(UITransform);this.displayRoot.parent=canvasNode;
     const loadingNode=new Node('Loading');loadingNode.layer=Layers.Enum.UI_2D;loadingNode.parent=canvasNode;
     loadingNode.addComponent(UITransform);this.loading=loadingNode.addComponent(Label);
     this.loading.string='山门启卷…';this.loading.fontSize=24;this.loading.color=new Color(239,176,155,255);
@@ -100,22 +105,23 @@ export class YunlanBootstrap extends Component {
     this.viewportHeight=Math.max(H,size.height/Math.max(1,size.width)*W);
     view.setDesignResolutionSize(W,this.viewportHeight,ResolutionPolicy.SHOW_ALL);
     if(this.camera)this.camera.orthoHeight=this.viewportHeight/2;
-    this.displayRoot?.setPosition(-W/2,this.viewportHeight/2,0);
-    if(this.screen){
+    this.uiRoot?.setPosition(-W/2,this.viewportHeight/2,0);
+    if(this.uiVm){
       const wx=wxPlatform(),windowHeight=(wx?.getWindowInfo?.()??wx?.getSystemInfoSync?.())?.windowHeight;
       const capsule=wx?.getMenuButtonBoundingClientRect?.();
-      this.screen.topPad=windowHeight&&capsule?.bottom?
+      this.uiVm.topPad=windowHeight&&capsule?.bottom?
         Math.max(0,Math.min(this.viewportHeight-H,capsule.bottom*this.viewportHeight/windowHeight+4-22)):0;
-      this.screen.viewportHeight=this.viewportHeight;this.simulation.viewportHeight=this.viewportHeight;this.screen.releaseInputs();
+      this.uiVm.viewportHeight=this.viewportHeight;this.simulation.viewportHeight=this.viewportHeight;this.uiVm.releaseInputs();
     }
   };
   private touch=(e:EventTouch,phase:string)=>{
     if(!this.ready)return;
     const p=e.getUILocation(this.touchLocation),y=this.viewportHeight-p.y,id=e.getID();
-    if(phase==='start'){this.mixer.unlock();this.mixer.resume();this.screen.pointerDown(id,p.x,y);}
-    else if(phase==='move')this.screen.pointerMove(id,p.x,y);
-    else if(phase==='cancel')this.screen.pointerCancel(id);
-    else this.screen.pointerUp(id);
+    const t=this.uiVm;if(!t)return;
+    if(phase==='start'){this.mixer.unlock();this.mixer.resume();pointerDown(t,id,p.x,y);}
+    else if(phase==='move')pointerMove(t,id,p.x,y);
+    else if(phase==='cancel')pointerCancel(t,id);
+    else pointerUp(t,id);
     if(phase!=='move')this.events();
   };
   private touchStart=(e:EventTouch)=>this.touch(e,'start');
@@ -127,11 +133,11 @@ export class YunlanBootstrap extends Component {
     const name=(KeyCode as any)[e.keyCode];
     const code=/^[A-Z]$/.test(name)?'Key'+name:/^DIGIT_\d$/.test(name)?'Digit'+name.slice(-1):
       ({ARROW_UP:'ArrowUp',ARROW_DOWN:'ArrowDown',ARROW_LEFT:'ArrowLeft',ARROW_RIGHT:'ArrowRight',SPACE:'Space',ENTER:'Enter',ESCAPE:'Escape'} as any)[name];
-    if(code){if(down){this.mixer.unlock();this.mixer.resume();}this.screen.key(code,down);this.events();}
+    if(code){if(down){this.mixer.unlock();this.mixer.resume();}this.uiVm?.key(code,down);this.events();}
   };
   private keyDown=(e:EventKeyboard)=>this.key(e,true);
   private keyUp=(e:EventKeyboard)=>this.key(e,false);
-  private hide=()=>{if(!this.ready)return;this.screen.releaseInputs();if(this.simulation.mode==='playing'&&!this.simulation.paused)this.simulation.pause();this.persist();this.mixer.suspend();};
+  private hide=()=>{if(!this.ready)return;this.uiVm?.releaseInputs();if(this.simulation.mode==='playing'&&!this.simulation.paused)this.simulation.pause();this.persist();this.mixer.suspend();};
   private show=()=>{if(this.ready){this.resumed=true;this.mixer.resume();}};
   private bindInput() {
     input.on(Input.EventType.TOUCH_START,this.touchStart,this);input.on(Input.EventType.TOUCH_MOVE,this.touchMove,this);
@@ -176,8 +182,8 @@ export class YunlanBootstrap extends Component {
     try{
       if(data.length>1024*1024)throw Error('Large save');
       const profile=cleanProfile(JSON.parse(data));if(!profile)throw Error('Invalid save');
-      this.screen.confirm('导入存档','以所选存档替换本机进度，确认前可先取消并导出当前存档。',()=>{
-        this.simulation.loadProfile(profile);this.screen.close();this.mixer.scene('camp');this.persist();
+      this.uiVm.confirm('导入存档','以所选存档替换本机进度，确认前可先取消并导出当前存档。',()=>{
+        this.simulation.loadProfile(profile);this.uiVm.close();this.mixer.scene('camp');this.persist();
         this.simulation.notify('存档导入成功，点击继续历练');
       });
     }catch{this.simulation.notify('无法识别这个存档文件');}
@@ -195,11 +201,88 @@ export class YunlanBootstrap extends Component {
     if(this.loading)this.loading.string='载入失败，请重新打开';
     const wx=wxPlatform();if(wx)wx.showModal?.({title:'载入失败',content:'请检查网络后重新打开小游戏',showCancel:false});
   }
+  private debugStats() {
+    const samples=this.frameMs,sorted=[...samples].sort((a,b)=>a-b);
+    const full=this.fullMs,fsorted=[...full].sort((a,b)=>a-b);
+    let nodes=0;const count=(node:Node)=>{nodes++;for(const child of node.children)count(child);};
+    if(this.node)count(this.node);
+    return {
+      drawCalls:director.root?.device.numDrawCalls??0,
+      frameMs:samples.length?samples.reduce((a,b)=>a+b,0)/samples.length:0,
+      frameP95:sorted.length?sorted[Math.min(sorted.length-1,Math.floor(sorted.length*.95))]:0,
+      frameFull:full.length?full.reduce((a,b)=>a+b,0)/full.length:0,
+      frameFullP95:fsorted.length?fsorted[Math.min(fsorted.length-1,Math.floor(fsorted.length*.95))]:0,
+      nodes,
+    };
+  }
   update(dt:number) {
     if(!this.ready)return;
-    this.renderer!.trackPerformance(dt,this.simulation.active&&!this.simulation.inCamp,this.resumed);
+    const start=performance.now();
+    const battling=this.simulation.active&&!this.simulation.inCamp;
+    if(battling&&!this.resumed){const q=this.quality;
+      if(!q.pin)q.slowFrames=dt>1/29?q.slowFrames+1:Math.max(0,q.slowFrames-1);
+      if(q.slowFrames>=60)q.lowQuality=true;}
     this.resumed=false;
-    this.simulation.update(Math.min(.05,dt));this.screen.draw();this.renderer!.endFrame();this.events();
+    this.simulation.update(Math.min(.05,dt));
+    const battle=this.battle,worldOn=this.simulation.mode==='playing'&&!this.uiVm?.panel&&this.gates.battle;
+    if(battle){battle.clipNode.active=worldOn;if(worldOn)battle.sync(this.simulation,this.viewportHeight,dt,this.quality.lowQuality);}
+    if(this.uiVm){
+      this.uiVm.viewportHeight=this.viewportHeight;
+      if(this.uiLayer){this.uiLayer.enabled=this.gates.hud;this.uiLayer.update();}
+      if(this.menuLayer){this.menuLayer.enabled=this.gates.menu;this.menuLayer.update();}
+    }
+    this.events();
+    this.frameMs.push(performance.now()-start);
+    if(this.frameMs.length>240)this.frameMs.shift();
+  }
+  // Per-frame renderable census for drawcall attribution (probe/debug only).
+  // Walks the scene in sibling order and estimates batches by counting
+  // texture/material transitions between consecutive leaves — the same rule
+  // Cocos' 2D batcher applies.
+  private sceneStats() {
+    const texIds=new Map<object,number>(),matIds=new Map<object,number>();
+    const texId=(o:any)=>{if(!o)return 0;if(!texIds.has(o))texIds.set(o,texIds.size+1);return texIds.get(o)};
+    const matId=(o:any)=>{if(!o)return 0;if(!matIds.has(o))matIds.set(o,matIds.size+1);return matIds.get(o)};
+    const leaves:any[]=[];
+    const counts:any={labels:{},graphics:0,masks:0,particles:0};
+    const walk=(node:Node,rootName:string,depth:number,deep:string)=>{
+      const rn=depth===3?node.name:rootName;
+      if(depth===5)deep=node.name;
+      if(!node.activeInHierarchy)return;
+      const sprite=node.getComponent('cc.Sprite') as any;
+      const label=node.getComponent('cc.Label') as any;
+      const graphics=node.getComponent('cc.Graphics');
+      const mask=node.getComponent('cc.Mask');
+      const ps=node.getComponent('cc.ParticleSystem2D') as any;
+      const r2=deep||rn;
+      if(mask&&mask.enabledInHierarchy){counts.masks++;leaves.push({r:r2,k:'m',t:'mask',m:'mask'});}
+      if(ps&&ps.enabledInHierarchy)counts.particles++;
+      if(graphics&&graphics.enabledInHierarchy)leaves.push({r:r2,k:'g',t:'gfx',m:matId((graphics as any).getMaterial(0))});
+      if(ps&&ps.enabledInHierarchy&&ps.spriteFrame)leaves.push({r:r2,k:'p',t:texId(ps.spriteFrame.texture),m:matId(ps.getMaterial(0))});
+      if(label&&label.enabledInHierarchy&&label.string){
+        const key=[label.font?.name||'sys',label.fontSize,label.isBold?1:0,label.cacheMode,label.enableOutline?1:0].join('|');
+        counts.labels[key]=(counts.labels[key]||0)+1;
+        leaves.push({r:r2,k:'l',t:'labf:'+texId(label.font||'sys'),m:matId(label.getMaterial(0)),n:node.name});
+      } else if(sprite&&sprite.enabledInHierarchy&&sprite.spriteFrame){
+        leaves.push({r:r2,k:'s',t:texId(sprite.spriteFrame.texture),m:matId(sprite.customMaterial||sprite.getMaterial(0)),n:node.name});
+      }
+      for(const child of node.children)walk(child,rn,depth+1,deep);
+    };
+    const scene=director.getScene();
+    if(scene)for(const child of scene.children)walk(child,'',0,'');
+    let batches=0,prev='';
+    const perRoot:any={};
+    for(const leaf of leaves){
+      const key=leaf.t+':'+leaf.m;
+      if(key!==prev){batches++;prev=key;}
+      const r=perRoot[leaf.r]||(perRoot[leaf.r]={leaves:0,batches:0,prev:''});
+      r.leaves++;
+      if(key!==r.prev){r.batches++;r.prev=key;}
+      delete (r as any).prev;
+    }
+    return {batches,leaves:leaves.length,textures:texIds.size,materials:matIds.size,
+      masks:counts.masks,graphics:counts.graphics,particles:counts.particles,
+      labels:counts.labels,perRoot,seq:leaves.map(l=>l.r+'/'+l.k+l.t+'m'+l.m)};
   }
   onDestroy() {
     this.persist();
@@ -207,7 +290,7 @@ export class YunlanBootstrap extends Component {
     input.off(Input.EventType.TOUCH_END,this.touchEnd,this);input.off(Input.EventType.TOUCH_CANCEL,this.touchCancel,this);
     input.off(Input.EventType.KEY_DOWN,this.keyDown,this);input.off(Input.EventType.KEY_UP,this.keyUp,this);
     view.off('canvas-resize',this.resize,this);lifecycle.off(CocosGame.EVENT_HIDE,this.hide,this);lifecycle.off(CocosGame.EVENT_SHOW,this.show,this);
-    this.renderer?.destroy();for(const node of this.audioNodes)node.destroy();
+    for(const node of this.audioNodes)node.destroy();
     for(const asset of Object.values(this.assets) as any[])if(asset?.texture){asset.frame?.destroy();asset.texture.destroy();}
   }
 }

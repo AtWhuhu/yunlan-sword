@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { Game } from "../src/engine.js";
 import { makeItem, bulkSalvageEquipment, equipped } from "../src/equipment.js";
 import { seeded } from "../src/world.js";
-import { View } from "../src/render.js";
 const game = () => {
   const g = new Game(null, seeded(918));
   g.start();
@@ -42,8 +41,7 @@ test("piercing gear reaches and hits five aligned enemies, not just a higher att
   assert.equal(g.projectiles[0].pierce, 5);
   for (let n = 0; n < 18; n++) g.updateProjectiles(0.05);
   assert.equal(group.filter((e) => e.hp < e.maxHP).length, 5);
-});
-test("return-slash gear delays an area hit until the third attack", () => {
+});test("return-slash gear delays an area hit until the third attack", () => {
   const g = game();
   weapon(g, "echo");
   const a = enemy(g, 0, 820),
@@ -57,8 +55,7 @@ test("return-slash gear delays an area hit until the third attack", () => {
   g.updateAreas(0.31);
   assert.ok(a.hp < a.maxHP);
   assert.ok(b.hp < b.maxHP);
-});
-test("pursuit gear creates two tracking blades on a kill and caps recursive triggers", () => {
+});test("pursuit gear creates two tracking blades on a kill and caps recursive triggers", () => {
   const g = game();
   weapon(g, "chase");
   const a = enemy(g, 0, 820, 1),
@@ -79,8 +76,7 @@ test("pursuit gear creates two tracking blades on a kill and caps recursive trig
     ).trait,
     "chase",
   );
-});
-test("bulk salvage previews exact returns through earth grade while preserving crafted, worn and heaven gear", () => {
+});test("bulk salvage previews exact returns through earth grade while preserving crafted, worn and heaven gear", () => {
   const g = game(),
     p = g.profile;
   for (let n = 0; n < 60; n++)
@@ -107,8 +103,7 @@ test("bulk salvage previews exact returns through earth grade while preserving c
   assert.equal(p.ore, ore + plan.ore);
   for (const uid of protectedIDs)
     assert.ok(p.inventory.some((i) => i.uid === uid));
-});
-test("zero spell stamina does not disable dodge; two independent charges refill over time", () => {
+});test("zero spell stamina does not disable dodge; two independent charges refill over time", () => {
   const g = game();
   g.player.stamina = 0;
   assert.ok(g.dodge());
@@ -122,8 +117,7 @@ test("zero spell stamina does not disable dodge; two independent charges refill 
   tick(g, 3);
   assert.equal(g.dodgeCharges, 1);
   assert.ok(g.dodge());
-});
-test("contested lamps always progress, and kills nearby accelerate purification", () => {
+});test("contested lamps always progress, and kills nearby accelerate purification", () => {
   const g = game();
   g.profile.unlocked = 1;
   g.enter(1);
@@ -144,8 +138,7 @@ test("contested lamps always progress, and kills nearby accelerate purification"
   assert.equal(o.progress, before + 2);
   for (let n = 0; n < 54; n++) g.updateMission(1);
   assert.ok(o.done);
-});
-test("legacy battlefield migration carries ground loot and unclaimed boss rewards forward", () => {
+});test("legacy battlefield migration carries ground loot and unclaimed boss rewards forward", () => {
   const g = game();
   g.profile.unlocked = 7;
   g.enter(7);
@@ -162,23 +155,4 @@ test("legacy battlefield migration carries ground loot and unclaimed boss reward
   assert.equal(restored.profile.essence, 2);
   assert.equal(restored.claimVictory(), false);
 });
-test("the stay-and-loot button claims the victory before closing the dialog", () => {
-  const g = game();
-  g.mission.finished = true;
-  g.mode = "victory";
-  const gradient = { addColorStop() {} };
-  const ctx = new Proxy(
-    { measureText: (s) => ({ width: String(s).length * 7 }) },
-    {
-      get: (o, k) =>
-        o[k] || (() => (String(k).startsWith("create") ? gradient : undefined)),
-      set: (o, k, v) => ((o[k] = v), true),
-    },
-  );
-  const v = new View({ getContext: () => ctx }, g, {});
-  v.result();
-  v.buttons.find((b) => b.id === "keepLooting").action();
-  assert.equal(g.mode, "playing");
-  assert.ok(g.mission.claimed);
-  assert.ok(g.profile.completed.includes(0));
-});
+

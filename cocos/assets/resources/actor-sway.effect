@@ -1,0 +1,55 @@
+CCEffect %{
+  techniques:
+  - name: sway
+    passes:
+    - vert: sway-vs:vert
+      frag: sprite-fs:frag
+      depthStencilState: { depthTest: false, depthWrite: false }
+      rasterizerState: { cullMode: none }
+      blendState:
+        targets:
+        - { blend: true, blendSrc: src_alpha, blendDst: one_minus_src_alpha, blendDstAlpha: one_minus_src_alpha }
+      properties:
+        swayParams: { value: [5.0, 1.9, 0.0, 0.0] }
+}%
+
+CCProgram sway-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out highp vec2 uv0;
+  out mediump vec4 color;
+
+  uniform Sway { vec4 swayParams; };
+
+  vec4 vert () {
+    uv0 = a_texCoord;
+    color = a_color;
+    vec3 p = a_position;
+    // a_position.z carries the per-vertex sway weight (1 at the frame's top
+    // edge, 0 at the bottom) written by the QuadSprite assembler — one shared
+    // material for every actor, so all silhouettes merge into one batch.
+    float t = clamp(p.z, 0.0, 1.0);
+    p.z = 0.0;
+    // Phase varies by world position instead of a per-actor material.
+    float phase = fract(abs(p.x) * 0.0317 + abs(p.y) * 0.0139) * 6.2831;
+    float wave = sin(cc_time.x * swayParams.y + phase);
+    p.x += swayParams.x * t * t * wave;
+    p.y *= 1.0 + 0.022 * sin(cc_time.x * swayParams.y * 0.53 + phase * 1.7);
+    return cc_matViewProj * vec4(p, 1.0);
+  }
+}%
+
+CCProgram sprite-fs %{
+  precision mediump float;
+  in highp vec2 uv0;
+  in mediump vec4 color;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+
+  vec4 frag () {
+    return texture(cc_spriteTexture, uv0) * color;
+  }
+}%

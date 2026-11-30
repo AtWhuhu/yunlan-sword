@@ -4,7 +4,6 @@ import { Game, STAGES } from "../src/engine.js";
 import { seeded, makeWorld, pathTo, canStand, range } from "../src/world.js";
 import { makeItem, quickMergeEquipment } from "../src/equipment.js";
 import { newProfile, cleanProfile } from "../src/profile.js";
-import { View } from "../src/render.js";
 
 const fresh = (role = "sword") => {
   const g = new Game(null, seeded(17339));
@@ -121,8 +120,7 @@ test("six realms have different layouts, task order and physically connected obj
     false,
     "the space between islands is not walkable",
   );
-});
-test("boss cannot be one-shot through phase change and its guards must be broken first", () => {
+});test("boss cannot be one-shot through phase change and its guards must be broken first", () => {
   const g = fresh();
   g.profile.unlocked = 7;
   g.enter(7);
@@ -141,8 +139,7 @@ test("boss cannot be one-shot through phase change and its guards must be broken
   assert.equal(g.objective().waypoint, boss);
   g.hitEnemy(boss, 1e8);
   assert.equal(boss.hp, 0);
-});
-test("magnet pickup attracts visible loot; manual gathering works when auto pickup is off", () => {
+});test("magnet pickup attracts visible loot; manual gathering works when auto pickup is off", () => {
   const g = fresh();
   g.enemies = [];
   g.spawnClock = Infinity;
@@ -155,8 +152,7 @@ test("magnet pickup attracts visible loot; manual gathering works when auto pick
   run(g, 2);
   assert.equal(g.drops.length, 0);
   assert.ok(g.profile.inventory.some((i) => i.uid === item.uid));
-});
-test("safe batch merge previews without mutation and protects equipped, forged and socketed gear", () => {
+});test("safe batch merge previews without mutation and protects equipped, forged and socketed gear", () => {
   const p = newProfile("sword", seeded(3));
   p.coins = 10000;
   const add = (options = {}) => {
@@ -195,8 +191,7 @@ test("safe batch merge previews without mutation and protects equipped, forged a
   const empty = JSON.stringify(p);
   assert.equal(quickMergeEquipment(p, true).count, 0);
   assert.equal(JSON.stringify(p), empty);
-});
-test("new drop names have distinct attribute identities and survive save validation", () => {
+});test("new drop names have distinct attribute identities and survive save validation", () => {
   const p = newProfile("sword", seeded(11)),
     r = seeded(9),
     names = new Set();
@@ -208,8 +203,7 @@ test("new drop names have distinct attribute identities and survive save validat
   assert.ok(names.size >= 4);
   const clean = cleanProfile(p);
   assert.deepEqual(clean.inventory, p.inventory);
-});
-test("old-world checkpoints reset only battlefield progress, keeping character possessions", () => {
+});test("old-world checkpoints reset only battlefield progress, keeping character possessions", () => {
   const g = fresh();
   g.profile.coins = 531;
   g.profile.unlocked = 9;
@@ -225,35 +219,4 @@ test("old-world checkpoints reset only battlefield progress, keeping character p
   assert.deepEqual(restored.profile.inventory, saved.inventory);
   assert.equal(restored.profile.coins, 531);
 });
-test("touch UI uses touch instructions and exposes gathering, while keyboard hints remain on desktop", () => {
-  const texts = [],
-    gradient = { addColorStop() {} };
-  const ctx = new Proxy(
-    {
-      measureText: (s) => ({ width: String(s).length * 7 }),
-      fillText: (s) => texts.push(String(s)),
-    },
-    {
-      get: (o, k) =>
-        k in o
-          ? o[k]
-          : String(k).startsWith("create")
-            ? () => gradient
-            : () => {},
-      set: (o, k, v) => ((o[k] = v), true),
-    },
-  );
-  const g = fresh(),
-    v = new View({ getContext: () => ctx }, g, {});
-  v.touch = true;
-  v.battleSkillsOpen=true;
-  v.hud();
-  v.helpScreen();
-  assert.ok(!texts.some((s) => /Q \/|Q ·|E ·|空格|WASD|I 行囊/.test(s)));
-  assert.ok(texts.includes("自动"));
-  assert.ok(texts.some((s) => s.includes("未领悟")));
-  texts.length = 0;
-  v.touch = false;
-  v.helpScreen();
-  assert.ok(texts.some(s=>s.includes("Q / E / F")));
-});
+

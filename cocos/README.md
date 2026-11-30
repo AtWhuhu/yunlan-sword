@@ -1,11 +1,11 @@
 # 云岚剑记 · Cocos Creator 迁移工程
 
-**这是 Cocos Creator 3.8.8（Windows/macOS）源码工程。** 原网页／微信 Canvas 版本仍保留，试玩链接尚未切换到本工程。
+**这是 Cocos Creator 3.8.8（Windows/macOS）源码工程，也是游戏唯一的运行形态。** 旧 Canvas 网页／微信版本已移除。
 
 ## 工程内容
 
 - `assets/scenes/Launch.scene` 是启动场景，挂载 `YunlanBootstrap`。
-- 启动组件使用 Creator 的资源包、节点、Sprite、Graphics、Label、Mask、触摸事件、AudioSource 和生命周期。不是 WebView，也没有把旧游戏画到纹理再显示；`DrawContext` 仅保留原布局的绘制词汇，由原生节点后端执行。
+- 启动组件使用 Creator 的资源包、节点、Sprite、Graphics、Label、Mask、触摸事件、AudioSource 和生命周期。全部为保留节点树：战场由 `game/battle/` 同步，界面由 `game/ui/model/`（cc-free 数据模型）+ `game/ui/`（固定控件树）组成，单一输入路径。
 - `assets/scripts/generated/GameRuntime.ts` 由仓库根目录 `src/` 生成。战斗、掉率、耐久、48道历练、九条养成、挂机经济、旧存档迁移和已批准布局只维护一份。
 - 山云、PNG 图标、独立外层描边和品阶辉光沿用原资产。角色待机沿用原局部变形算法，由 128 个可合批的原生 Sprite 四边形执行；不使用简陋3D替身。
 - 战场用同一束斜光为手绘地面纹理增加凹凸，并将角色和敌人的原始精灵轮廓投射到地面。法诀照亮地表，发光处叠加局部泛光，界面不参与光照。持续低帧率时自动关闭地表凹凸并限制光源数量；材质不可用时沿用原画面。
