@@ -54,6 +54,22 @@ import {
   boonInfo,
 } from "./boons.js";
 import {
+  BURST_MAX,
+  BURST_GAIN,
+  BURST_HIT_THROTTLE,
+  BURST_DURATION,
+  BURST_BUFF,
+  PARRY_INVINCIBLE,
+  PARRY_COOLDOWN,
+  UNLEASH_RADIUS,
+  UNLEASH_DAMAGE,
+  newBurstState,
+  cleanBurstState,
+  burstActive,
+  gainBurst,
+  parryThreat,
+} from "./burst.js";
+import {
   updateGrowthCombat,
   castArtifact,
   growthHit,
@@ -424,6 +440,7 @@ export class Game {
       rewarded: false,
     };
     this.runBoons = !camp && !farming ? newRunBoons() : null;
+    this.burstState = !camp && !farming ? newBurstState() : null;
     this.boonFx = boonEffects(this.runBoons);
     this.boonOffer = null;
     this.fusionBanner = null;
@@ -533,9 +550,11 @@ export class Game {
     this.mission.farm = cp.mission?.farm === true || !!this.farmRun;
     if (this.inCamp || this.mission.farm) {
       this.runBoons = null;
+      this.burstState = null;
     } else {
       this.runBoons = cleanRunBoons(cp.mission?.boons, this.profile.classId);
       if (cp.mission?.boonOfferPending) this.runBoons.queue++;
+      this.burstState = cleanBurstState(cp.mission?.burst);
     }
     this.boonFx = boonEffects(this.runBoons);
     this.boonOffer = null;
@@ -716,6 +735,7 @@ export class Game {
             }
           : null,
         boonOfferPending: !!this.boonOffer,
+        burst: this.burstState ? { gauge: this.burstState.gauge } : null,
       },
       objects: this.world.objects.map((o) => ({ ...o })),
       enemies: this.enemies.filter((e) => e.hp > 0).map((e) => ({ ...e })),
@@ -1076,7 +1096,9 @@ export class Game {
     }
     this.emit("swing", { style: this.profile.classId });
   }
-  lineDamage(origin, angle, length, width, damage, mark = false) {
+  lineDamage(origin, angle, length, width, damage, options = {}) {
+    const { mark = false, forceCrit = false } =
+      typeof options === "boolean" ? { mark: options } : options;
     const dx = Math.cos(angle),
       dy = Math.sin(angle);
     for (const e of this.enemies) {
@@ -1085,7 +1107,7 @@ export class Game {
         forward = x * dx + y * dy,
         side = Math.abs(x * dy - y * dx);
       if (forward > -25 && forward < length && side < width + e.radius)
-        this.hitEnemy(e, damage, { angle, mark });
+        this.hitEnemy(e, damage, { angle, mark, forceCrit });
     }
   }
   radialDamage(x, y, r, damage, slow = 0, secondary = false, mark = false) {
@@ -1571,6 +1593,102 @@ export class Game {
       max: 0.4,
     });
     this.emit("dodge");
+    this.tryParry();
+    return true;
+  }
+  // 凌波破招: a dodge inside a threat window refunds burst gauge, extends
+  // invincibility, and counterattacks the nearest enemy with a forced crit.
+  tryParry() {
+    const b = this.burstState;
+    if (!b || b.parryClock > 0) return false;
+    if (!parryThreat(this.player, this.hazards, this.projectiles, this.enemies))
+      return false;
+    b.parryClock = PARRY_COOLDOWN;
+    this.player.invincible = Math.max(
+      this.player.invincible,
+      PARRY_INVINCIBLE,
+    );
+    gainBurst(b, BURST_GAIN.parry * this.boonFx.burstGain);
+    this.floating("凌波破招", this.player.x, this.player.y, "#f2ecff", true);
+    this.emit("parry");
+    const cls = this.profile.classId;
+    if (cls === "thunder") {
+      for (const t of this.enemies
+        .filter((e) => e.hp > 0 && e.aggro !== "return")
+        .sort((a, b) => range(a, this.player) - range(b, this.player))
+        .slice(0, 3)) {
+        this.effect("lightning", this.player.x, this.player.y, {
+          tx: t.x,
+          ty: t.y,
+          life: 0.22,
+          max: 0.22,
+        });
+        this.hitEnemy(t, this.stats.atk * 1.8, { forceCrit: true });
+      }
+    } else {
+      const t = this.nearest(420);
+      if (!t) return true;
+      const angle = Math.atan2(
+        t.y - this.player.y,
+        t.x - this.player.x,
+      );
+      if (cls === "spear") {
+        this.effect("thrust", this.player.x, this.player.y, {
+          angle,
+          r: 260,
+          life: 0.3,
+          max: 0.3,
+        });
+        this.lineDamage(this.player, angle, 260, 30, this.stats.atk * 2.4, {
+          forceCrit: true,
+        });
+      } else
+        this.shoot(angle, {
+          kind: "sword",
+          damage: this.stats.atk * 2.2,
+          pierce: 6,
+          speed: 760,
+          life: 0.8,
+          forceCrit: true,
+        });
+    }
+    return true;
+  }
+  unleash() {
+    const b = this.burstState;
+    if (
+      !b ||
+      !this.active ||
+      this.inCamp ||
+      this.farmRun ||
+      b.active > 0 ||
+      b.gauge < BURST_MAX
+    )
+      return false;
+    b.gauge = 0;
+    b.active = BURST_DURATION + this.boonFx.burstExtra;
+    this.hitstop = Math.max(this.hitstop, 0.25);
+    this.shake = Math.max(this.shake, 0.35);
+    this.effect("unleash", this.player.x, this.player.y, {
+      r: UNLEASH_RADIUS,
+      life: 0.4,
+      max: 0.4,
+    });
+    this.radialDamage(
+      this.player.x,
+      this.player.y,
+      UNLEASH_RADIUS,
+      this.stats.atk * UNLEASH_DAMAGE,
+    );
+    for (const s of this.projectiles)
+      if (s.owner === "enemy" && range(s, this.player) < UNLEASH_RADIUS)
+        s.life = 0;
+    this.hazards = this.hazards.filter(
+      (h) => !(h.delay > 0 && range(h, this.player) < UNLEASH_RADIUS),
+    );
+    this.collectNearby(true);
+    this.floating("剑意无双", this.player.x, this.player.y, "#ffd98a", true);
+    this.emit("unleash");
     return true;
   }
   usePotion() {
@@ -1619,7 +1737,7 @@ export class Game {
           alarm.push(other);
         }
   }
-  hitEnemy(e, raw, { angle = null, secondary = false, mark = false, shard = false } = {}) {
+  hitEnemy(e, raw, { angle = null, secondary = false, mark = false, shard = false, forceCrit = false } = {}) {
     if (e.hp <= 0) return;
     if (e.aggro === "return") return;
     const idle = e.aggro === "idle";
@@ -1636,13 +1754,17 @@ export class Game {
       }
       return;
     }
+    const burstOn = burstActive(this.burstState);
     const crit =
-      this.random() < this.stats.crit + this.boonFx.critBonus;
+      forceCrit ||
+      this.random() <
+        this.stats.crit + this.boonFx.critBonus + (burstOn ? BURST_BUFF.crit : 0);
     let damage = Math.max(
       1,
       Math.round(
         raw *
           (crit ? this.boonFx.critMult : 1) *
+          (burstOn ? BURST_BUFF.damage : 1) *
           (this.player.shield > 0 ? this.boonFx.furyDamage : 1) *
           (0.94 + this.random() * 0.12),
       ),
@@ -1663,6 +1785,10 @@ export class Game {
       }
     }
     this.recordDamage(e, damage, crit);
+    if (this.burstState && this.burstState.hitClock <= 0) {
+      gainBurst(this.burstState, BURST_GAIN.hit * this.boonFx.burstGain);
+      this.burstState.hitClock = BURST_HIT_THROTTLE;
+    }
     this.burst(e.x, e.y, crit ? "#ffd791" : this.cls.color, crit ? 7 : 4);
     if (this.stats.leech)
       this.player.hp = Math.min(
@@ -1771,6 +1897,12 @@ export class Game {
     this.maxCombo = Math.max(this.combo, this.maxCombo);
     growthKill(this, e);
     if (this.runBoons) noteKill(this.runBoons, e);
+    if (this.burstState)
+      gainBurst(
+        this.burstState,
+        (e.elite || e.boss ? BURST_GAIN.elite : BURST_GAIN.kill) *
+          this.boonFx.burstGain,
+      );
     if (this.boonFx.killBlast) {
       const kb = this.boonFx.killBlast;
       this.effect("seal", e.x, e.y, {
@@ -3181,7 +3313,7 @@ export class Game {
           Math.hypot(e.x - from.x - vx * t, e.y - from.y - vy * t) <
           e.radius + shot.width
         ) {
-          this.hitEnemy(e, shot.damage, { angle: shot.angle, mark: shot.mark, shard: shot.shard });
+          this.hitEnemy(e, shot.damage, { angle: shot.angle, mark: shot.mark, shard: shot.shard, forceCrit: shot.forceCrit });
           shot.hits.push(e.id);
           if (shot.kind === "orb" && shot.boosted) {
             const next = this.enemies.find(
@@ -3354,7 +3486,30 @@ export class Game {
     updateGrowthCombat(this, dt);
     p.invincible = Math.max(0, p.invincible - dt);
     p.dodge = Math.max(0, p.dodge - dt);
-    p.stamina = Math.min(this.stats.stamina, p.stamina + dt * this.stats.regen);
+    const burstOn = burstActive(this.burstState);
+    if (this.burstState) {
+      const b = this.burstState;
+      b.hitClock = Math.max(0, b.hitClock - dt);
+      b.parryClock = Math.max(0, b.parryClock - dt);
+      if (b.active > 0) {
+        b.active -= dt;
+        if (b.active <= 0) {
+          b.active = 0;
+          this.emit("unleashEnd");
+        }
+      }
+      if (
+        b.active <= 0 &&
+        b.gauge >= BURST_MAX &&
+        this.profile?.settings?.autoHunt &&
+        this.nearest(300)
+      )
+        this.unleash();
+    }
+    p.stamina = Math.min(
+      this.stats.stamina,
+      p.stamina + dt * this.stats.regen * (burstOn ? BURST_BUFF.regen : 1),
+    );
     this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
     this.traitClock = Math.max(0, this.traitClock - dt);
     if (this.dodgeCharges < 2) {
@@ -3365,7 +3520,9 @@ export class Game {
       }
     } else this.dodgeRecharge = 0;
     this.potionCooldown = Math.max(0, this.potionCooldown - dt);
-    this.cooldowns = this.cooldowns.map((c) => Math.max(0, c - dt));
+    this.cooldowns = this.cooldowns.map((c) =>
+      Math.max(0, c - dt * (burstOn ? BURST_BUFF.cdRate : 1)),
+    );
     this.meteorCd = Math.max(0, (this.meteorCd || 0) - dt);
     this.autoCastGap = Math.max(0, (this.autoCastGap || 0) - dt);
     this.autoHunt(dt);
@@ -3432,7 +3589,8 @@ export class Game {
       this.attackClock =
         (0.78 * (1 - this.stats.haste)) /
         (1 + this.swordIntent * 0.32) /
-        (1 + (this.player.shield > 0 ? this.boonFx.furyHaste : 0));
+        (1 + (this.player.shield > 0 ? this.boonFx.furyHaste : 0)) /
+        (1 + (burstOn ? BURST_BUFF.haste : 0));
       this.autoAttack();
     }
     this.spawnClock -= dt;

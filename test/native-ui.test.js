@@ -205,3 +205,34 @@ test("boonModel renders the draft cards, fusion badge and tap actions", async ()
   g.fusionBanner = { name: "万剑归宗", life: 1.5 };
   assert.equal(fusionBannerModel(g).text, "合道 · 万剑归宗");
 });
+
+test("unleashModel exposes gauge ratio, ready/active state and hides off-battle", async () => {
+  const { unleashModel } = await import(
+    "../cocos/assets/scripts/game/ui/model/hud.js");
+  const { g, ui } = setup();
+  g.profile.unlocked = 1;
+  g.enter(1);
+  let m = unleashModel(g, ui);
+  assert.ok(m, "burst button model present in mission");
+  assert.equal(m.ratio, 0);
+  assert.equal(m.ready, false);
+  assert.equal(m.activeRemain, 0);
+  g.burstState.gauge = 55;
+  assert.equal(unleashModel(g, ui).ratio, 0.55);
+  g.burstState.gauge = 100;
+  m = unleashModel(g, ui);
+  assert.equal(m.ready, true);
+  m.tap();
+  assert.ok(g.burstState.active > 0, "tap unleashes");
+  m = unleashModel(g, ui);
+  assert.equal(m.ready, false);
+  assert.ok(m.activeRemain > 0);
+  assert.ok(m.activeTotal >= 8);
+  g.burstState.active = 0;
+  g.enter(0, { camp: true });
+  assert.equal(unleashModel(g, ui), null, "hidden in camp");
+  const farm = setup();
+  farm.g.profile.unlocked = 1;
+  farm.g.enter(1, { farming: true });
+  assert.equal(unleashModel(farm.g, farm.ui), null, "hidden while farming");
+});

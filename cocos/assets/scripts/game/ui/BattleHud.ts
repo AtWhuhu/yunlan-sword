@@ -479,6 +479,62 @@ class BoonOverlay {
   }
 }
 
+// 「无双」 round burst button: base disc + one dedicated RADIAL-filled ring
+// (single batch-break node by design), class-colored while bursting.
+class UnleashButton {
+  root: Node; fill: Sprite; glow: UiSprite; label: UiLabel; shadow: UiLabel; hit: HitArea;
+  constructor(p: Node, skin: UiSkin, fonts: any, ui: any, x: number, y: number) {
+    this.root = new Node('unleashBtn'); this.root.layer = Layers.Enum.UI_2D;
+    this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
+    this.glow = new UiSprite(this.root, skin.circle.frame, { color: '#f2c96b' });
+    this.glow.place(x - 4, y - 4, 68, 68);
+    this.glow.s.color = col('#f2c96b', 0);
+    const disc = new UiSprite(this.root, skin.circle.frame, { color: '#1c2240d9' });
+    disc.place(x + 2, y + 2, 56, 56);
+    const edge = new UiSprite(this.root, skin.circleLine.frame, { color: '#d8c79999' });
+    edge.place(x + 2, y + 2, 56, 56);
+    const fn = new Node('unleashFill'); fn.layer = Layers.Enum.UI_2D;
+    const ut = fn.addComponent(UITransform);
+    ut.setContentSize(64, 64); ut.setAnchorPoint(0.5, 0.5);
+    fn.setPosition(x + 30, -(y + 30), 0); fn.parent = this.root;
+    this.fill = fn.addComponent(Sprite);
+    this.fill.spriteFrame = skin.ring.frame;
+    this.fill.type = Sprite.Type.FILLED;
+    this.fill.fillType = Sprite.FillType.RADIAL;
+    this.fill.fillRange = 0;
+    this.fill.color = col('#a8864a');
+    this.shadow = new UiLabel(this.root, { size: 15, bold: true, align: 'center', color: '#0a0d18', sans: fonts.sans });
+    this.shadow.place(x + 31, y + 31); this.shadow.set('无双');
+    this.label = new UiLabel(this.root, { size: 15, bold: true, align: 'center', sans: fonts.sans });
+    this.label.place(x + 30, y + 30); this.label.set('无双');
+    this.hit = new HitArea(this.root, ui, 'unleash', { x, y, w: 60, h: 60 }, () => {});
+  }
+  update(m: any, t: number) {
+    this.root.active = !!m;
+    this.hit.active = !!m;
+    if (!m) return;
+    let glowA = 0, s = 1, txt = '#c9c3a8';
+    if (m.activeRemain > 0) {
+      this.fill.fillRange = Math.min(1, m.activeRemain / (m.activeTotal || 1));
+      this.fill.color = col(m.color);
+      txt = '#f3eff8';
+    } else {
+      this.fill.fillRange = m.ratio;
+      this.fill.color = col(m.ready ? '#f2c96b' : '#a8864a');
+      txt = m.ready ? '#fff3c4' : '#c9c3a8';
+      if (m.ready) {
+        s = 1 + 0.06 * Math.sin(t * 6);
+        glowA = 0.22 + 0.18 * Math.sin(t * 6);
+      }
+    }
+    this.root.setScale(s, s, 1);
+    this.glow.s.color = col('#f2c96b', glowA);
+    this.shadow.set('无双');
+    this.label.set('无双', txt);
+    this.hit.action = m.tap;
+  }
+}
+
 class PausedOverlay {
   root: Node; resume: UiButton; bag: UiButton; home: UiButton;
   constructor(p: Node, skin: UiSkin, fonts: any) {
@@ -640,7 +696,7 @@ export class BattleHud {
   private interact: UiButton; pickup: UiButton;
   private quick: { root: Node; text: UiLabel; btn: UiButton };
   private notices: NoticeStack; confirm: ConfirmDialog; paused: PausedOverlay;
-  private boons: BoonOverlay;
+  private boons: BoonOverlay; private unleash: UnleashButton;
   private result: ResultScreen; trial: TrialResult; upgrade: UpgradeOverlay;
   constructor(parent: Node, private assets: any, private fonts: { sans: Font | null; serif: Font | null },
     private ui: any, private textures: any, public skin?: UiSkin) {
@@ -687,6 +743,8 @@ export class BattleHud {
     this.trial = new TrialResult(p, this.skin, fonts);
     this.upgrade = new UpgradeOverlay(p, this.skin, fonts, assets, textures);
     this.boons = new BoonOverlay(p, this.skin, fonts, ui);
+    this.unleash = new UnleashButton(p, this.skin, fonts, ui, 356,
+      (ui.viewportHeight || 800) - 72 - 170);
   }
   private mapIcon: UiIcon; private mapRoot: Node;
   update() {
@@ -734,6 +792,7 @@ export class BattleHud {
         (this.quick.btn as any).handler = qm.tap;
       }
     }
+    this.unleash.update(hudOn ? M.unleashModel(g, ui) : null, g.visualTime);
     // Drawers (only one at a time, and only while playing).
     const drawerOn = g.mode === 'playing';
     this.gear.root.active = drawerOn && ui.battleGearOpen;

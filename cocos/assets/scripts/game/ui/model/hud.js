@@ -12,6 +12,7 @@ import { upgradeActive } from "../../../../../../src/upgrade-effects.js";
 import { STAGES } from "../../../../../../src/content.js";
 import { project } from "../../../../../../src/space.js";
 import { boonInfo } from "../../../../../../src/boons.js";
+import { BURST_MAX, BURST_DURATION } from "../../../../../../src/burst.js";
 
 export const C = {
   ink: "#f3eff8", muted: "#b0b2cb", jade: "#b9b6ef", gold: "#efb09b",
@@ -394,4 +395,28 @@ export function fusionBannerModel(g) {
   const b = g.fusionBanner;
   if (!b || b.life <= 0) return null;
   return { text: `合道 · ${b.name}`, alpha: Math.min(1, b.life / 0.6) };
+}
+export function unleashModel(g, ui) {
+  const b = g.burstState;
+  if (
+    !b ||
+    g.mode !== "playing" ||
+    g.paused ||
+    g.inCamp ||
+    g.farmRun ||
+    g.mission?.farm ||
+    ui.panel ||
+    ui.battleGearOpen ||
+    ui.battleMoreOpen ||
+    ui.battleSkillsOpen
+  )
+    return null;
+  return {
+    ratio: Math.min(1, b.gauge / BURST_MAX),
+    ready: b.gauge >= BURST_MAX && b.active <= 0,
+    activeRemain: Math.max(0, b.active),
+    activeTotal: BURST_DURATION + (g.boonFx?.burstExtra || 0),
+    color: g.cls?.color || "#ffd98a",
+    tap: () => g.unleash(),
+  };
 }

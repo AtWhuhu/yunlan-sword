@@ -87,6 +87,11 @@ const SHAPES: [string, number, number, Fill][] = [
     const r = Math.hypot(u - 0.5, v - 0.5) * 2;
     return [255, 255, 255, Math.round(255 * (smooth(0.9, 0.95, r) * (1 - smooth(0.98, 1.0, r)) * 1.3))];
   }],
+  // Donut band for radial-filled progress rings (~5px at 64px).
+  ['ring', 64, 64, (u, v) => {
+    const r = Math.hypot(u - 0.5, v - 0.5) * 2;
+    return [255, 255, 255, Math.round(255 * Math.min(1, smooth(0.76, 0.82, r) * (1 - smooth(0.94, 0.99, r)) * 1.4))];
+  }],
   ['shade', 8, 128, (u, v) => [255, 255, 255, Math.round(255 * (1 - smooth(0, 1, v)))]],
   ['arrow', 16, 12, (u, v) => {
     // Legacy pointer triangle: tip at right, notched tail.

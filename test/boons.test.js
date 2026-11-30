@@ -164,6 +164,8 @@ test("boonEffects is fully neutral at rank zero and scales with rank", () => {
   assert.equal(z.petCdMult, 1);
   assert.equal(z.petDamage, 1);
   assert.equal(z.artifactCdMult, 1);
+  assert.equal(z.burstGain, 1);
+  assert.equal(z.burstExtra, 0);
   assert.equal(z.fusion, null);
   const run = newRunBoons();
   run.ranks = { sw_split: 1, th_chain: 2, cm_crit: 3, sw_orbit: 1 };
@@ -174,4 +176,17 @@ test("boonEffects is fully neutral at rank zero and scales with rank", () => {
   assert.equal(fx.critMult, 2.5);
   run.fusion = { id: "wanjian", name: "万剑归宗" };
   assert.equal(boonEffects(run).fusion, "wanjian");
+});
+
+test("cm_intent joins the shared pool for every class and boosts burst gain/duration", () => {
+  assert.equal(BOONS.length, 22);
+  for (const cls of ["sword", "thunder", "spear"]) {
+    const p = profile(cls);
+    assert.ok(boonPool(newRunBoons(), p).some((b) => b.id === "cm_intent"));
+  }
+  const run = newRunBoons();
+  run.ranks.cm_intent = 2;
+  const fx = boonEffects(run);
+  assert.ok(Math.abs(fx.burstGain - 1.8) < 1e-9);
+  assert.equal(fx.burstExtra, 3);
 });

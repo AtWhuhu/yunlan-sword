@@ -111,6 +111,7 @@ for (let frame = 0; frame < 20 * 60 * minutes; frame++) {
     g.chooseBoon(0);
     continue;
   }
+  g.unleash();
   if (g.mode === "dead") {
     attempts++;
     console.error(

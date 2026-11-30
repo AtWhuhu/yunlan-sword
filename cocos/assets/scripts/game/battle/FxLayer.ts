@@ -222,6 +222,7 @@ export class FxLayer {
     const sizes: Record<string, [number, number]> = {
       land: [26, 5], kill: [22, 4], killElite: [34, 5.5], killBoss: [54, 7],
       bossPhase: [60, 8], pickup: [16, 3], crit: [18, 3], salvage: [20, 3.5],
+      parry: [26, 4],
     };
     for (const b of bursts) {
       let ps = this.bursts.find(p => !p.node.active) ?? null;
@@ -249,7 +250,7 @@ export class FxLayer {
         }
       }
       const [total, size] = sizes[b.preset] || sizes.kill;
-      const c = toColor(b.preset === 'pickup' ? '#ffe9a8' : b.preset === 'salvage' ? '#f2c96b' : colors[0]);
+      const c = toColor(b.preset === 'pickup' ? '#ffe9a8' : b.preset === 'salvage' ? '#f2c96b' : b.preset === 'parry' ? '#f2ecff' : colors[0]);
       ps.totalParticles = total;
       ps.startSize = size * 6; ps.startSizeVar = size * 2;
       ps.endSize = size;

@@ -323,6 +323,10 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432) {
       prim(prims, 'beamTrap', p.x, p.y - 130, bw * 2.4, 260, 0, color + '44', fade);
       if (f.type === 'meteor') blade(prims, p.x, p.y - 95 * (1 - t), 2.7 * (1 - t * 0.28) * 43, Math.PI / 2, 1);
       else lightning(prims, { x: p.x - 16, y: p.y - 265 }, p, g.visualTime, color);
+    } else if (f.type === 'unleash') {
+      const rr = (f.r || 260) * t;
+      ringPrim(prims, p.x, p.y, rr * GROUND.sx, rr * GROUND.sy, color, color + '22', 7 * (1 - t) + 2);
+      ringPrim(prims, p.x, p.y, rr * 0.8 * GROUND.sx, rr * 0.8 * GROUND.sy, '#ffffffcc', null, 2.6 * (1 - t) + 0.8);
     } else {
       ringPrim(prims, p.x, p.y, (f.r || 60) * (0.5 + t) * GROUND.sx, (f.r || 60) * (0.5 + t) * GROUND.sy, color, color + '18', 3.4 * (1 - t) + 1);
     }
@@ -363,6 +367,13 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432) {
       prim(prims, 'ring', hp.x, hp.y + 3, 74 + fp * 8, 30 + fp * 4,
         g.visualTime * 0.7, fc, 0.5 * fp);
       prim(prims, 'soft', hp.x, hp.y + 4, 52, 20, 0, fc, 0.16 * fp);
+    }
+    if (g.burstState?.active > 0) {
+      const bc = g.cls?.color || '#ffd98a';
+      const bp = 0.62 + 0.38 * Math.sin(g.visualTime * 7);
+      prim(prims, 'ring', hp.x, hp.y + 3, 98 + bp * 14, 40 + bp * 7,
+        g.visualTime * 1.3, bc, 0.62 * bp);
+      prim(prims, 'soft', hp.x, hp.y + 4, 78, 30, 0, bc, 0.24 * bp);
     }
     // castLift telegraph handled by castEcho effects; hero lift affects pose only.
   }
@@ -498,6 +509,11 @@ export function burstTriggers(prev, g, pos) {
     if (String(t.text).startsWith('+玄铁')) {
       const p = pos(t.x, t.y);
       out.push({ x: p.x, y: p.y, preset: 'salvage', cls });
+      continue;
+    }
+    if (String(t.text).startsWith('凌波破招')) {
+      const p = pos(t.x, t.y);
+      out.push({ x: p.x, y: p.y, preset: 'parry', cls });
       continue;
     }
     if (String(t.text).startsWith('暴')) {

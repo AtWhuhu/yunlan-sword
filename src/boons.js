@@ -25,6 +25,7 @@ export const BOONS = Object.freeze([
   { id: "cm_crit", cls: null, name: "破境锐锋", desc: "本局暴击率 +14% 且暴击伤害大幅提升", max: 3 },
   { id: "cm_pet", cls: null, name: "灵宠狂化", desc: "上阵灵宠冷却减半且伤害翻倍（已携灵宠才入池）", max: 2, requires: "pet" },
   { id: "cm_artifact", cls: null, name: "法宝共鸣", desc: "本命法宝冷却大幅缩短且范围扩大（已装备法宝才入池）", max: 2, requires: "artifact" },
+  { id: "cm_intent", cls: null, name: "剑意涌泉", desc: "无双剑意积攒翻倍，爆发持续时间延长", max: 3 },
 ]);
 
 const BOON_MAP = Object.freeze(Object.fromEntries(BOONS.map((b) => [b.id, b])));
@@ -206,6 +207,8 @@ export function boonEffects(run) {
     petCdMult: PET_CD[r("cm_pet")] ?? 1,
     petDamage: PET_DMG[r("cm_pet")] ?? 1,
     artifactCdMult: 1 - 0.25 * r("cm_artifact"),
+    burstGain: 1 + 0.4 * r("cm_intent"),
+    burstExtra: 1.5 * r("cm_intent"),
     fusion: run?.fusion?.id ?? null,
     fusionCls: cls,
   };
