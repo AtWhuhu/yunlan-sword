@@ -159,6 +159,10 @@ test("systems unlock through first clears, not kill totals; rejected growth neve
     assert.equal(g.player.stamina, stamina);
     if (id === "seal") assert.equal(g.projectiles.length, 3);
     if (id === "mirror") assert.ok(g.player.shield > 0);
+    if (id !== "seal") {
+      const zone = g.areas[0], visual = g.effects.find(f => f.type === "spin");
+      assert.deepEqual([visual.x, visual.y, visual.r], [zone.x, zone.y, zone.r]);
+    }
     tick(g, 1);
     assert.ok(e.hp < hp, id + " skill must hit");
     g.grow("artifactLevel", id);

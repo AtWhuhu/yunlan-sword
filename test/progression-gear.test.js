@@ -56,8 +56,11 @@ test("all three sets trigger actual chained damage, a stronger blast or dodge sh
     b = g.spawn({ x: g.player.x + 70, y: g.player.y + 10 }),
     c = g.spawn({ x: g.player.x + 80, y: g.player.y - 10 });
   for (const e of [a, b, c]) e.hp = e.maxHP = 10000;
+  const targets = [b, c].map(e => [e.x, e.y]);
   growthHit(g, a, 100, true, false);
   assert.ok(b.hp < 10000 && c.hp < 10000);
+  assert.deepEqual(g.effects.filter(f => f.type === "lightning").map(f => [f.x, f.y, f.tx, f.ty]),
+    targets.map(([x, y]) => [a.x, a.y, x, y]));
   wear(g, "ember");
   const hp = b.hp;
   growthKill(g, a);

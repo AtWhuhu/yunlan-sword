@@ -2,6 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lightningPoints, forkPoints, describeFx, capList, MAX_PARTICLES, MAX_TEXTS, burstTriggers }
   from '../cocos/assets/scripts/game/fx.js';
+import { describeFrame } from '../cocos/assets/scripts/game/sync.js';
+import { CLASSES, Game } from '../src/engine.js';
+import { newProfile } from '../src/profile.js';
+import { GROUND as WORLD, project } from '../src/space.js';
+import { seeded } from '../src/world.js';
 
 const pos = (x, y, z = 0) => ({ x: x * 0.9, y: y * 0.55 - z });
 const GROUND = { sx: 0.9, sy: 0.55, x: 216, y: 400 };
@@ -89,7 +94,40 @@ test('skill channel texts emit legacy pill spec', () => {
   assert.equal(texts[0].y, 184);
 });
 
-test('burstTriggers diffs deaths, landings, pickups; respects cap', () => {
+test('the bright arena recolors combat damage without changing loot or healing text', () => {
+  const g = game({ texts: [
+    { text: '56', channel: 'damage', color: '#fff4d0', x: 10, y: 20, life: 1 },
+    { text: '+3', color: '#b7ffbd', x: 10, y: 20, life: 1 },
+  ] });
+  assert.deepEqual(describeFx(g, pos, GROUND, QUALITY, () => 1, 432, true)
+    .texts.map(t => t.color), ['#ff452f', '#b7ffbd']);
+});
+
+test('cleave ricochet turns from the swept contact and damages the next foe on arrival', () => {
+  const g = new Game(newProfile('sword'));
+  g.enter(0, { freeEntry: true });
+  g.enemies = [
+    { id: 9001, x: g.player.x + 85, y: g.player.y - 8, hp: 100, radius: 10, aggro: 'chase' },
+    { id: 9002, x: g.player.x + 97, y: g.player.y - 99, hp: 100, radius: 10, aggro: 'chase' },
+  ];
+  const [first, second] = g.enemies;
+  g.hitEnemy = (e, amount) => { e.hp -= amount; };
+  g.fireSkill({ id: 'cleave', index: 0, angle: 0, damage: 10, target: first, spread: 1, level: 1 }, true);
+  assert.equal(g.projectiles.length, 5);
+  g.projectiles = [g.projectiles[2]];
+  const [shot] = g.projectiles;
+  g.updateProjectiles(.10);
+  assert.equal(first.hp, 90);
+  assert.equal(second.hp, 100);
+  assert.equal(shot.redirects, 0);
+  assert.equal(shot.x, first.x);
+  assert.ok(shot.angle < -1);
+  g.updateProjectiles(.10);
+  assert.equal(second.hp, 90);
+  assert.ok(g.effects.some(f => f.type === 'skillContact' && f.x === second.x && f.y === second.y));
+});
+
+test('burstTriggers diffs deaths, actual landings, pickups; respects cap', () => {
   const empty = { effects: new Set(), enemies: new Map(), drops: new Map(), bossHp: new Map() };
   const e = { id: 1, x: 50, y: 60, hp: 10, elite: true };
   const g0 = game({ enemies: [e], drops: [{ id: 9, x: 5, y: 5 }] });
@@ -97,10 +135,14 @@ test('burstTriggers diffs deaths, landings, pickups; respects cap', () => {
   assert.equal(r.bursts.length, 0); // seen, not dead yet
   e.hp = 0;
   const g1 = game({ enemies: [e], drops: [],
-    effects: [{ type: 'castEcho', x: 0, y: 0, tx: 30, ty: 20, life: 0.3, max: 0.45 }] });
+    effects: [
+      { type: 'castEcho', spell: 'meteor', x: 0, y: 0, tx: 300, ty: 200, life: 0.3, max: 0.45 },
+      { type: 'meteor', x: 30, y: 20, life: 0.3, max: 0.45 },
+    ] });
   r = burstTriggers(r.next, g1, pos);
   const presets = r.bursts.map(b => b.preset).sort();
   assert.deepEqual(presets, ['killElite', 'land', 'pickup']);
+  assert.deepEqual(r.bursts.find(b => b.preset === 'land'), { ...pos(30, 20), preset: 'land', cls: 'sword' });
   // Same frame re-diffed → no retrigger.
   r = burstTriggers(r.next, g1, pos);
   assert.equal(r.bursts.length, 0);
@@ -112,3 +154,119 @@ test('burstTriggers diffs deaths, landings, pickups; respects cap', () => {
   assert.ok(r.bursts.length <= 10);
   assert.ok(r.bursts.length > 0);
 });
+
+for (const cls of CLASSES) for (const [index, skill] of cls.skills.entries()) {
+  test(`auto ${skill.id} draws the actual collision anchor and extent`, () => {
+    const g = new Game(newProfile(cls.id, seeded(91)), seeded(391));
+    g.start();
+    g.enter(0, { freeEntry: true });
+    g.enemies = [];
+    g.areas = [];
+    g.effects = [];
+    g.projectiles = [];
+    g.hazards = [];
+    g.drops = [];
+    g.camera.x += 53;
+    g.camera.y -= 122;
+    const at = (x, y, z) => project(x, y, z, g.camera);
+    const render = () => describeFx(g, at, WORLD, QUALITY, () => 1).prims;
+    const approx = (a, b) => Math.abs(a - b) < 1e-7;
+    const anchor = (pr, p) => approx(pr.x, p.x) && approx(pr.y, p.y);
+    const ellipse = (pr, p, r) => anchor(pr, p) &&
+      approx(pr.w, 2 * r * WORLD.sx) && approx(pr.h, 2 * r * WORLD.sy);
+    const p = g.player, angle = -1.1, dx = Math.cos(angle), dy = Math.sin(angle);
+    const target = { x: p.x + dx * 340, y: p.y + dy * 340 };
+    const cast = () => g.fireSkill({
+      id: skill.id, index, angle, target, damage: 10, spread: 1, level: 1, relay: false,
+    }, true);
+    const enemy = (x, y) => {
+      const e = { id: g.enemies.length + 1, x, y, hp: 100, radius: 1, slow: 0, aggro: 'chase' };
+      g.enemies.push(e);
+      return e;
+    };
+    g.hitEnemy = (e, amount) => { e.hp -= amount; };
+    if (skill.id === 'chain') {
+      const first = enemy(target.x, target.y);
+      const second = enemy(target.x + dx * 220, target.y + dy * 220);
+      const outside = enemy(second.x + dx * 280, second.y + dy * 280);
+      cast();
+      const bolts = g.effects.filter(f => f.type === 'lightning');
+      assert.deepEqual(bolts.map(f => [f.x, f.y, f.tx, f.ty]),
+        [[p.x, p.y, first.x, first.y], [first.x, first.y, second.x, second.y]]);
+      for (const e of [first, second]) {
+        assert.equal(e.hp, 90);
+        assert.ok(render().some(pr => pr.tex === 'ring' && anchor(pr, at(e.x, e.y, 32))));
+      }
+      assert.equal(outside.hp, 100);
+      return;
+    }
+    const forward = (f, side = 0) => ({ x: p.x + dx * f - dy * side, y: p.y + dy * f + dx * side });
+    const thrust = skill.id === 'thrust', spin = skill.id === 'spin';
+    let inside, outside;
+    if (thrust || spin) {
+      const a = thrust ? forward(355, 55) : forward(357);
+      const b = thrust ? forward(355, 64) : forward(367);
+      inside = enemy(a.x, a.y);
+      outside = enemy(b.x, b.y);
+    }
+    cast();
+    if (thrust || spin) {
+      assert.equal(inside.hp, 90);
+      assert.equal(outside.hp, 100);
+      const f = g.effects.find(f => f.type === skill.id);
+      if (spin) {
+        assert.equal(f.r, 360);
+        assert.ok(render().some(pr => pr.tex === 'ring' && ellipse(pr, at(p.x, p.y), f.r)));
+        assert.ok(render().some(pr => pr.tex === 'disc' && pr.plain && ellipse(pr, at(p.x, p.y), f.r)));
+      } else {
+        assert.deepEqual([f.r, f.width, f.back], [360, 58, 25]);
+        const a = forward(-f.back, f.width), b = forward(f.r, f.width);
+        assert.ok(render().some(pr => pr.tex === 'ray' &&
+          anchor(pr, at((a.x + b.x) / 2, (a.y + b.y) / 2)) &&
+          approx(pr.w - pr.h, Math.hypot((b.x - a.x) * WORLD.sx, (b.y - a.y) * WORLD.sy))));
+      }
+      return;
+    }
+    if (skill.id === 'cleave' || skill.id === 'dragon') {
+      const s = g.projectiles[1];
+      const px = s.x, py = s.y, travel = 0.45 * s.speed;
+      const x = px + Math.cos(s.angle) * travel, y = py + Math.sin(s.angle) * travel;
+      inside = enemy(x, y);
+      outside = enemy(x - Math.sin(s.angle) * (s.width + 3), y + Math.cos(s.angle) * (s.width + 3));
+      g.projectiles = [s];
+      for (let i = 0; i < 7; i++) g.updateProjectiles(0.05);
+      assert.equal(inside.hp, 100);
+      assert.ok(render().some(pr => pr.tex === 'soft' && ellipse(pr, at(s.x, s.y), s.width)));
+      g.camera.y -= 65;
+      for (let i = 0; i < 2 && inside.hp === 100; i++) g.updateProjectiles(0.05);
+      assert.equal(inside.hp, 90);
+      assert.equal(outside.hp, 100);
+      assert.ok(render().some(pr => pr.tex === 'atlas' && pr.frame?.index === 3 && anchor(pr, at(x, y))));
+      return;
+    }
+    const a = g.areas[0];
+    assert.ok(a, skill.id);
+    if (a.follow) g.player.y -= 20;
+    let frame = describeFrame(g, at, { GROUND: WORLD, QUALITY }, 432, 935);
+    assert.equal(new Set(frame.areas.map(d => d.key)).size, g.areas.length);
+    for (const [i, area] of g.areas.entries()) {
+      const ring = frame.areas[i].rings[0];
+      assert.ok(anchor(ring, at(area.x, area.y)));
+      assert.equal(ring.rx, area.r * WORLD.sx);
+      assert.equal(ring.ry, area.r * WORLD.sy);
+    }
+    g.areas = [a];
+    const center = a.follow ? g.player : a;
+    inside = enemy(center.x + a.r - 2, center.y);
+    outside = enemy(center.x + a.r + 3, center.y);
+    g.updateAreas(a.clock + .01);
+    assert.ok(inside.hp < 100);
+    assert.equal(outside.hp, 100);
+    if (a.once) {
+      assert.ok(render().some(pr => pr.tex === 'ring' && ellipse(pr, at(a.x, a.y), a.r)));
+    } else {
+      frame = describeFrame(g, at, { GROUND: WORLD, QUALITY }, 432, 935);
+      assert.ok(anchor(frame.areas[0].rings[0], at(center.x, center.y)));
+    }
+  });
+}

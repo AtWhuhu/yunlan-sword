@@ -11,6 +11,7 @@ CCEffect %{
         - { blend: true, blendSrc: src_alpha, blendDst: one_minus_src_alpha, blendDstAlpha: one_minus_src_alpha }
       properties:
         swayParams: { value: [5.0, 1.9, 0.0, 0.0] }
+        rimColor: { value: [0.0, 0.0, 0.0, 0.0] }
 }%
 
 CCProgram sway-vs %{
@@ -21,6 +22,7 @@ CCProgram sway-vs %{
   in vec4 a_color;
   out highp vec2 uv0;
   out mediump vec4 color;
+  out float v_height;
 
   uniform Sway { vec4 swayParams; };
 
@@ -29,27 +31,44 @@ CCProgram sway-vs %{
     color = a_color;
     vec3 p = a_position;
     // a_position.z carries the per-vertex sway weight (1 at the frame's top
-    // edge, 0 at the bottom) written by the QuadSprite assembler — one shared
-    // material for every actor, so all silhouettes merge into one batch.
+    // edge, 0 at the bottom) written by the QuadSprite assembler.
     float t = clamp(p.z, 0.0, 1.0);
+    v_height = t;
     p.z = 0.0;
     // Phase varies by world position instead of a per-actor material.
     float phase = fract(abs(p.x) * 0.0317 + abs(p.y) * 0.0139) * 6.2831;
     float wave = sin(cc_time.x * swayParams.y + phase);
     p.x += swayParams.x * t * t * wave;
-    p.y *= 1.0 + 0.022 * sin(cc_time.x * swayParams.y * 0.53 + phase * 1.7);
+    p.y += swayParams.x * t * sin(cc_time.x * swayParams.y * 0.53 + phase * 1.7) * .28;
     return cc_matViewProj * vec4(p, 1.0);
   }
 }%
 
 CCProgram sprite-fs %{
-  precision mediump float;
+  precision highp float;
   in highp vec2 uv0;
   in mediump vec4 color;
+  in float v_height;
   #pragma builtin(local)
   layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+  uniform Sway { vec4 swayParams; };
+  uniform Rim { vec4 rimColor; };
 
   vec4 frag () {
-    return texture(cc_spriteTexture, uv0) * color;
+    vec4 art = texture(cc_spriteTexture, uv0);
+    // 2.5D vertical grounding: subtle warm sunlight on upper body, cool ambient occlusion at feet
+    // so sprites sit inside the sunlit world instead of looking like flat pasted paper cutouts.
+    vec3 shade = mix(vec3(0.84, 0.86, 0.90), vec3(1.06, 1.04, 0.98), smoothstep(0.0, 0.85, v_height));
+    vec3 lit = art.rgb * shade;
+    if (rimColor.a > 0.) {
+      vec2 sx = vec2(swayParams.z, 0.), sy = vec2(0., swayParams.w);
+      vec4 adjacent = vec4(texture(cc_spriteTexture, uv0 + sx).a, texture(cc_spriteTexture, uv0 - sx).a,
+        texture(cc_spriteTexture, uv0 + sy).a, texture(cc_spriteTexture, uv0 - sy).a);
+      float outer = max(max(adjacent.x, adjacent.y), max(adjacent.z, adjacent.w));
+      float a = max(art.a, outer * rimColor.a);
+      return vec4(mix(rimColor.rgb, lit, art.a / max(a, .001)), a) * color;
+    }
+    // Clean anti-aliased edge without any pale cream sticker halo.
+    return vec4(lit, art.a) * color;
   }
 }%

@@ -9,7 +9,7 @@ import { BAG_COLUMNS, BAG_PAGE_SIZE, bagModel, navModel } from "../cocos/assets/
 import {
   hudModel, objectiveModel, dockModel, gearDrawerModel, skillsModel, moreModel,
   quickEquipModel, noticesModel, dialogModel, resultModel, wrapTokens,
-  autoHuntModel, pausedModel,
+  pausedModel,
   objectiveToken, dockY, gearY,
 } from "../cocos/assets/scripts/game/ui/model/hud.js";
 
@@ -158,17 +158,15 @@ test("dock model: potion action, gear/skills/more toggles, upgrade flags", () =>
   m.onGear(); assert.equal(ui.battleGearOpen, true);
   m.onSkills(); assert.equal(ui.battleSkillsOpen, true);
 });
-test("navigate routes to the objective via moveTo", () => {
+test("normal battles have no objective auto-navigation; camp retains it", () => {
   const { g, ui } = setup();
+  const battle = objectiveModel(g, ui);
+  assert.equal(battle.navAction, null);
+  assert.equal(battle.navLabel, null);
   let moved = null; const real = g.moveTo.bind(g); g.moveTo = (x, y) => { moved = [x, y]; return real(x, y); };
+  g.returnCamp();
   objectiveModel(g, ui).navAction();
   assert.ok(moved);
-});
-test("auto-hunt model toggles the profile setting and notifies", () => {
-  const { g, ui } = setup();
-  const before = g.profile.settings.autoHunt;
-  autoHuntModel(g, ui).tap();
-  assert.equal(g.profile.settings.autoHunt, !before);
 });
 test("hudModel exposes bars/power/avatar; skillsModel has cooldown fractions", () => {
   const { g, ui } = setup();
@@ -210,18 +208,28 @@ test("victory result model exposes next/loot/camp; dead exposes recovery actions
   assert.equal(d.actions.length, 4);
   assert.ok(d.onRetry && d.onCamp && d.onBag);
 });
-test("world tap→moveTo, drag→setMove, y<160/dock zones ignored", () => {
+test("world taps do not move the hero; a drag starts and ends movement", () => {
   const { g, ui } = setup();
   let moved = null; g.moveTo = (x, y) => { moved = [x, y]; };
   pointerDown(ui, 9, 216, 400); pointerUp(ui, 9);
-  assert.ok(moved);
+  assert.equal(moved, null);
   pointerDown(ui, 10, 216, 500); pointerMove(ui, 10, 216, 560);
   assert.notDeepEqual([g.move.x, g.move.y], [0, 0]);
   pointerUp(ui, 10);
+  assert.deepEqual(g.move, { x: 0, y: 0 });
   assert.equal(g.profile.movementHintSeen, true);
   g.moveTo = () => { throw new Error("no moveTo"); };
   pointerDown(ui, 11, 216, 100); pointerUp(ui, 11);
   pointerDown(ui, 12, 216, dockY(ui) + 10); pointerUp(ui, 12);
+});
+test("drag can start anywhere outside a HUD hotspot, including noninteractive top and dock gaps", () => {
+  const { g, ui } = setup();
+  for (const [id, y] of [[21, 100], [22, dockY(ui) + 10]]) {
+    pointerDown(ui, id, 216, y); pointerMove(ui, id, 246, y + 20);
+    assert.ok(g.move.x > 0 && g.move.y > 0);
+    pointerUp(ui, id);
+    assert.deepEqual(g.move, { x: 0, y: 0 });
+  }
 });
 test("quickEquip model surfaces offer and equips on tap", () => {
   const { g, ui } = setup();

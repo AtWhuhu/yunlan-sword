@@ -58,11 +58,10 @@ export class YunlanBootstrap extends Component {
         const image=await load<ImageAsset>(bundles[res.bundle],res.path,ImageAsset),texture=new Texture2D();texture.image=image;
         this.assets[key]={texture,width:image.width,height:image.height};
       }));
-      const [sans,serif,lighting,sway,holo]=await Promise.all([
+      const [sans,serif,lighting,sway]=await Promise.all([
         load<Font>(bundles.characters,'sans',Font),load<Font>(bundles.characters,'serif',Font),
         load<EffectAsset>(nativeResources,'battle-lighting',EffectAsset).catch(()=>undefined),
         load<EffectAsset>(nativeResources,'actor-sway',EffectAsset).catch(()=>undefined),
-        load<EffectAsset>(nativeResources,'boon-holo',EffectAsset).catch(()=>undefined),
       ]);
       await new Promise<void>((resolve,reject)=>bundles.sound.loadDir('',AudioClip,(error:any,clips:AudioClip[])=>{
         if(error){reject(error);return;}for(const clip of clips)this.clips.set(clip.name,clip);resolve();
@@ -70,6 +69,7 @@ export class YunlanBootstrap extends Component {
       let saved=null;
       try{saved=readSave(sys.localStorage,wxPlatform());}catch{this.storageFailed=true;}
       this.simulation=new (Game as any)(saved);
+      this.simulation.allowAutoHunt=false;
       this.mixer=new (AudioMixer as any)(()=>this.createAudio(),()=>this.simulation.profile?.settings||{},'');
       // Native retained-mode battlefield below the retained-mode UI layer.
       const canvasNode=(this.node.getChildByName('Game Canvas'))!;
@@ -80,7 +80,7 @@ export class YunlanBootstrap extends Component {
       // Design-surface origin: top-left, y-down, 0..432 x 0..viewportHeight.
       this.uiRoot=new Node('native-ui');this.uiRoot.layer=Layers.Enum.UI_2D;
       this.uiRoot.addComponent(UITransform);this.uiRoot.parent=canvasNode;
-      this.uiLayer=new BattleHud(this.uiRoot,this.assets,{sans,serif},this.uiVm,this.battle.textures,undefined,holo);
+      this.uiLayer=new BattleHud(this.uiRoot,this.assets,{sans,serif},this.uiVm,this.battle.textures);
       this.menuLayer=new MenuLayer(this.uiRoot,this.assets,{sans,serif},this.uiVm,this.battle.textures,(this.uiLayer as any).skin);
       
       this.resize();this.ready=true;this.loading?.node.destroy();this.loading=null;

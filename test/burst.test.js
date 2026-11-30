@@ -143,6 +143,11 @@ test("auto-hunt unleashes at full gauge near enemies, and only with the setting 
   g.update(0.05);
   assert.equal(g.burstState.active, 0, "no auto unleash when setting off");
   g.profile.settings.autoHunt = true;
+  g.allowAutoHunt = false;
+  g.update(0.05);
+  assert.equal(g.burstState.active, 0, "drag-only clients ignore saved auto-hunt preferences");
+  assert.equal(g.autoHuntClock, 0);
+  g.allowAutoHunt = true;
   g.update(0.05);
   assert.ok(g.burstState.active > 0, "auto unleashed");
 });

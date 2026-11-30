@@ -59,6 +59,10 @@ export class FxLayer {
       this.addMat = m;
     }
     probe.destroy();
+    // Deterministic layer order: ground decals/rings -> solid VFX bodies ->
+    // opaque swords -> crisp rings -> additive hot cores/sparks.
+    for (const key of ['ground', 'plain', 'atlas-plain:cloudwakeIcons', 'ringW', 'vfx'])
+      this.group(key);
   }
 
   private group(key: string): Group {
@@ -82,7 +86,8 @@ export class FxLayer {
       const sh = p.frame.sh ?? cell;
       const f = frameFor(img, (p.frame.index % (p.frame.cols || 1)) * cell,
         Math.floor(p.frame.index / (p.frame.cols || 1)) * sh, cell, sh);
-      return { frame: f, additive: true, key: 'atlas:' + p.frame.image };
+      const additive = !p.plain;
+      return { frame: f, additive, key: (additive ? 'atlas:' : 'atlas-plain:') + p.frame.image };
     }
     if (p.tex === 'ringW')
       return { frame: ringFrame(p.width || 2, p.w), additive: false, key: 'ringW' };
@@ -90,16 +95,17 @@ export class FxLayer {
     if (!t) return null;
     // All generated shapes live in one atlas: additive prims share the
     // 'vfx' batch (1 draw call), plain prims batch per material too.
+    if (p.layer === 'ground') return { frame: t.frame, additive: false, key: 'ground' };
     return { frame: t.frame, additive: !p.plain, key: p.plain ? 'plain' : 'vfx' };
   }
 
   sync(g: any, pos: (x: number, y: number, z?: number) => { x: number; y: number },
-    GROUND: any, QUALITY: any[]) {
+    GROUND: any, QUALITY: any[], brightArena = false) {
     for (const gr of this.groups.values()) gr.used = 0;
     this.textUsed = 0;
     const tierOf = () => g.profile?.inventory?.find((i: any) =>
       i.uid === g.profile?.equipped?.weapon)?.tier ?? 0;
-    const fx = describeFx(g, pos, GROUND, QUALITY, tierOf);
+    const fx = describeFx(g, pos, GROUND, QUALITY, tierOf, 432, brightArena);
     this.lastPrims = fx.prims;
     let live = 0;
     for (const p of fx.prims) {
@@ -173,8 +179,9 @@ export class FxLayer {
       // batch sees half the label draw items.
       v.shadow.node.active = false;
       v.main.enableOutline = true;
-      v.main.outlineColor = toColor('#0b1520', 0.75);
-      v.main.outlineWidth = 1.5;
+      const damage = brightArena && t.channel === 'damage';
+      v.main.outlineColor = toColor(damage ? '#451b24' : '#0b1520', damage ? 1 : .75);
+      v.main.outlineWidth = damage ? 2 : 1.5;
       v.main.node.active = true;
       v.main.node.setPosition(t.x, -t.y, 0);
       v.main.fontSize = t.size;

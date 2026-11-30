@@ -10,7 +10,7 @@ import { wrapTokens } from './model/hud.js';
 import { navTop } from './model/menus.js';
 import * as M2 from './model/menus2.js';
 import {
-  grp, HitArea, plate, rule, ellipse, label, text, heroFrame, ItemTile, PanelShell,
+  grp, HitArea, plate, rule, ellipse, label, text, heroFrame, ItemTile, PanelShell, tabBoard, inkPress,
 } from './MenuLayer';
 import type { Grp } from './MenuLayer';
 
@@ -19,29 +19,27 @@ const CG = '#97501e', CJ = '#456e46', CI = '#423224', CM = '#72563d', CR = '#983
 
 // ----------------------------------------------------------------- widgets
 class Tabs {
-  private items: { sel: UiSprite; selL: UiSprite; l: UiLabel; hit: HitArea; dot: UiSprite }[] = [];
-  constructor(l: Grp, private skin: UiSkin, fonts: any, ui: any, n: number, y: number,
+  private items: { board: ReturnType<typeof tabBoard>; l: UiLabel; hit: HitArea; dot: UiSprite }[] = [];
+  constructor(l: Grp, skin: UiSkin, fonts: any, ui: any, n: number, y: number,
     x0 = 24, total = 384, h = 31, idBase = 'tab') {
     const w = (total - (n - 1) * 4) / n;
     for (let i = 0; i < n; i++) {
       const x = x0 + i * (w + 4);
-      const sel = new UiSprite(l.spr, skin.btnSelected.frame); sel.place(x, y, w, h); sel.node.active = false;
-      const selL = new UiSprite(l.spr, skin.rrSm.frame, { color: '#edbf49' }); selL.place(x + w / 2 - 18, y + h - 2, 36, 2); selL.node.active = false;
+      const board = tabBoard(l.spr, x, y, w, h); board.node.active = false;
       const lb = label(l.lab, fonts, 12, CM, 'center'); lb.place(x + w / 2, y + h / 2);
       const dot = new UiSprite(l.spr, skin.circle.frame, { color: '#c84b27' }); dot.place(x + w - 12, y + 2, 8, 8); dot.node.active = false;
       const hit = new HitArea(l.hit, ui, `${idBase}${i}`, { x, y: y - 3, w, h: h + 5 }, () => {});
-      this.items.push({ sel, selL, l: lb, hit, dot });
+      this.items.push({ board, l: lb, hit, dot });
     }
   }
   set(list: any[]) {
     this.items.forEach((w, i) => {
       const t = list[i];
-      if (!t) { w.sel.node.active = w.selL.node.active = w.dot.node.active = false; w.l.set(''); w.hit.action = () => {}; return; }
-      w.sel.node.active = true; w.selL.node.active = !!t.selected;
-      const frame = (t.selected ? this.skin.btnSelected : this.skin.btnSecondary).frame;
-      if (w.sel.s.spriteFrame !== frame) w.sel.s.spriteFrame = frame;
-      w.l.set(t.label, t.selected ? '#a45a23' : CM);
-      w.hit.action = t.tap || (() => {}); w.dot.node.active = !!t.dot;
+      if (!t) { w.board.node.active = w.dot.node.active = false; w.l.set(''); w.hit.action = () => {}; return; }
+      w.board.node.active = true; w.board.select(!!t.selected);
+      w.l.set(t.label, '#302b43');
+      w.hit.action = () => { if (t.tap) inkPress(w.board, t.tap, [w.l.node]); };
+      w.dot.node.active = !!t.dot;
     });
   }
 }

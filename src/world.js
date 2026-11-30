@@ -31,7 +31,8 @@ export function makeWorld(stageId, camp = false) {
     ...layout.points,
     ...layout.route,
   ];
-  for (let i = 0; i < 155; i++) {
+  const propCount = !camp && layout === MAPS[0] ? 0 : 155;
+  for (let i = 0; i < propCount; i++) {
     const x = (random() - 0.5) * layout.width,
       y = (random() - 0.5) * layout.height;
     // A broad winding road remains passable through the entire map.

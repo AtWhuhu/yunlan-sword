@@ -62,8 +62,8 @@ export function objectiveModel(g, ui) {
   const m = {
     title: o.title,
     lines: wrapTokens(o.detail.match(objectiveToken) || [], 238, 13),
-    navLabel: g.mission.finished ? "捷报" : "引路",
-    navAction: () => guideBattle(g, ui),
+    navLabel: g.mission.finished ? "捷报" : g.inCamp ? "引路" : null,
+    navAction: (g.mission.finished || g.inCamp) ? () => guideBattle(g, ui) : null,
     questAction: () => ui.open(g.inCamp ? "map" : "story"),
   };
   const boss = g.enemies.find((e) => e.boss && e.hp > 0);
@@ -207,9 +207,12 @@ export function quickEquipModel(g, ui) {
   const offer = g.quickEquipOffer();
   if (!offer) return null;
   const { item, gain } = offer;
+  const slotName = SLOT_NAMES[item.slot] || "装备";
   return {
-    y: dockY(ui) - 89, color: QUALITY[item.tier].color,
-    name: `${QUALITY[item.tier].name} · ${item.name.length > 13 ? item.name.slice(0, 12) + "…" : item.name}`,
+    y: dockY(ui) - 96, color: QUALITY[item.tier].color,
+    slot: item.slot, tier: item.tier,
+    sub: `${QUALITY[item.tier].name} · 替换${slotName}`,
+    name: item.name.length > 12 ? item.name.slice(0, 11) + "…" : item.name,
     label: `装备 +${gain}`, tap: () => g.quickEquip(item.uid),
   };
 }
@@ -233,19 +236,6 @@ export function pickupModel(g, ui) {
 export function movementHintModel(g, ui) {
   return g.active && !g.profile.movementHintSeen && !ui.battleGearOpen && !ui.battleMoreOpen && !ui.battleSkillsOpen
     ? { y: (ui.viewportHeight || 800) - 202 } : null;
-}
-export function autoHuntModel(g, ui) {
-  if (g.inCamp || g.mission?.finished) return null;
-  const on = !!g.profile.settings.autoHunt;
-  return {
-    on, label: on ? "寻怪中" : "自动寻怪",
-    tap: () => {
-      g.profile.settings.autoHunt = !g.profile.settings.autoHunt;
-      if (!g.profile.settings.autoHunt) { g.moveTarget = null; g.moveRoute = []; }
-      g.saveNow();
-      g.notify(g.profile.settings.autoHunt ? "已开启自动寻怪" : "已关闭自动寻怪");
-    },
-  };
 }
 export function noticesModel(g, ui) {
   const battle = g.mode === "playing" && !ui.panel && !ui.itemId;

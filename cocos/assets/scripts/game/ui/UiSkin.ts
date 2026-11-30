@@ -32,112 +32,30 @@ const rrLine = (r: number, c: [number, number, number, number], w = 0.028): Fill
   const d = Math.abs(rrDist(u, v, r));
   return [c[0], c[1], c[2], Math.round(c[3] * (1 - smooth(w * 0.55, w, d)))];
 };
-const gradFill = (c0: string, c1: string, diag = true): Fill => {
-  const a = hex(c0), b = hex(c1);
-  return rrFill(0, (u, v) => mix(a, b, diag ? (u + v) / 2 : v));
-};
-const chamfer = (u: number, v: number, cut: number, inset = 0) => {
-  const x = Math.min(u, 1 - u), y = Math.min(v, 1 - v);
-  return Math.max(inset - x, inset - y, cut + inset - x - y);
-};
-const cloud = (u: number, v: number) => {
-  const x = Math.min(u, 1 - u), y = Math.min(v, 1 - v);
-  const swirl = Math.abs(Math.hypot(x - .123, y - .112) - .038);
-  const curl = Math.abs(Math.hypot(x - .151, y - .079) - .018);
-  const tail = y > .084 && x < .184 ? Math.abs(y - .114) : 1;
-  return x > .067 && y > .053 && (x < .158 || y < .119) ?
-    1 - smooth(.004, .011, Math.min(swirl, curl, tail)) : 0;
-};
-const gold = (d: number, u: number, v: number, width: number) => {
-  const p = d / width;
-  if (p < .16) return [45, 26, 17, 255] as const;
-  if (p > .86) return p < .94 ? [89, 46, 17, 255] as const : [253, 209, 112, 255] as const;
-  const lit = Math.min(u, v) < Math.min(1 - u, 1 - v) ? .83 : .48;
-  const polish = lit + .26 * Math.sin((p - .16) * 11) + .09 * Math.cos((u - v) * 22);
-  return mix([128, 65, 23, 255], [255, 222, 135, 255],
-    Math.max(0, Math.min(1, polish)));
-};
-const draftPlaque: Fill = (u, v) => {
-  const d = chamfer(u, v, .24, .026);
-  const edge = hex('#a36231');
-  const face = mix(hex('#ffe5a5'), hex('#d69b51'), smooth(.12, .96, v));
-  const out = -d < .10 ? mix(gold(-d, u, v, .10), edge, .06) : mix(face, edge, cloud(u, v) * .65);
-  return [out[0], out[1], out[2], Math.round(255 * (1 - smooth(-.014, .008, d)))];
-};
-const foilLight = hex('#fff6c4'), foilMid = hex('#f8d56e'), foilShade = hex('#d8a427');
-const metallicEdge = (v: number) => mix(foilLight, foilShade, smooth(.38, .97, v) * .73);
-const faceRamp = (top: string, mid: string, bottom: string): Fill => {
-  const t = hex(top), m = hex(mid), b = hex(bottom);
-  return (_, v) => v < .36 ? mix(t, m, smooth(.15, .36, v)) : mix(m, b, smooth(.42, 1, v));
-};
-const chrome = (face: Fill, width: number, glow = 0, corner = .58): Fill => (u, v) => {
-  const d = chamfer(u, v, .12, .035);
-  const inside = 1 - smooth(-.009, .008, d);
-  if (d > .008) return [255, 220, 113, glow * (1 - smooth(.008, .033, d))];
-  const rim = 1 - smooth(width - .006, width + .009, -d);
-  const innerGlow = (1 - smooth(width + .003, width + .05, -d)) * .54;
-  let c = mix(face(u, v), foilLight, innerGlow);
-  c = mix(c, metallicEdge(v), Math.max(rim, cloud(u, v) * corner));
-  return [c[0], c[1], c[2], 255 * inside + glow * (1 - inside)];
-};
-const polishedGold: Fill = (u, v) => {
-  const face = v < .26 ? mix(foilMid, hex('#fffbed'), smooth(.05, .24, v)) :
-    mix(hex('#fffbed'), hex('#f1c050'), smooth(.26, .62, v));
-  return mix(face, foilShade, smooth(.81, .95, v));
-};
-const plate = chrome(faceRamp('#fffff8', '#fffaf0', '#f7eed9'), .020, 0, .65);
-const foil: Fill = (u, v) => {
-  const d = chamfer(u, v, .15, .018);
-  const inlay = cloud(u, v);
-  const rim = 1 - smooth(.118, .13, -d);
-  const out = mix(gold(-d, u, v, .125), [255, 228, 153, 255], inlay * .91);
-  return [out[0], out[1], out[2], 255 * (1 - smooth(-.009, .008, d)) * Math.max(rim, inlay)];
-};
-const lacquer: Fill = (u, v) => {
-  const d = chamfer(u, v, .15, .012);
-  const grain = .5 + .5 * Math.sin(38 * (u + v) + 1.9 * Math.cos(36 * (u - v)));
-  const c = mix([6, 14, 25, 255], [22, 49, 56, 255], (1 - v) * .66 + grain * .15);
-  c[3] *= 1 - smooth(-.01, .006, d);
-  return c;
-};
-const holoFace = (top: string, bottom: string, bevelLight: string, bevelDark: string): Fill => {
-  const a = hex(top), b = hex(bottom), light = hex(bevelLight), dark = hex(bevelDark);
+const cel = (top: string, shadow: string, size: number, band = 0): Fill => {
+  const ink = hex('#302b43'), face = hex(top), low = hex(shadow);
+  const strokeIn = -4.2 / size, strokeMid = -2.8 / size, edgeIn = -1.6 / size, edgeOut = -0.3 / size;
   return (u, v) => {
-    const edge = -chamfer(u, v, .075, .012);
-    const marble = .5 + .5 * Math.sin(34 * (u + v) + 2.4 * Math.cos(25 * (u - v)));
-    const reflection = Math.max(0, 1 - Math.hypot(u - .5, (v - .10) * 1.25) / .7);
-    let fill = mix(a, b, (v < .60 ? v / .60 : (1 - v) / .40) * .8 + marble * .14);
-    fill = mix(fill, light, reflection * .20);
-    if (edge < .048) fill = [...gold(edge, u, v, .048)];
-    const inner = Math.min(u - .042, 1 - u - .042, v - .034, 1 - v - .034);
-    if (inner > -.012 && inner < .016) {
-      const lit = (u + v < 1) !== (inner > 0);
-      fill = mix(fill, lit ? light : dark, .85);
-    }
-    fill[3] *= smooth(-.005, .008, edge);
-    return fill;
+    const d = rrDist(u, v, 6 / size);
+    const fill = band > 0 && v > 1 - band / size ? low : face;
+    const c = mix(fill, ink, smooth(strokeIn, strokeMid, d));
+    c[3] *= 1 - smooth(edgeIn, edgeOut, d);
+    return c;
   };
 };
-const recess: Fill = (u, v) => {
-  const d = -chamfer(u, v, .105, .015);
-  const glow = Math.max(0, 1 - Math.hypot((u - .5) * 1.8, (v - .52) * 1.55));
-  const c = mix([4, 9, 18, 255], [34, 81, 80, 255], glow * smooth(.028, .21, d));
-  const rim = 1 - smooth(.008, .019, Math.abs(d - .04));
-  const out = mix(c, [123, 93, 55, 255], rim * .8);
-  out[3] *= smooth(-.008, .008, d);
-  return out;
-};
-const rays: Fill = (u, v) => {
-  const x = 2 * u - 1, y = 2 * v - 1;
-  const a = Math.atan2(y, x), r = Math.hypot(x, y);
-  const beams = Math.pow(.5 + .5 * Math.cos(a * 11 + Math.sin(a * 5)), 3);
-  return [244, 181, 89, 155 * (.31 + .69 * beams) * (1 - smooth(.05, .98, r))];
-};
+const plate = cel('#fff1cf', '#ebd1a0', 96, 6);
 const circleBtn = (selected = false): Fill => (u, v) => {
   const r = Math.hypot(u - 0.5, v - 0.5) * 2;
-  const inside = 1 - smooth(.94, 1, r);
-  const face = selected ? polishedGold(u, v) : mix(hex('#fbfff7'), hex('#badcca'), smooth(.12, .95, v));
-  const out = mix(face, metallicEdge(v), smooth(.81, .89, r));
+  const inside = 1 - smooth(0.965, 1.0, r);
+  // True curved 3D crescent bevel strictly flush with the bottom arc of the circle (no flat horizontal cut).
+  const rInner = Math.hypot(u - 0.5, (v + 0.06) - 0.5) * 2;
+  const crescent = smooth(0.88, 0.92, rInner) * smooth(0.50, 0.62, v);
+  const face = mix(
+    hex(selected ? '#ffc85f' : '#e4f0da'),
+    hex(selected ? '#e18a3e' : '#b2c8b4'),
+    crescent,
+  );
+  const out = mix(face, hex('#302b43'), smooth(0.895, 0.935, r));
   return [out[0], out[1], out[2], 255 * inside];
 };
 const SHAPES: [string, number, number, Fill][] = [
@@ -149,20 +67,17 @@ const SHAPES: [string, number, number, Fill][] = [
   ['pill', 64, 32, rrFill(0.5, [255, 255, 255, 255])],
   ['pillLine', 64, 32, rrLine(0.5, [255, 255, 255, 255], 0.045)],
   ['plate', 96, 96, plate],
-  ['btnPrimary', 48, 48, chrome(polishedGold, .038, 73, .42)],
-  ['btnSecondary', 48, 48, chrome(faceRamp('#fdfff8', '#eef8ed', '#d7ede1'), .022)],
-  ['btnSelected', 48, 48, chrome(faceRamp('#fffff1', '#fff0aa', '#f5d46c'), .030, 59)],
-  ['btnDisabled', 48, 48, chrome(faceRamp('#fcfcf6', '#efeee3', '#e5e5da'), .014, 0, .24)],
-  ['draftPlaque', 48, 48, draftPlaque],
-  ['ctaSweep', 32, 32, (u, v) => [255, 255, 242,
-    180 * (1 - smooth(.06, .33, Math.abs(u - .65 + v * .30))) * smooth(0, .18, v) * (1 - smooth(.82, 1, v))]],
-  ['foil', 96, 96, foil],
-  ['lacquer', 96, 96, lacquer],
-  ['recess', 64, 64, recess],
-  ['draftRays', 96, 96, rays],
-  ['holoJade', 96, 128, holoFace('#235f56', '#112e38', '#a4d3a4', '#1a2b28')],
-  ['holoAmber', 96, 128, holoFace('#694421', '#2f2424', '#e8b978', '#382117')],
-  ['holoViolet', 96, 128, holoFace('#5c4779', '#231c3e', '#d4aadf', '#291a35')],
+  ['btnPrimary', 48, 48, cel('#ffc85f', '#e18a3e', 48)],
+  ['btnSecondary', 48, 48, cel('#e0edd6', '#a1b9a4', 48)],
+  ['btnSelected', 48, 48, cel('#f38b77', '#c95e58', 48)],
+  ['btnDisabled', 48, 48, cel('#e3ddcf', '#c6bcab', 48)],
+  ['btnLip', 48, 48, cel('#a1b9a4', '#a1b9a4', 48, 0)],
+  ['btnGoldLip', 48, 48, cel('#e18a3e', '#e18a3e', 48, 0)],
+  ['btnCoralLip', 48, 48, cel('#c95e58', '#c95e58', 48, 0)],
+  ['cardBack', 64, 64, cel('#55677c', '#3c495f', 64)],
+  ['cardJade', 64, 64, cel('#aed9b9', '#729d8c', 64)],
+  ['cardAmber', 64, 64, cel('#ffc85f', '#e18a3e', 64)],
+  ['cardViolet', 64, 64, cel('#d8c7ef', '#aa90cd', 64)],
   ['circleBtn', 64, 64, circleBtn()],
   ['circleSelected', 64, 64, circleBtn(true)],
   ['circle', 64, 64, (u, v) => [255, 255, 255, Math.round(255 * (1 - smooth(0.94, 1.0, Math.hypot(u - 0.5, v - 0.5) * 2)))]],
@@ -186,7 +101,7 @@ const SHAPES: [string, number, number, Fill][] = [
   // Composite inventory-cell frame: outer fill (low a) + edge line + inner
   // inset + top hairline, all as one white-alpha pattern tinted per quality.
   ['cell', 64, 64, (u, v) => {
-    const d = chamfer(u, v, .17, .034) * 2;
+    const d = rrDist(u, v, .07) * 2;
     const inside = 1 - smooth(-0.02, 0.02, d);
     const edge = 1 - smooth(0.035, 0.08, Math.abs(d));
     const u2 = u * 64, v2 = v * 64;
@@ -196,9 +111,8 @@ const SHAPES: [string, number, number, Fill][] = [
     return [255, 255, 255, Math.round(255 * Math.min(1, a))];
   }],
   ['spark', 16, 16, (u, v) => {
-    const dx = (u - 0.5) * 2, dy = (v - 0.5) * 2;
-    const arm = Math.min(Math.abs(dx), Math.abs(dy));
-    return [255, 255, 255, Math.round(255 * Math.min(1, (1 - smooth(0.02, 0.5, arm)) * (1 - smooth(0.55, 1, Math.hypot(dx, dy))) * 1.3))];
+    const x = Math.abs(u - .5) * 2, y = Math.abs(v - .5) * 2;
+    return [255, 255, 255, 255 * (1 - smooth(.76, 1, Math.min(x + y * 3, y + x * 3)))];
   }],
 ];
 export interface UiSkinEntry { frame: SpriteFrame }
@@ -224,8 +138,8 @@ export function createUiSkin(): UiSkin {
     frame.rect = new Rect(x, y, w, h);
     frame.packable = false;
     // 9-slice insets: keep the rounded corner / border region fixed.
-    const inset = name.startsWith('holo') || ['recess', 'draftRays', 'ctaSweep', 'circleBtn', 'circleSelected'].includes(name) ? 0 :
-      Math.min(name === 'lacquer' || name === 'foil' ? 28 : name === 'plate' ? 20 : 14, Math.floor(Math.min(w, h) * 0.3));
+    const inset = name === 'circleBtn' || name === 'circleSelected' ? 0 :
+      Math.min(name === 'plate' ? 20 : 14, Math.floor(Math.min(w, h) * 0.3));
     frame.insetTop = inset; frame.insetBottom = inset;
     frame.insetLeft = inset; frame.insetRight = inset;
     out[name] = { frame };

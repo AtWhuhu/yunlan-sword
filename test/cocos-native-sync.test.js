@@ -74,6 +74,13 @@ test("hero descriptor matches the canvas pose and bar contract", () => {
   assert.ok(d.sprite.sway === true);
 });
 
+test("small enemies occupy less visual space without shrinking elites or bosses", () => {
+  assert.ok(S.enemySize({ skin: 0 }) < 62);
+  assert.ok(S.enemySize({ skin: 2 }) < 72);
+  assert.equal(S.enemySize({ elite: true }), 96);
+  assert.equal(S.enemySize({ boss: true }), 152);
+});
+
 test("hazard telegraphs and the move target ring stay in describeFrame", () => {
   const { g, pos } = setup();
   g.hazards.push({ id: 99, x: 10, y: 20, r: 80, delay: 0, kind: "fire" });

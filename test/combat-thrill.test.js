@@ -129,14 +129,14 @@ test("equipped seals change actual projectiles, coverage, echo, links and marked
   p.skillLevels.sword[0] = 5;
   p.skillSeals.sword[0] = ["split","reach","echo"];
   g.cast(0);
-  assert.equal(g.projectiles.length, 4);
+  assert.equal(g.projectiles.length, 6);
   assert.ok(g.projectiles[0].width > 29);
   const {stamina} = g.player, cooldown = g.cooldowns[0], damage = g.projectiles[0].damage;
   g.updateSkillEchoes(.45);
-  assert.equal(g.projectiles.length, 4);
+  assert.equal(g.projectiles.length, 6);
   g.updateSkillEchoes(.05);
-  assert.equal(g.projectiles.length, 8);
-  assert.equal(g.projectiles[4].damage, damage/2);
+  assert.equal(g.projectiles.length, 12);
+  assert.equal(g.projectiles[6].damage, damage/2);
   assert.equal(g.player.stamina, stamina);
   assert.equal(g.cooldowns[0], cooldown);
   const lightning = battle("thunder");

@@ -1,5 +1,5 @@
 import { W, H, CLASSES, REALMS, REGIONS, STAGES, MAP_OPENERS } from "./content.js";
-import { confineCamera } from "./space.js";
+import { confineCamera, GROUND } from "./space.js";
 import { celebrateUpgrade } from "./upgrade-effects.js";
 import { placeSkillSeal } from "./skill-seals.js";
 import {
@@ -139,6 +139,7 @@ export class Game {
     this.farmRun = null;
     this.autoCastGap = 0;
     this.autoHuntClock = 0;
+    this.allowAutoHunt = true;
     this.manualMoveGrace = 0;
     if (this.profile) this.refreshStats();
   }
@@ -862,10 +863,16 @@ export class Game {
       vanguardLeader: !!options.vanguardLeader,
       trial: !!this.mission.challenge,
     };
-    if (
-      !canStand(this.world, e.x, e.y) ||
-      (peaceful && range(e, this.player) < safeRadius)
-    ) {
+    const clearSpawn = (x, y) => {
+      if (!canStand(this.world, x, y)) return false;
+      if (!peaceful) return true;
+      if (Math.hypot(x - this.player.x, y - this.player.y) < safeRadius) return false;
+      if (region !== 0) return true;
+      const { width, height } = this.world.layout;
+      return Math.abs(x) <= width / 2 - 56 && Math.abs(y) <= height / 2 - 70 &&
+        !this.enemies.some(other => other.hp > 0 && Math.hypot(x - other.x, (y - other.y) * .78) < 54);
+    };
+    if (!clearSpawn(e.x, e.y)) {
       const desired = { x: e.x, y: e.y };
       let found = false;
       for (let i = 0; i < 40; i++) {
@@ -873,10 +880,7 @@ export class Game {
           d = 30 + i * 12;
         const x = desired.x + Math.cos(a) * d,
           y = desired.y + Math.sin(a) * d;
-        if (
-          canStand(this.world, x, y) &&
-          (!peaceful || range({ x, y }, this.player) >= safeRadius)
-        ) {
+        if (clearSpawn(x, y)) {
           e.x = x;
           e.y = y;
           found = true;
@@ -901,7 +905,10 @@ export class Game {
   spawnPack(count) {
     const bearing = this.random() * TAU;
     for (let i = 0; i < count; i++) {
-      const angle = bearing + (this.random() - 0.5) * 0.9;
+      const jitter = this.random() - 0.5;
+      const angle = this.stage.region === 0
+        ? bearing + ((i + .5 + jitter * .45) / count - .5) * Math.min(TAU, count * .24)
+        : bearing + jitter * .9;
       const radius = 230 + this.random() * 85;
       this.spawn({
         x: this.player.x + Math.cos(angle) * radius,
@@ -997,7 +1004,7 @@ export class Game {
     if (f) {
       const large = f.count > 1 || f.crit;
       this.floating(`${f.crit ? "暴 " : ""}${f.damage}`, f.x / f.count, f.y / f.count,
-        large ? "#ffdb8f" : "#f8f0d2", large);
+        large ? "#ffdb8f" : "#f8f0d2", large, "damage");
       if (f.count === 1) this.texts.at(-1).enemyId = f.enemyId;
       this.frameDamage = null;
     }
@@ -1096,7 +1103,7 @@ export class Game {
     }
     this.emit("swing", { style: this.profile.classId });
   }
-  lineDamage(origin, angle, length, width, damage, options = {}) {
+  lineDamage(origin, angle, length, width, damage, options = {}, back = 25) {
     const { mark = false, forceCrit = false } =
       typeof options === "boolean" ? { mark: options } : options;
     const dx = Math.cos(angle),
@@ -1106,7 +1113,7 @@ export class Game {
         y = e.y - origin.y,
         forward = x * dx + y * dy,
         side = Math.abs(x * dy - y * dx);
-      if (forward > -25 && forward < length && side < width + e.radius)
+      if (forward > -back && forward < length && side < width + e.radius)
         this.hitEnemy(e, damage, { angle, mark, forceCrit });
     }
   }
@@ -1182,7 +1189,7 @@ export class Game {
     const seals = this.profile.skillSeals[this.profile.classId][index];
     const payload = {
       id: skill.id, index, level, angle, damage,
-      target: { x: target.x, y: target.y },
+      target: { x: target.x, y: target.y, id: target.id },
       spread: 1 + this.swordIntent * 0.2 + (seals.includes("reach") ? 0.26 : 0),
       split: seals.includes("split"), relay: seals.includes("relay"), mark: seals.includes("shatter"),
     };
@@ -1199,7 +1206,7 @@ export class Game {
     const p = this.player;
     const effectCounts = [this.projectiles.length, this.areas.length, this.effects.length];
     if (id === "cleave") {
-      const angles = split ? [-0.48, -0.16, 0.16, 0.48] : [-0.33, 0, 0.33];
+      const angles = split ? [-0.68, -0.41, -0.14, 0.14, 0.41, 0.68] : [-0.56, -0.28, 0, 0.28, 0.56];
       const outer = Math.max(...angles.map(Math.abs)) + 0.33;
       for (let k = 0; k < this.boonFx.cleaveExtra; k++)
         angles.push((k % 2 ? -1 : 1) * (outer + 0.33 * Math.floor(k / 2)));
@@ -1207,9 +1214,11 @@ export class Game {
         this.shoot(angle + a, {
           damage,
           width: 29 * spread,
+          skill: id,
+          redirects: 1,
           mark,
           shard: true,
-          speed: 780,
+          speed: 920,
           life: 0.85,
           pierce: 18,
           boosted: true,
@@ -1228,6 +1237,7 @@ export class Game {
             damage: damage * 0.6,
             width: 20,
             kind: "sword",
+            skill: id,
             speed: 820,
             life: 0.9,
             pierce: 3,
@@ -1250,20 +1260,32 @@ export class Game {
         mark,
         follow: true,
       });
-    if (id === "meteor")
-      for (let i = 0; i < 3; i++)
+    if (id === "meteor") {
+      const viewX = W / (2 * GROUND.sx), viewY = (this.viewportHeight || H) / (2 * GROUND.sy);
+      const { width, height } = this.world.layout;
+      const cx = clamp(target.x, this.camera.x - viewX * .18, this.camera.x + viewX * .18);
+      const cy = clamp(target.y, this.camera.y - viewY * .26, this.camera.y + viewY * .26);
+      const landings = [{ x: target.x, y: target.y }];
+      for (let row = -1; row <= 1; row++)
+        for (let col = -1; col <= 1; col++) {
+          if (!row && !col) continue;
+          const x = cx + col * viewX * .70, y = cy + row * viewY * .62 + col * 37;
+          if (Math.abs(x) < width / 2 && Math.abs(y) < height / 2)
+            landings.push({ x, y });
+        }
+      for (const [i, landing] of landings.entries())
         this.areas.push({
           kind: "meteor",
-          x: target.x + (i - 1) * 87,
-          y: target.y + (i % 2) * 60,
-          r: 105 * spread,
-          life: 1.1 + i * 0.3,
-          max: 1.1 + i * 0.3,
-          clock: 0.65 + i * 0.3,
-          damage,
+          ...landing,
+          r: 152 * spread,
+          life: 1.1 + i * 0.13,
+          max: 1.1 + i * 0.13,
+          clock: 0.49 + i * 0.13,
+          damage: damage * (i ? .62 : 1),
           mark,
           once: true,
         });
+    }
     if (id === "chain") {
       let from = p;
       const hit = new Set();
@@ -1295,13 +1317,13 @@ export class Game {
     if (id === "storm")
       this.areas.push({
         kind: "storm",
-        x: target.x,
-        y: target.y,
-        r: 170 * spread * this.boonFx.stormScale,
+        x: clamp(target.x, this.camera.x - 110, this.camera.x + 110),
+        y: clamp(target.y, this.camera.y - 210, this.camera.y + 210),
+        r: 465 * spread * this.boonFx.stormScale,
         life: echo ? 2 : 6,
         max: echo ? 2 : 6,
         clock: 0,
-        damage,
+        damage: damage * .73,
         mark,
       });
     if (id === "judgment")
@@ -1325,18 +1347,20 @@ export class Game {
       }
     if (id === "thrust") {
       const start = { x: p.x, y: p.y };
-      this.lineDamage(start, angle, 360 * spread * this.boonFx.thrustScale, 58 * spread, damage * this.boonFx.thrustDamage, mark);
-      this.effect("thrust", p.x, p.y, { angle, r: 350 * spread * this.boonFx.thrustScale, life: 0.4, max: 0.4 });
+      const r = 360 * spread * this.boonFx.thrustScale, width = 58 * spread, back = 25;
+      this.lineDamage(start, angle, r, width, damage * this.boonFx.thrustDamage, mark, back);
+      this.effect("thrust", start.x, start.y, { angle, r, width, back, life: 0.4, max: 0.4 });
       if (!automatic) for (let i = 0; i < 9; i++)
         moveBody(this.world, p, Math.cos(angle) * 20, Math.sin(angle) * 20);
       if (!echo) p.invincible = 0.45;
     }
     if (id === "spin") {
-      this.radialDamage(p.x, p.y, 205 * spread, damage, 1.5, false, mark);
-      this.effect("spin", p.x, p.y, { r: 210 * spread, life: 0.65, max: 0.65 });
+      const r = 360 * spread;
+      this.radialDamage(p.x, p.y, r, damage, 1.5, false, mark);
+      this.effect("spin", p.x, p.y, { r, skill: id, life: 0.8, max: 0.8 });
       if (!echo) p.shield = Math.max(p.shield, this.stats.hp * 0.17 * this.boonFx.spinShield);
       if (this.boonFx.spinPull) {
-        const pullR = 205 * spread * 1.4;
+        const pullR = r * 1.4;
         for (const e of this.enemies) {
           if (e.hp <= 0 || e.aggro === "return") continue;
           const d = range(e, p);
@@ -1355,6 +1379,7 @@ export class Game {
           this.shoot(angle + (i * TAU) / 3, {
             damage,
             kind: "dragon",
+            skill: id,
             width: 48 * spread,
             mark,
             life: 1.05,
@@ -1377,17 +1402,19 @@ export class Game {
       }
     }
     if (id === "dragon") {
-      const angles = split ? [-0.3, -0.1, 0.1, 0.3] : [-0.2, 0, 0.2];
+      const angles = split ? [-0.55, -0.33, -0.11, 0.11, 0.33, 0.55] : [-0.44, -0.22, 0, 0.22, 0.44];
       for (let k = 0; k < this.boonFx.dragonExtra; k++)
         angles.push((k % 2 ? -1 : 1) * (0.42 + 0.22 * Math.floor(k / 2)));
       for (const a of angles)
         this.shoot(angle + a, {
           damage,
           kind: "dragon",
+          skill: id,
+          targetId: a === 0 ? target.id : undefined,
           width: 48 * spread,
           mark,
           life: 1.05,
-          speed: 780,
+          speed: 870,
           pierce: 40,
           boosted: true,
         });
@@ -1442,6 +1469,7 @@ export class Game {
       this.inCamp ||
       this.farmRun ||
       this.mission?.finished ||
+      !this.allowAutoHunt ||
       !this.profile?.settings?.autoHunt
     )
       return;
@@ -1636,6 +1664,8 @@ export class Game {
         this.effect("thrust", this.player.x, this.player.y, {
           angle,
           r: 260,
+          width: 30,
+          back: 25,
           life: 0.3,
           max: 0.3,
         });
@@ -1810,6 +1840,7 @@ export class Game {
           x: e.x,
           y: e.y,
           kind: "sword",
+          skill: "cleave",
           damage: this.stats.atk * 0.35,
           speed: 720,
           life: 0.8,
@@ -3245,6 +3276,7 @@ export class Game {
         );
       }
       // A light separation keeps a crowd readable without expensive world physics.
+      if (this.stage.region === 0) continue;
       for (const other of this.enemies)
         if (
           other.id < e.id &&
@@ -3264,6 +3296,7 @@ export class Game {
           }
         }
     }
+    if (this.stage.region === 0) this.separateCourtyardEnemies(dt);
     this.enemies = this.enemies.filter(
       (e) =>
         e.hp > 0 &&
@@ -3274,6 +3307,27 @@ export class Game {
           e.guardFor ||
           range(e, this.player) < 1050),
     );
+  }
+  separateCourtyardEnemies(dt) {
+    const enemies = this.enemies;
+    for (let i = 0; i < enemies.length; i++) {
+      const a = enemies[i];
+      if (a.hp <= 0) continue;
+      for (let j = i + 1; j < enemies.length; j++) {
+        const b = enemies[j];
+        if (b.hp <= 0 || (a.aggro !== "chase" && b.aggro !== "chase")) continue;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const gap = 17 + (a.radius ?? 18) + (b.radius ?? 18);
+        if (Math.abs(dx) >= gap || Math.abs(dy) * .78 >= gap) continue;
+        const distance = Math.hypot(dx, dy * .78);
+        if (distance >= gap) continue;
+        const step = Math.min(98, (gap - distance) * 5) * dt * .5;
+        const x = distance > .01 ? dx / distance * step : step;
+        const y = distance > .01 ? dy / distance * step : 0;
+        if (!a.boss && a.windup <= 0) moveBody(this.world, a, -x, -y);
+        if (!b.boss && b.windup <= 0) moveBody(this.world, b, x, y);
+      }
+    }
   }
   updateProjectiles(dt) {
     for (const shot of this.projectiles) {
@@ -3313,8 +3367,27 @@ export class Game {
           Math.hypot(e.x - from.x - vx * t, e.y - from.y - vy * t) <
           e.radius + shot.width
         ) {
+          const { x, y, hp } = e;
           this.hitEnemy(e, shot.damage, { angle: shot.angle, mark: shot.mark, shard: shot.shard, forceCrit: shot.forceCrit });
+          if (shot.skill && e.hp < hp)
+            this.effect("skillContact", x, y, {
+              angle: shot.angle, r: shot.width, tier: shot.tier,
+              color: shot.kind === "dragon" ? "#ffb26b" : "#9af0c4", life: 0.24, max: 0.24,
+            });
           shot.hits.push(e.id);
+          if (shot.redirects > 0 && shot.hits.length < shot.pierce) {
+            const next = this.enemies
+              .filter(n => n.hp > 0 && !shot.hits.includes(n.id) && n.aggro !== "return" &&
+                range(n, e) > 55 && range(n, e) < 270)
+              .sort((a, b) => range(a, e) - range(b, e))[0];
+            if (next) {
+              shot.redirects--;
+              shot.x = from.x + vx * t;
+              shot.y = from.y + vy * t;
+              shot.angle = Math.atan2(next.y - shot.y, next.x - shot.x);
+              break;
+            }
+          }
           if (shot.kind === "orb" && shot.boosted) {
             const next = this.enemies.find(
               (n) => n.hp > 0 && n.id !== e.id && range(n, e) < 160,
@@ -3501,6 +3574,7 @@ export class Game {
       if (
         b.active <= 0 &&
         b.gauge >= BURST_MAX &&
+        this.allowAutoHunt &&
         this.profile?.settings?.autoHunt &&
         this.nearest(300)
       )

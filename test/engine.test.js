@@ -832,14 +832,14 @@ test("sw_split rank 1 adds two cleave projectiles", () => {
   g.player.stamina = g.stats.stamina;
   const before = g.projectiles.length;
   g.cast(0);
-  assert.equal(g.projectiles.length - before, 3);
+  assert.equal(g.projectiles.length - before, 5);
   g.runBoons.ranks.sw_split = 1;
   g.boonFx = boonEffects(g.runBoons);
   g.cooldowns = [0, 0, 0];
   g.player.stamina = g.stats.stamina;
   const b2 = g.projectiles.length;
   g.cast(0);
-  assert.equal(g.projectiles.length - b2, 5);
+  assert.equal(g.projectiles.length - b2, 7);
 });
 test("th_chain adds extra jumps and repeats on bosses", () => {
   const g = game("thunder", 1);

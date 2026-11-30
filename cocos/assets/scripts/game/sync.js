@@ -43,7 +43,7 @@ export function siblingOps(currentIds, desiredIds) {
 }
 
 export function enemySize(e) {
-  return e.boss ? 152 : e.elite ? 96 : e.skin === 2 ? 72 : 62;
+  return e.boss ? 152 : e.elite ? 96 : e.skin === 2 ? 62 : 50;
 }
 
 const ICON_INDEX = {
@@ -343,17 +343,16 @@ function describeHazard(g, h, pos, D) {
   return d;
 }
 
-function describeArea(g, a, pos, D) {
-  const d = blank(actorKey('area', a), 'area', 0);
-  const color = D.QUALITY[a.tier ?? 1]?.color || g.cls.color;
+function describeArea(g, a, pos, D, index) {
+  const d = blank('area:' + index, 'area', 0);
+  const color = a.kind === 'storm' ? '#9255ef' : D.QUALITY[a.tier ?? 1]?.color || g.cls.color;
   const p = pos(a.x, a.y);
-  ring(d, p.x, p.y, a.r * D.GROUND.sx, a.r * D.GROUND.sy, color + '99', color + '1a', 2.2);
+  if (!a.done) ring(d, p.x, p.y, a.r * D.GROUND.sx, a.r * D.GROUND.sy,
+    color + (a.kind === 'storm' ? 'ee' : '99'), color + (a.kind === 'storm' ? '47' : '1a'), a.kind === 'storm' ? 4.2 : 2.2);
   if (a.kind === 'orbit') {
     ring(d, p.x, p.y, a.r * 0.88 * D.GROUND.sx, a.r * 0.88 * D.GROUND.sy, color + '88', null, 2);
     d.glows.push({ x: p.x, y: p.y - 16, r: a.r * D.GROUND.sx * 0.7, color: '#8cffd0', alpha: 0.22 });
   }
-  if (a.kind === 'storm')
-    d.glows.push({ x: p.x, y: p.y - 30, r: a.r * D.GROUND.sx * 0.8, color: '#c292ff', alpha: 0.26 });
   return d;
 }
 
@@ -401,7 +400,7 @@ export function describeFrame(g, pos, D, W, viewportHeight) {
   frame.escort = describeEscort(g, pos, D, W, viewportHeight);
   for (const h of g.hazards) frame.hazards.push(describeHazard(g, h, pos, D));
   for (const drop of g.drops) frame.drops.push(describeDrop(g, drop, pos, D, W, viewportHeight));
-  for (const a of g.areas) frame.areas.push(describeArea(g, a, pos, D));
+  for (const [index, a] of g.areas.entries()) frame.areas.push(describeArea(g, a, pos, D, index));
   if (g.moveTarget) {
     const p = pos(g.moveTarget.x, g.moveTarget.y), r = 12 + Math.sin(g.visualTime * 5) * 2;
     frame.moveTarget = { x: p.x, y: p.y, rx: r * D.GROUND.sx, ry: r * D.GROUND.sy, stroke: '#fff3b8aa' };

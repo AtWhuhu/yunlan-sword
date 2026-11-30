@@ -1,7 +1,5 @@
 // cc-free pointer routing: a faithful port of render.js pointerDown/Move/Up/
 // Cancel. Touches that miss every UI hotspot fall through to world movement.
-// `screenToWorld` is injected (scene.js pos/unproject equivalent).
-import { battleDockY } from "./layout.js";
 import { bagPages, BAG_GRID_TOP, BAG_GRID_BOTTOM } from "./menus.js";
 import { boonDraftActive } from "./hud.js";
 
@@ -28,7 +26,7 @@ export function pointerDown(v, id, x, y) {
   // (legacy render.js click semantics; one dispatch path for touch + mouse).
   if (hit) { if (hit.action) hit.action(); return; }
   if (!v.game.active || v.panel || v.dialog || v.itemId) return;
-  if (v.worldTouch || y < 160 || y >= battleDockY(v)) return;
+  if (v.worldTouch) return;
   v.worldTouch = { id, x, y, dragged: false };
 }
 export function pointerMove(v, id, x, y) {
@@ -91,11 +89,8 @@ export function pointerUp(v, id) {
   }
   if (v.drawerTouch?.id === id) v.drawerTouch = null;
   if (v.worldTouch?.id === id) {
-    const t = v.worldTouch; v.worldTouch = null;
+    v.worldTouch = null;
     v.game.setMove(0, 0);
-    if (!t.dragged && v.game.active) {
-      const p = v.screenToWorld(t.x, t.y); v.game.moveTo(p.x, p.y);
-    }
   }
   if (v.worldPointer === id) v.worldPointer = null;
 }

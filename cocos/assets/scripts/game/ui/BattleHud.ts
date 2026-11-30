@@ -1,4 +1,4 @@
-import { Node, Sprite, UITransform, Color, Layers, Font, Tween, tween, UIOpacity, EffectAsset, Material, Vec4 } from 'cc';
+import { Node, Sprite, UITransform, Color, Layers, Font, Tween, tween, UIOpacity, Graphics } from 'cc';
 import { UiSkin, createUiSkin } from './UiSkin';
 import { frameFor } from '../Frames';
 import { UiLabel, UiSprite, UiButton, UiBar, UiIcon, UiShade, col } from './widgets';
@@ -9,7 +9,6 @@ import * as M from './model/hud.js';
 // visibility. Design coords are y-down (x, -y); dynamic height comes from
 // ui.viewportHeight and ui.topPad (WeChat capsule row).
 const W = 432;
-const shadeStops: [number, string][] = [[0, '#fff8e7c0'], [1, '#faf0db00']];
 
 class HitArea {
   readonly node: Node;
@@ -104,8 +103,11 @@ class ObjectiveCard {
       if (i < m.lines.length) { l.node.active = true; l.set(m.lines[i], '#423224'); }
       else l.node.active = false;
     });
-    this.nav.set({ label: m.navLabel, kind: 'secondary' });
-    (this.nav as any).handler = m.navAction;
+    this.nav.setActive(!!m.navAction);
+    if (m.navAction) {
+      this.nav.set({ label: m.navLabel, kind: 'secondary' });
+      (this.nav as any).handler = m.navAction;
+    }
     this.questAction = m.questAction;
   }
 }
@@ -425,9 +427,8 @@ class BoonCard {
   private shadow: UiSprite;
   private back: Node;
   private body: UiSprite;
-  private holo: Material | null = null;
   private lens = { x: .5, y: .5 };
-  private optics = new Vec4(.5, .5, .75, .55);
+  private sheen: Graphics;
   private well: UiSprite;
   private halo: UiSprite;
   private art: UiIcon;
@@ -437,58 +438,47 @@ class BoonCard {
   private rank: UiLabel;
   private desc: UiLabel[] = [];
   private sparks: UiSprite[] = [];
-  private foilLights: UiSprite[] = [];
   private btn: HitArea;
   private motion = { deal: 0, pick: 0, sink: 0 };
   private data: any;
   constructor(p: Node, private skin: UiSkin, fonts: any, ui: any, assets: any, private x: number, private i: number,
-    effect: EffectAsset | undefined, choose: () => void) {
+    choose: () => void) {
     this.root = new Node('boon' + i); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p;
     this.opacity = this.root.addComponent(UIOpacity);
     const { width: w, height: h } = M.BOON_CARD;
-    const shadow = skin.gradient('r', [[0, '#000000e8'], [.34, '#000000b8'], [1, '#00000000']]);
-    this.shadow = new UiSprite(this.root, shadow);
+    this.shadow = new UiSprite(this.root, skin.circle.frame, { color: '#171528' });
     this.surface = new Node('card-tilt'); this.surface.layer = Layers.Enum.UI_2D; this.surface.parent = this.root;
     this.face = new Node('slip-face'); this.face.layer = Layers.Enum.UI_2D;
     this.face.addComponent(UITransform); this.face.parent = this.surface;
     this.back = new Node('slip-back'); this.back.layer = Layers.Enum.UI_2D; this.back.parent = this.surface;
-    new UiSprite(this.back, skin.lacquer.frame).place(-w / 2, -h / 2, w, h);
-    new UiSprite(this.back, skin.foil.frame).place(-w / 2, -h / 2, w, h);
-    new UiSprite(this.back, skin.spark.frame, { color: '#f1c16b' }).place(0, 0, 46, 46, .5, .5);
-    this.body = new UiSprite(this.face, skin.holoJade.frame, { name: 'holo-face' });
+    new UiSprite(this.back, skin.cardBack.frame, { sliced: true }).place(-w / 2, -h / 2, w, h);
+    new UiSprite(this.back, skin.spark.frame, { color: '#ffc85f' }).place(0, 0, 46, 46, .5, .5);
+    this.body = new UiSprite(this.face, skin.cardJade.frame, { name: 'cartoon-card-face', sliced: true });
     this.body.place(-w / 2, -h / 2, w, h);
-    if (effect) {
-      const material = new Material();
-      material.initialize({ effectAsset: effect });
-      if (material.passes[0]?.tryCompile()) this.holo = material;
-      else material.destroy();
-    }
-    this.well = new UiSprite(this.face, skin.recess.frame, { color: '#ffffffb8' });
-    const halo = skin.gradient('r', [[0, '#ffffffc0'], [.32, '#ffffff85'], [.75, '#ffffff00']]);
-    this.halo = new UiSprite(this.face, halo);
-    new UiSprite(this.face, skin.circleLine.frame, { color: '#f7cd795e' }).place(-46, -120, 92, 92);
-    new UiSprite(this.face, skin.circleLine.frame, { color: '#fbe2a833' }).place(-40, -114, 80, 80);
-    const plaque = new UiSprite(this.face, skin.draftPlaque.frame, { color: '#684f52' });
+    this.well = new UiSprite(this.face, skin.cardBack.frame, { sliced: true });
+    this.halo = new UiSprite(this.face, skin.circle.frame);
+    const sheenNode = new Node('cartoon-sheen');
+    sheenNode.layer = Layers.Enum.UI_2D; sheenNode.parent = this.face;
+    this.sheen = sheenNode.addComponent(Graphics);
+    this.sheen.fillColor = col('#fff6d8a1');
+    const plaque = new UiSprite(this.face, skin.btnPrimary.frame, { sliced: true });
     plaque.place(-55, -192, 110, 33);
     plaque.node.setPosition(-55, 192, 10);
-    const copy = new UiSprite(this.face, skin.recess.frame, { color: '#ffffffed' });
+    const copy = new UiSprite(this.face, skin.plate.frame, { sliced: true });
     copy.place(-54, 52, 108, 117);
     copy.node.setPosition(-54, -52, 6);
     this.art = new UiIcon(this.face, skin, assets, 180);
     for (let k = 0; k < 11; k++) this.sparks.push(new UiSprite(this.face, skin.spark.frame));
-    for (let k = 0; k < 3; k++) this.foilLights.push(new UiSprite(this.face, skin.spark.frame));
-    new UiSprite(this.face, skin.circle.frame, { color: '#171019' }).place(43, -175, 23, 23, .5, .5);
-    new UiSprite(this.face, skin.circleLine.frame, { color: '#f4cd79' }).place(43, -175, 23, 23, .5, .5);
+    new UiSprite(this.face, skin.circleBtn.frame).place(43, -175, 23, 23, .5, .5);
     this.medallion = new UiSprite(this.face, skin.spark.frame);
     this.medallion.place(43, -175, 17, 17, .5, .5);
-    this.grade = new UiLabel(this.face, { size: 12, bold: true, align: 'center', sans: fonts.sans, onDark: true }); this.grade.place(0, 15);
-    this.name = new UiLabel(this.face, { size: 17, bold: true, align: 'center', serif: fonts.serif, serifFlag: true, sans: fonts.sans, onDark: true });
+    this.grade = new UiLabel(this.face, { size: 12, bold: true, align: 'center', sans: fonts.sans }); this.grade.place(0, 15);
+    this.name = new UiLabel(this.face, { size: 17, color: '#302b43', bold: true, align: 'center', serif: fonts.serif, serifFlag: true, sans: fonts.sans });
     this.name.node.setPosition(-9, 175, 17);
-    this.rank = new UiLabel(this.face, { size: 11, color: '#ffe8bb', align: 'center', sans: fonts.sans, onDark: true }); this.rank.place(0, 37);
-    new UiSprite(this.face, skin.solid.frame, { color: '#aa793d99' }).place(-43, 51, 86, 1);
+    this.rank = new UiLabel(this.face, { size: 11, color: '#302b43', align: 'center', sans: fonts.sans }); this.rank.place(0, 37);
     for (let k = 0; k < 4; k++) {
-      const l = new UiLabel(this.face, { size: 12, color: '#f1ead7', sans: fonts.sans, onDark: true });
+      const l = new UiLabel(this.face, { size: 12, color: '#302b43', sans: fonts.sans });
       l.node.setPosition(-47, -(71 + k * 19), 8); this.desc.push(l);
     }
     new UiSprite(this.face, skin.spark.frame, { color: '#eec582' }).place(0, 182, 17, 17, .5, .5);
@@ -503,14 +493,11 @@ class BoonCard {
     this.motion.deal = this.motion.pick = this.motion.sink = 0;
     if (!data) return;
     this.lens.x = this.lens.y = .5;
-    const surface = this.skin[data.fusionReady ? 'holoViolet' : data.element === 'gold' ? 'holoAmber' : 'holoJade'].frame;
-    this.body.s.spriteFrame = surface;
-    const uv = surface.uv;
-    this.holo?.setProperty('atlasRect', new Vec4(uv[4], uv[5], uv[6] - uv[4], uv[1] - uv[5]));
+    this.body.s.spriteFrame = this.skin[data.fusionReady ? 'cardViolet' : data.element === 'gold' ? 'cardAmber' : 'cardJade'].frame;
     this.art.set(data.art, data.art === 'sword' ? 164 : 176, '#ffffff');
     const jewel = data.fusionReady ? '#edbfff' : data.element === 'gold' ? '#ffcb68' : data.color;
     this.medallion.tint(jewel);
-    this.grade.set(data.fusionReady ? '可合道' : data.element === 'gold' ? '通用玉简' : '职业玉简', jewel);
+    this.grade.set(data.fusionReady ? '可合道' : data.element === 'gold' ? '通用玉简' : '职业玉简', '#302b43');
     this.rank.set(data.rank);
     this.desc.forEach((l, k) => l.set(data.lines[k] || ''));
     tween(this.motion).delay(this.i * .105).to(.54, { deal: 1 }, { easing: 'cubicOut' }).start();
@@ -523,22 +510,22 @@ class BoonCard {
     this.btn.active = false;
     tween(this.motion).to(.40, { sink: 1 }, { easing: 'quadOut' }).start();
   }
-  dispose() { this.body.s.customMaterial = null; this.holo?.destroy(); }
+  dispose() { Tween.stopAllByTarget(this.motion); }
   draw(time: number, centerY: number, locked: boolean, lowQuality: boolean,
     dt: number, pointer: { x: number; y: number } | null, sensor: { x: number; y: number } | null) {
     if (!this.data) return;
     const { deal, pick, sink } = this.motion;
     const sway = Math.sin(time * 1.65 + this.i * 1.9);
-    const depth = this.data.fusionReady ? 1 : .77;
     if (deal >= .5 && !this.face.active) {
       this.face.active = true;
-      this.name.setGilded(this.data.name);
+      this.name.set(this.data.name);
     }
     this.back.active = deal < .5;
     this.opacity.opacity = Math.round(255 * (1 - .84 * sink));
     this.root.setPosition(this.x + (1 - this.i) * pick * 14, -centerY + pick * 47 - sink * 63 - (1 - deal) * 34);
     const press = pointer && !locked ? .98 : 1;
-    this.root.setScale((1 + pick * .21 - sink * .07) * press, (.87 + deal * .13 + pick * .17 - sink * .05) * press, 1);
+    const snap = Math.sin(deal * Math.PI * 2) * .12;
+    this.root.setScale((1 - snap + pick * .21 - sink * .07) * press, (.80 + deal * .20 + snap + pick * .17 - sink * .05) * press, 1);
     const clamp = (v: number) => Math.max(0, Math.min(1, v));
     const targetX = pointer ? clamp(.5 + (pointer.x - this.x) / M.BOON_CARD.width) :
       sensor?.x ?? .5 + .22 * Math.sin(time / 1.6 + this.i * 1.75);
@@ -550,15 +537,10 @@ class BoonCard {
     const dx = this.lens.x - .5, dy = this.lens.y - .5;
     const turn = deal < .5 ? -180 * deal : 180 * (1 - deal);
     this.surface.setRotationFromEuler(-dy * 32, turn + dx * 32, (1 - deal) * (this.i - 1) * 8);
-    const material = lowQuality ? null : this.holo;
-    if (this.body.s.customMaterial !== material) this.body.s.customMaterial = material;
-    if (material && this.face.active) {
-      this.optics.x = this.lens.x; this.optics.y = this.lens.y;
-      material.setProperty('optics', this.optics);
-    }
+    this.drawSheen(time, dx, dy, lowQuality);
     this.btn.active = !locked && deal >= .93;
     this.shadow.place(-sway * 6, 210 + pick * 40, 154 + pick * 14, 46, .5, .5);
-    this.shadow.tint('#ffffff', .93 - pick * .46);
+    this.shadow.tint('#171528', .58 - pick * .34);
     this.well.place(-56, -158, 112, 159);
     this.well.node.setPosition(-56 - dx * 3, 158 + dy * 3, 2);
     this.halo.place(-66, -144, 132, 132);
@@ -567,7 +549,7 @@ class BoonCard {
     this.art.node.setPosition(sway * 4 - dx * 16 + (1 - this.i) * 5 + breakout * .33,
       92 + breakout + dy * 16 + Math.cos(time * 1.6 + this.i) * 5 + pick * 12, 25);
     this.art.node.angle = (this.data.art === 'sword' ? 224 : 0) + sway * 3;
-    this.halo.tint(this.data.color, depth * (.47 + sway * .18));
+    this.halo.tint(this.data.color, .65);
     for (let k = 0; k < this.sparks.length; k++) {
       const f = (time * .83 + k / this.sparks.length) % 1;
       const a = f * Math.PI * 2;
@@ -585,15 +567,26 @@ class BoonCard {
       spark.place(x - dx * 24, y + 42 - dy * 24, side * streak, side, .5, .5);
       spark.node.setPosition(x - dx * 24, -y - 42 + dy * 24, 36);
       spark.node.angle = this.data.element === 'sword' ? 90 - a * 180 / Math.PI : this.data.element === 'thunder' ? (k % 2 ? 63 : 126) : k * 13;
-      spark.tint(pick ? '#ffe09b' : this.data.color, pick ? 1 - pick * .62 : Math.sin(f * Math.PI) * .95);
+      spark.tint(pick ? '#ffe09b' : '#fff1cf', pick ? 1 - pick * .62 : f > .12 && f < .83 ? .94 : 0);
     }
-    for (let k = 0; k < this.foilLights.length; k++) {
-      const sweep = (time * .52 + this.i * .24 + k * .08) % 1;
-      const x = -62 + sweep * 124, y = k === 0 ? -197 : k === 1 ? -147 + sweep * 337 : 194;
-      const light = this.foilLights[k];
-      light.place(x - 7, y - 7, 14, 14);
-      light.tint('#fff4bf', Math.sin(sweep * Math.PI) * .88);
-    }
+  }
+
+  private drawSheen(time: number, dx: number, dy: number, lowQuality: boolean) {
+    this.sheen.clear();
+    if (lowQuality || !this.face.active) return;
+    const slope = .72, mid = (time * .68 + this.i * .17) % 1 * 347 - 175 + dy * 22 + dx * 27;
+    const clip = (poly: number[][], edge: number, sign: number) => poly.flatMap((p, i) => {
+      const q = poly[(i + 1) % poly.length];
+      const a = (p[1] - p[0] * slope - edge) * sign, b = (q[1] - q[0] * slope - edge) * sign;
+      const cross = a / (a - b);
+      return [...(a >= 0 ? [p] : []), ...((a < 0) !== (b < 0) ?
+        [[p[0] + (q[0] - p[0]) * cross, p[1] + (q[1] - p[1]) * cross]] : [])];
+    });
+    const poly = clip(clip([[-57, -40], [57, -40], [57, 156], [-57, 156]], mid - 11, 1), mid + 11, -1);
+    if (!poly.length) return;
+    this.sheen.moveTo(poly[0][0], poly[0][1]);
+    for (const [x, y] of poly.slice(1)) this.sheen.lineTo(x, y);
+    this.sheen.close(); this.sheen.fill();
   }
 }
 
@@ -601,26 +594,19 @@ class BoonOverlay {
   root: Node; cards: BoonCard[] = []; banner: Node; bannerL: UiLabel;
   shade: UiShade;
   private content: Node;
-  private vignette: UiSprite;
-  private rays: UiSprite;
   private offer: any = null;
   private selecting = false;
-  constructor(p: Node, skin: UiSkin, fonts: any, private ui: any, assets: any, effect?: EffectAsset) {
+  constructor(p: Node, skin: UiSkin, fonts: any, private ui: any, assets: any) {
     this.root = new Node('boonOverlay'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
     this.shade = new UiShade(this.root, skin, '#080a11d4');
-    const vignette = skin.gradient('r', [[0, '#06070d00'], [.45, '#06070d0d'], [1, '#030409ee']]);
-    this.vignette = new UiSprite(this.root, vignette);
-    this.rays = new UiSprite(this.root, skin.draftRays.frame);
     this.content = new Node('boon-stage'); this.content.layer = Layers.Enum.UI_2D;
     this.content.addComponent(UITransform); this.content.parent = this.root;
-    const title = new UiSprite(this.content, skin.lacquer.frame);
-    title.place(74, 91, 284, 52);
-    new UiSprite(this.content, skin.foil.frame).place(74, 91, 284, 52);
-    const t = new UiLabel(this.content, { size: 24, color: '#ffe4ae', onDark: true, align: 'center', bold: true, serif: fonts.serif, serifFlag: true, sans: fonts.sans });
+    new UiSprite(this.content, skin.btnPrimary.frame, { sliced: true }).place(74, 91, 284, 52);
+    const t = new UiLabel(this.content, { size: 24, color: '#302b43', align: 'center', bold: true, serif: fonts.serif, serifFlag: true, sans: fonts.sans });
     t.place(216, 117); t.set('悟道 · 择一玉简');
     for (let i = 0; i < 3; i++)
-      this.cards.push(new BoonCard(this.content, skin, fonts, ui, assets, M.BOON_CARD.firstX + i * M.BOON_CARD.stride, i, effect, () => {
+      this.cards.push(new BoonCard(this.content, skin, fonts, ui, assets, M.BOON_CARD.firstX + i * M.BOON_CARD.stride, i, () => {
         if (this.selecting || !this.offer) return;
         const offer = this.offer;
         this.selecting = true;
@@ -642,14 +628,10 @@ class BoonOverlay {
     if ((m?.offer || null) !== this.offer) {
       this.offer = m?.offer || null;
       this.selecting = false;
-      this.cards.forEach((card, i) => { card.root.setSiblingIndex(3 + i); card.deal(m?.choices[i]); });
+      this.cards.forEach((card, i) => { card.root.setSiblingIndex(2 + i); card.deal(m?.choices[i]); });
     }
     if (m) {
       const h = this.ui.viewportHeight;
-      this.vignette.place(0, 0, W, h);
-      this.rays.place(W / 2, h / 2 + 24, 720, 720, .5, .5);
-      this.rays.tint('#e9bdc8', .62);
-      this.rays.node.angle = time * 7;
       this.content.setPosition(0, -(h - 800) / 2);
       const touch = this.ui.boonTouch;
       this.cards.forEach((card, i) => card.draw(time, M.BOON_CARD.centerY, this.selecting, lowQuality, dt,
@@ -878,36 +860,43 @@ export class BattleHud {
   enabled = true; // probe gate: false pins the HUD hidden
   private shade: UiSprite; portrait: PortraitCard; objective: ObjectiveCard;
   private boss: BossBar; escort: EscortBar; waypoint: WaypointArrow;
-  private mapBtn: UiSprite; mapHit: HitArea; pause: UiButton; autoHunt: UiButton;
+  private mapBtn: UiSprite; mapHit: HitArea; mapLabel: UiLabel; pause: UiButton; pauseTagNode: Node; pauseLabel: UiLabel;
   private gear: GearDrawer; skills: SkillsDrawer; more: MoreDrawer; dock: DockW;
   private hint: Node; hintLabel: UiLabel;
   private interact: UiButton; pickup: UiButton;
-  private quick: { root: Node; text: UiLabel; btn: UiButton };
+  private quick: { root: Node; iconBg: Node; icon: UiIcon; text: UiLabel; sub: UiLabel; btn: UiButton };
   private notices: NoticeStack; confirm: ConfirmDialog; paused: PausedOverlay;
   private boons: BoonOverlay; private unleash: UnleashButton;
   private result: ResultScreen; trial: TrialResult; upgrade: UpgradeOverlay;
   constructor(parent: Node, private assets: any, private fonts: { sans: Font | null; serif: Font | null },
-    private ui: any, private textures: any, public skin?: UiSkin, holo?: EffectAsset) {
+    private ui: any, private textures: any, public skin?: UiSkin) {
     this.skin = skin || createUiSkin();
     UiButton.registry = ui;
     this.node = new Node('battle-hud'); this.node.layer = Layers.Enum.UI_2D;
     this.node.addComponent(UITransform); this.node.parent = parent;
     const p = this.node;
-    this.shade = new UiSprite(p, this.skin.gradient('v', shadeStops)); this.shade.place(0, 0, W, 180);
+    this.shade = new UiSprite(p, this.skin.solid.frame, { color: '#fff1cf24' }); this.shade.place(0, 0, W, 16);
     this.portrait = new PortraitCard(p, this.skin, fonts, assets);
     (this.portrait as any).framesMod = null;
     this.objective = new ObjectiveCard(p, this.skin, fonts, ui);
     this.boss = new BossBar(p, this.skin, fonts);
     this.escort = new EscortBar(p, this.skin, fonts);
     this.waypoint = new WaypointArrow(p, this.skin, fonts);
-    // Map button: circle + map icon + hit area (minimap hotspot).
+    // Map button: circle + crisp painted map icon + clear micro-label underneath.
     this.mapRoot = new Node('mapbtn'); this.mapRoot.layer = Layers.Enum.UI_2D;
     this.mapRoot.addComponent(UITransform); this.mapRoot.parent = p;
-    this.mapBtn = new UiSprite(this.mapRoot, this.skin.circleBtn.frame); this.mapBtn.place(290, 99, 44, 44);
-    this.mapIcon = new UiIcon(this.mapRoot, this.skin, assets, 25); this.mapIcon.node.setPosition(312, -121);
-    this.mapHit = new HitArea(this.mapRoot, ui, 'minimap', { x: 287, y: 96, w: 50, h: 50 }, () => ui.open('map'));
-    this.pause = new UiButton(p, this.skin, fonts, 'pause', { x: 360, y: 98, w: 49, h: 46 });
-    this.autoHunt = new UiButton(p, this.skin, fonts, 'autoHuntToggle', { x: 295, y: 152, w: 114, h: 34 });
+    this.mapBtn = new UiSprite(this.mapRoot, this.skin.circleBtn.frame); this.mapBtn.place(298, 98, 46, 46);
+    this.mapIcon = new UiIcon(this.mapRoot, this.skin, assets, 28); this.mapIcon.node.setPosition(321, -120);
+    this.mapIcon.set('map', 28, '#ffffff', null);
+    const mapTag = rectNode(this.mapRoot, this.skin, 303, 145, 36, 16, '#fbf1db', '#382a1e', true);
+    this.mapLabel = new UiLabel(mapTag, { size: 10, color: '#2b221a', align: 'center', bold: true, sans: fonts.sans });
+    this.mapLabel.place(18, 8); this.mapLabel.set('地图');
+    this.mapHit = new HitArea(this.mapRoot, ui, 'minimap', { x: 295, y: 95, w: 52, h: 68 }, () => ui.open('map'));
+    this.pause = new UiButton(p, this.skin, fonts, 'pause', { x: 358, y: 98, w: 46, h: 46 });
+    const pauseTag = rectNode(p, this.skin, 363, 145, 36, 16, '#fbf1db', '#382a1e', true);
+    this.pauseTagNode = pauseTag;
+    this.pauseLabel = new UiLabel(pauseTag, { size: 10, color: '#2b221a', align: 'center', bold: true, sans: fonts.sans });
+    this.pauseLabel.place(18, 8); this.pauseLabel.set('暂停');
     this.gear = new GearDrawer(p, this.skin, fonts, ui, assets);
     this.skills = new SkillsDrawer(p, this.skin, fonts, ui, assets);
     this.more = new MoreDrawer(p, this.skin, fonts, ui, assets);
@@ -919,10 +908,13 @@ export class BattleHud {
     this.interact = new UiButton(p, this.skin, fonts, 'interact', { x: 143, y: 0, w: 146, h: 37 });
     this.pickup = new UiButton(p, this.skin, fonts, 'pickup', { x: 162, y: 0, w: 108, h: 40 });
     const qr = new Node('quick'); qr.layer = Layers.Enum.UI_2D; qr.addComponent(UITransform); qr.parent = p;
-    const qp = new UiSprite(qr, this.skin.plate.frame, { sliced: true }); qp.place(55, 0, 322, 39);
-    const qt = new UiLabel(qr, { size: 11, sans: fonts.sans }); qt.place(68, 19);
-    const qb = new UiButton(qr, this.skin, fonts, 'quickEquip', { x: 262, y: 2, w: 112, h: 35 });
-    this.quick = { root: qr, text: qt, btn: qb };
+    const qp = new UiSprite(qr, this.skin.plate.frame, { sliced: true }); qp.place(38, 0, 356, 52);
+    const qib = rectNode(qr, this.skin, 46, 6, 40, 40, '#f4e7cb', '#7a5c3a', true);
+    const qi = new UiIcon(qib, this.skin, assets, 34); qi.node.setPosition(20, -20);
+    const qt = new UiLabel(qr, { size: 13, bold: true, sans: fonts.sans }); qt.place(94, 17);
+    const qs = new UiLabel(qr, { size: 10, color: '#6b533b', sans: fonts.sans }); qs.place(94, 36);
+    const qb = new UiButton(qr, this.skin, fonts, 'quickEquip', { x: 276, y: 7, w: 110, h: 38 });
+    this.quick = { root: qr, iconBg: qib, icon: qi, text: qt, sub: qs, btn: qb };
     this.notices = new NoticeStack(p, this.skin, fonts);
     this.unleash = new UnleashButton(p, this.skin, fonts, ui, 356,
       (ui.viewportHeight || 800) - 72 - 170);
@@ -930,7 +922,7 @@ export class BattleHud {
     this.result = new ResultScreen(p, this.skin, fonts);
     this.trial = new TrialResult(p, this.skin, fonts);
     this.upgrade = new UpgradeOverlay(p, this.skin, fonts, assets, textures);
-    this.boons = new BoonOverlay(p, this.skin, fonts, ui, assets, holo);
+    this.boons = new BoonOverlay(p, this.skin, fonts, ui, assets);
     this.confirm = new ConfirmDialog(p, this.skin, fonts);
   }
   private mapIcon: UiIcon; private mapRoot: Node;
@@ -947,7 +939,7 @@ export class BattleHud {
     this.objective.root.active = hudOn;
     this.mapRoot.active = hudOn;
     this.pause.setActive(hudOn);
-    this.autoHunt.setActive(false);
+    this.pauseTagNode.active = hudOn;
     this.boss.root.active = false; this.escort.root.active = false; this.waypoint.root.active = false;
     this.hint.active = false; this.interact.setActive(false); this.pickup.setActive(false);
     this.quick.root.active = false;
@@ -958,14 +950,8 @@ export class BattleHud {
       this.boss.update(om.boss || null);
       this.escort.update(om.escort || null);
       this.waypoint.update(om.waypoint || null);
-      const ah = M.autoHuntModel(g, ui);
-      this.autoHunt.setActive(!!ah);
-      if (ah) {
-        this.autoHunt.moveTo(352, M.dockY(ui) - 75);
-        this.autoHunt.set({ label: ah.label, kind: ah.on ? 'selected' : 'secondary', skin: this.skin });
-        (this.autoHunt as any).handler = ah.tap;
-      }
-      this.pause.set({ label: 'Ⅱ', kind: 'circle', skin: this.skin }); (this.pause as any).handler = () => g.pause();
+      this.mapIcon.set('map', 28, '#ffffff', null);
+      this.pause.set({ label: '❚❚', kind: 'circle', skin: this.skin }); (this.pause as any).handler = () => g.pause();
       const hint = M.movementHintModel(g, ui);
       this.hint.active = !!hint;
       if (hint) this.hint.setPosition(0, -(hint.y - 18), 0);
@@ -979,7 +965,11 @@ export class BattleHud {
       this.quick.root.active = !!qm;
       if (qm) {
         this.quick.root.setPosition(0, -qm.y, 0);
-        this.quick.text.set(qm.name, qm.color);
+        (this.quick.iconBg.children[0] as any).getComponent(Sprite).color = col(qm.color + '28');
+        (this.quick.iconBg.children[1] as any).getComponent(Sprite).color = col(qm.color + 'cc');
+        this.quick.icon.set(qm.slot || 'robe', 34, qm.color, qm.tier ?? null);
+        this.quick.text.set(qm.name, '#2d2118');
+        this.quick.sub.set(qm.sub || '', qm.color);
         this.quick.btn.set({ label: qm.label, kind: 'primary', upgrade: true, skin: this.skin });
         (this.quick.btn as any).handler = qm.tap;
       }

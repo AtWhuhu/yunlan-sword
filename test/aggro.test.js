@@ -7,7 +7,7 @@ import {
   provokeEnemy,
 } from "../src/aggro.js";
 import { Game } from "../src/engine.js";
-import { seeded, range } from "../src/world.js";
+import { seeded, range, makeWorld, canStand } from "../src/world.js";
 
 const enemy = (options = {}) =>
   initAwareness({
@@ -148,4 +148,30 @@ test("ambient spawns in all six layouts stay outside the arrival area", () => {
       assert.equal(e.aggro, "idle");
     }
   }
+});
+
+test("the grass courtyard has no interior props, and ambient packs have room to read", () => {
+  const world = makeWorld(0);
+  assert.deepEqual(world.props, []);
+  assert.ok(makeWorld(0, true).props.length > 0);
+  assert.ok(makeWorld(8).props.length > 0);
+  assert.ok(canStand(world, world.layout.width / 2, 0));
+  assert.equal(canStand(world, world.layout.width / 2 + 1, 0), false);
+  const g = new Game(null, seeded(650));
+  g.start();
+  g.enter(0, { freeEntry: true });
+  g.enemies = [];
+  g.spawnPack(12);
+  assert.equal(g.enemies.length, 12);
+  for (const [i, e] of g.enemies.entries()) {
+    assert.ok(Math.abs(e.y) <= world.layout.height / 2 - 70);
+    for (const other of g.enemies.slice(i + 1))
+      assert.ok(Math.hypot(e.x - other.x, (e.y - other.y) * .78) >= 54);
+  }
+  const [a, b] = g.enemies;
+  g.enemies = [a, b];
+  Object.assign(a, { x: 10, y: 0, aggro: "chase" });
+  Object.assign(b, { x: 10, y: 0, aggro: "chase" });
+  g.separateCourtyardEnemies(.05);
+  assert.ok(a.x < 10 && b.x > 10);
 });

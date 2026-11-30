@@ -1,12 +1,21 @@
 // cc-free VFX descriptor generation for the native fx layer. Mirrors
-// scene.js drawProjectiles/drawEffects + skill-art.js drawCastEcho, emitting
-// primitive lists the FxLayer renders as pooled additive sprites.
+// Emits primitive lists the FxLayer renders as pooled additive sprites.
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/** @typedef {{tex: string, x: number, y: number, w: number, h: number, rot: number,
+ * color: string, alpha: number, width?: number, plain?: boolean,
+ * frame?: {image: string, index: number, cols: number, sw?: number, sh?: number, flip?: boolean}}} FxPrimitive */
 
 function prim(list, tex, x, y, w, h, rot, color, alpha, frame) {
   if (alpha <= 0.01 || w <= 0 || h <= 0) return;
   list.push({ tex, x, y, w, h, rot: rot || 0, color, alpha: Math.min(1, alpha), frame });
+}
+function solid(list, tex, x, y, w, h, rot, color, alpha, layer) {
+  if (alpha <= 0.01 || w <= 0 || h <= 0) return;
+  const p = { tex, x, y, w, h, rot: rot || 0, color, alpha: Math.min(1, alpha), plain: true };
+  if (layer) p.layer = layer;
+  list.push(p);
 }
 // rgba hex + alpha byte suffix, like legacy "color + 'aa'".
 function tint(color, a) {
@@ -80,13 +89,10 @@ function shockRing(list, x, y, rx, ry, color, core, width, alpha) {
   prim(list, 'ring', x, y, rx * 2, ry * 2, 0, color, alpha * Math.min(1, width * 2.2 / 3));
   prim(list, 'ring', x, y, rx * 1.92, ry * 1.92, 0, core, alpha * Math.min(1, width * 0.65 / 2));
 }
-function runeArray(list, x, y, rx, ry, rot, sides, color, core, alpha) {
-  if (alpha <= 0.01 || rx <= 2 || ry <= 2) return;
-  prim(list, 'ring', x, y, rx * 2, ry * 2, 0, color, alpha * 0.9);
-  prim(list, 'ring', x, y, rx * 1.56, ry * 1.56, 0, core, alpha * 0.7);
-  const star = sides === 4 ? 'star4' : sides === 8 ? 'star8' : 'star6';
-  prim(list, star, x, y, rx * 1.8, ry * 1.8, rot, color, alpha * 0.85);
-  prim(list, star, x, y, rx * 1.8, ry * 1.8, rot, core, alpha * 0.35);
+function trail(list, x, y, angle, length, color, alpha = 1) {
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  prim(list, 'bolt', x - dx * length * .42, y - dy * length * .42, length, 7, angle, color, alpha);
+  prim(list, 'ray', x - dx * length * .23, y - dy * length * .23, length * .52, 2, angle, '#fff7cf', alpha);
 }
 function crescent(list, x, y, r, angle, span, color, core, alpha) {
   if (alpha <= 0.01 || r <= 2) return;
@@ -121,149 +127,48 @@ function spearCone(list, x, y, len, halfW, angle, color, core, alpha) {
 const swordRot = (heading) => heading - (3 * Math.PI) / 4;
 function blade(list, x, y, size, angle, opacity) {
   if (opacity <= 0.01) return;
-  prim(list, 'atlas', x, y, size, size, swordRot(angle), '#ffffff', opacity,
-    { image: 'cloudwakeIcons', index: 0, cols: 4, sw: 256, sh: 256 });
+  list.push({ tex: 'atlas', x, y, w: size, h: size, rot: swordRot(angle),
+    color: '#ffffff', alpha: Math.min(1, opacity), plain: true,
+    frame: { image: 'cloudwakeIcons', index: 0, cols: 4, sw: 256, sh: 256 } });
 }
 
-// --- drawCastEcho port: f = effect, t = 1 - life/max, p/q projected ---
-function castEchoPrims(f, t, p, q, pos) {
-  const list = [];
-  const a = f.angle || 0;
-  const ids = { sword: ['cleave', 'orbit', 'meteor'], thunder: ['chain', 'storm', 'judgment'], spear: ['thrust', 'spin', 'dragon'] };
-  const id = f.spell || ids[f.style]?.[f.index];
-  const phase = (start, length = 0.4) => { const n = (t - start) / length; return n >= 0 && n <= 1 ? n : null; };
-  const stamp = (i, x, y, w, h, angle, opacity, additive = true) =>
-    prim(list, 'atlas', x, y, w, h, angle || 0, '#ffffff', opacity,
-      { image: 'cloudwakeSpells', index: i, cols: 2 });
-  const echo = (x, y, opacity) => {
-    if (opacity > 0.01)
-      prim(list, 'atlas', x, y, 80, 100, 0, '#ffffff', opacity,
-        { image: 'heroes', index: (f.hero || 0) + 3, cols: 4, sw: 256, sh: 320, flip: Math.cos(a) >= 0 });
-  };
-  const land = (x, y, n, size = 180, ringColor = '#9bf8d099', coreColor = '#effff7') => {
-    const fade = Math.sin(n * Math.PI);
-    stamp(3, x, y, size * (0.62 + n * 0.52), size * (0.37 + n * 0.2), 0, fade * 0.88);
-    shockRing(list, x, y, size * (0.28 + n * 0.34), size * (0.14 + n * 0.17), ringColor, coreColor, 3.2 * (1 - n * 0.5), fade * 0.85);
-    if (n < 0.65) starFlare(list, x, y - 6, size * 0.17 * (1 - n), n * 1.4, ringColor, fade * 0.85);
-  };
-  if (id === 'cleave') {
-    for (let i = 0; i < 3; i++) {
-      const n = phase(0.03 + i * 0.11, 0.54); if (n === null) continue;
-      const yaw = a + (i - 1) * 0.38, r = 24 + n * 112, fade = Math.sin(n * Math.PI);
-      const sx = p.x + Math.cos(yaw) * r, sy = p.y - 32 + Math.sin(yaw) * r * 0.7;
-      crescent(list, sx, sy, 34 + n * 24, yaw, 0.92, '#6cf5c088', '#d6ffef', fade * 0.92);
-      stamp(0, sx, sy, 152 + n * 42, 102, yaw + (i - 1) * 0.24, fade * 0.9);
-    }
-    if (t > 0.62) land(p.x + Math.cos(a) * 90, p.y + Math.sin(a) * 52, (t - 0.62) / 0.38, 152, '#7ef5c6aa', '#eafff5');
-  } else if (id === 'orbit') {
-    const op = Math.sin(t * Math.PI), r = 48 + op * 42, sweep = Math.PI * 2.1;
-    const radial = 42 * Math.PI * Math.cos(t * Math.PI), tangent = r * sweep;
-    runeArray(list, p.x, p.y + 4, 88 + op * 26, 44 + op * 13, t * 2.2, 6, '#66f0bc88', '#e8fff6', op * 0.88);
-    shockRing(list, p.x, p.y - 18, r, r * 0.57, '#82f7ca66', '#f0fff8', 2.4, op * 0.7);
-    for (let i = 0; i < 6; i++) {
-      const yaw = (i * Math.PI) / 3 + t * sweep, cos = Math.cos(yaw), sin = Math.sin(yaw);
-      const heading = Math.atan2((radial * sin + tangent * cos) * 0.57, radial * cos - tangent * sin);
-      const bx = p.x + cos * r, by = p.y - 20 + sin * r * 0.57;
-      blade(list, bx, by, 64, heading, op);
-      starFlare(list, bx, by, 10, t * 5 + i, '#a8ffdfaa', op * 0.72);
-    }
-    stamp(0, p.x, p.y - 20, 218, 116, t * 2.8, op * 0.68);
-    stamp(3, p.x, p.y + 4, 198, 96, 0, op * 0.62);
-  } else if (id === 'meteor') {
-    const castFade = Math.max(0, 1 - t * 1.5);
-    stamp(0, p.x, p.y - 46, 175, 138, a, castFade);
-    echo(p.x - 20, p.y - 25, Math.sin(t * Math.PI) * 0.16);
-    runeArray(list, q.x, q.y + 4, 96, 48, t * 1.8, 6, '#a6ffcb80', '#f4ffe4', Math.sin(t * Math.PI) * 0.78);
-    for (let i = 0; i < 3; i++) {
-      const n = phase(0.12 + i * 0.18, 0.44); if (n === null) continue;
-      const x = q.x + (i - 1) * 50, y = q.y + Math.abs(i - 1) * 14, fade = Math.sin(n * Math.PI);
-      skyBeam(list, x, y, 28 + n * 18, 235, '#74f2be44', '#f4ffdfaa', fade * 0.82);
-      blade(list, x, y - 148 * (1 - n) - 30, 152, Math.PI / 2, fade);
-      stamp(0, x, y - 88 * (1 - n) - 24, 98, 165, Math.PI / 2, fade * 0.88);
-      if (n > 0.44) land(x, y, (n - 0.44) / 0.56, 184, '#9ef7c4aa', '#fcffe8');
-    }
-  } else if (id === 'chain') {
-    const boltFade = Math.sin(t * Math.PI);
-    forkArc(list, p.x, p.y - 28, q.x, q.y - 24, t * 11, '#a770ff99', '#ebd6ff', boltFade * 0.92);
-    for (let i = 0; i < 4; i++) {
-      const n = phase(i * 0.13, 0.38); if (n === null) continue;
-      const r = (i + 1) / 4, x = p.x + (q.x - p.x) * r, y = p.y + (q.y - p.y) * r - 22;
-      const fade = Math.sin(n * Math.PI);
-      stamp(2, x, y, 98 + n * 52, 150, a + (i % 2 ? 0.3 : -0.3), fade * 0.92);
-      starFlare(list, x, y, 16 + n * 8, t * 7 + i, '#c89effaa', fade * 0.85);
-    }
-    if (t > 0.58) {
-      const n = (t - 0.58) / 0.42, fade = Math.sin(n * Math.PI);
-      stamp(2, q.x, q.y - 34, 162, 194, t * 0.35, fade);
-      shockRing(list, q.x, q.y, 26 + n * 58, 14 + n * 30, '#b985ffaa', '#f6ecff', 3, fade * 0.9);
-      starFlare(list, q.x, q.y - 20, 32 * (1 - n * 0.4), t * 4, '#d9b5ffaa', fade);
-    }
-  } else if (id === 'storm') {
-    const op = Math.sin(t * Math.PI);
-    stamp(2, p.x, p.y - 40, 96, 134, 0, op * 0.6);
-    runeArray(list, q.x, q.y + 8, 112, 54, -t * 2.4, 4, '#a672ff88', '#efe0ff', op * 0.9);
-    shockRing(list, q.x, q.y + 8, 80 + op * 28, 38 + op * 14, '#c594ff77', '#ffffff', 2.2, op * 0.72);
-    for (let i = 0; i < 4; i++) {
-      const yaw = (i * Math.PI) / 2 + t * 1.9, r = 48 + op * 36;
-      const sx = q.x + Math.cos(yaw) * r, sy = q.y - 14 + Math.sin(yaw) * r * 0.55;
-      stamp(2, sx, sy, 92, 120, yaw, op * 0.84);
-      if (i % 2 === 0) forkArc(list, sx, sy - 46, q.x, q.y + 4, t * 9 + i, '#ad78ff88', '#efe0ff', op * 0.78);
-    }
-    stamp(3, q.x, q.y + 12, 248, 114, 0, op * 0.68);
-  } else if (id === 'judgment') {
-    const op = Math.sin(t * Math.PI);
-    stamp(2, p.x, p.y - 50, 142, 186, 0, Math.max(0, 1 - t * 1.3));
-    runeArray(list, q.x, q.y + 4, 126, 62, t * 1.7, 8, '#b780ff99', '#f8eeff', op * 0.92);
-    for (let i = 0; i < 9; i++) {
-      const n = phase(0.04 + i * 0.075, 0.26); if (n === null) continue;
-      const yaw = i * 2.4, r = i === 8 ? 0 : 32 + i * 7.5;
-      const x = q.x + Math.cos(yaw) * r, y = q.y + Math.sin(yaw) * r * 0.55, fade = Math.sin(n * Math.PI);
-      skyBeam(list, x, y, i === 8 ? 44 : 22, 250, '#9e66ff55', '#f7eaffcc', fade * 0.88);
-      forkArc(list, x + (i % 2 ? -14 : 14), y - 220, x, y - 4, t * 13 + i, '#ba88ffaa', '#ffffff', fade * 0.92);
-      stamp(2, x, y - 92 * (1 - n) - 40, 108, 198, 0, fade);
-      if (n > 0.36) land(x, y, (n - 0.36) / 0.64, 124, '#be8bffaa', '#ffffff');
-    }
-    if (t > 0.72) land(q.x, q.y, (t - 0.72) / 0.28, 286, '#c692ffbb', '#ffffff');
-  } else if (id === 'thrust') {
-    for (let i = 0; i < 3; i++) {
-      const n = phase(0.02 + i * 0.13, 0.45); if (n === null) continue;
-      const r = 18 + n * 138, fade = Math.sin(n * Math.PI);
-      const x = p.x + Math.cos(a) * r, y = p.y - 30 + Math.sin(a) * r * 0.7;
-      spearCone(list, x, y, 168 + n * 58, 26 * (1 - n * 0.32), a, '#ff9d4f77', '#fff2cc', fade * 0.95);
-      stamp(1, x, y, 238, 78, a, fade * 0.92);
-      if (i < 2) echo(x - Math.cos(a) * 35, y + 24, fade * 0.2);
-    }
-    if (t > 0.65) land(p.x + Math.cos(a) * 145, p.y + Math.sin(a) * 92, (t - 0.65) / 0.35, 182, '#ffb366aa', '#fff5d4');
-  } else if (id === 'spin') {
-    const op = Math.sin(t * Math.PI), yaw = t * Math.PI * 3.2;
-    shockRing(list, p.x, p.y + 4, 88 + op * 32, 46 + op * 16, '#ff964f88', '#fff0c4', 3.4, op * 0.85);
-    runeArray(list, p.x, p.y + 6, 78 + op * 18, 38 + op * 10, -yaw * 0.5, 4, '#ffaf6377', '#fff6d6', op * 0.68);
-    for (let i = 0; i < 2; i++) {
-      const r = yaw + i * Math.PI;
-      crescent(list, p.x, p.y - 24, 64 + op * 24, r, 1.35, '#ff8b4288', '#ffe9b0', op * 0.94);
-      stamp(1, p.x + Math.cos(r) * 32, p.y - 24 + Math.sin(r) * 20, 218, 114, r, op * 0.92);
-    }
-    stamp(3, p.x, p.y + 6, 218, 108, 0, op * 0.76);
-    echo(p.x + Math.sin(yaw) * 24, p.y - 8, op * 0.16);
-  } else if (id === 'dragon') {
-    for (let i = 0; i < 3; i++) {
-      const n = phase(0.04 + i * 0.16, 0.5); if (n === null) continue;
-      const r = 30 + n * 160, side = (i - 1) * 30, fade = Math.sin(n * Math.PI);
-      const x = p.x + Math.cos(a) * r - Math.sin(a) * side;
-      const y = p.y - 36 + Math.sin(a) * r * 0.6 + Math.cos(a) * side * 0.65;
-      const heading = a + (i - 1) * 0.12;
-      const pts = [];
-      for (let s = 0; s <= 10; s++)
-        pts.push({ x: x + Math.cos(heading) * (-110 + s * 16) - Math.sin(heading) * Math.sin(s * 0.85 - t * 18 + i * 2) * (12 + (10 - s) * 0.6),
-          y: y + Math.sin(heading) * (-110 + s * 16) + Math.cos(heading) * Math.sin(s * 0.85 - t * 18 + i * 2) * (12 + (10 - s) * 0.6) });
-      strokePolyline(list, pts, [18, 6.5, 2.2], ['#ff914288', '#ffe59e', '#ffffff'], fade * 0.9);
-      starFlare(list, x + Math.cos(heading) * 52, y + Math.sin(heading) * 34, 24 * fade, t * 6 + i, '#ffc566bb', fade);
-      stamp(1, x, y, 252, 110, heading, fade * 0.92);
-      echo(x - Math.cos(a) * 35, y + 20, fade * 0.18);
-    }
-    if (t > 0.64) land(p.x + Math.cos(a) * 126, p.y + Math.sin(a) * 78, (t - 0.64) / 0.36, 265, '#ffab55bb', '#fff7d9');
+function spellStamp(list, index, x, y, w, h, angle, alpha) {
+  prim(list, 'atlas', x, y, w, h, angle, '#ffffff', alpha,
+    { image: 'cloudwakeSpells', index, cols: 2 });
+}
+
+function castEchoPrims(list, f, t, pos, brightArena = false) {
+  const p = pos(f.x, f.y, 38), a = f.angle || 0;
+  const pAhead = pos(f.x + Math.cos(a), f.y + Math.sin(a), 38);
+  const angle = Math.atan2(pAhead.y - p.y, pAhead.x - p.x);
+  const fade = Math.max(0, 1 - t * 2.5);
+  if (brightArena) {
+    if (f.spell === 'cleave')
+      solid(list, 'swordArc', p.x + Math.cos(angle) * 14, p.y + Math.sin(angle) * 14, 74, 74, angle, '#ffffff', fade * 0.9);
+    else
+      solid(list, 'impactSlash', p.x, p.y, 58, 58, angle, '#ffffff', fade * 0.78);
+    return;
   }
-  return list;
+  if (f.spell === 'cleave')
+    crescent(list, p.x, p.y, 24, angle, .92, '#6cf5c088', '#d6ffef', fade);
+  const index = f.style === 'thunder' ? 2 : f.style === 'spear' ? 1 : 0;
+  spellStamp(list, index, p.x, p.y, 58, 52, angle, fade * .7);
+}
+
+function thrustPrims(list, f, pos, color, fade) {
+  const dx = Math.cos(f.angle), dy = Math.sin(f.angle);
+  const at = (ahead, side = 0, height = 0) =>
+    pos(f.x + ahead * dx - side * dy, f.y + ahead * dy + side * dx, height);
+  const front = at(f.r, 0, 24), rear = at(-f.back, 0, 24);
+  const len = Math.hypot(front.x - rear.x, front.y - rear.y);
+  const angle = Math.atan2(front.y - rear.y, front.x - rear.x);
+  const l = at(f.r, -f.width), r = at(f.r, f.width);
+  const halfW = Math.abs((r.x - l.x) * Math.sin(angle) - (r.y - l.y) * Math.cos(angle)) / 2;
+  const x = (front.x + rear.x) / 2, y = (front.y + rear.y) / 2;
+  spearCone(list, x, y, len, halfW, angle, color + '99', '#fff2cc', fade);
+  spellStamp(list, 1, x, y, len, halfW * 1.6, angle, fade * .88);
+  strokePolyline(list, [at(-f.back, -f.width), l, r, at(-f.back, f.width), at(-f.back, -f.width)],
+    [3, 1], [color, '#fff2cc'], fade * .7);
 }
 
 // Ring descriptor -> two prims (fill disc + edge ring); width-aware so the
@@ -281,48 +186,92 @@ export function capList(arr, max) {
 }
 
 // Main per-frame entry: returns {prims, rings, texts} in canvas space.
-export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432) {
-  const prims = [], texts = [];
+export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena = false) {
+  /** @type {FxPrimitive[]} */
+  const prims = [];
+  const texts = [];
   const cls = g.cls?.color || '#ffffff';
   for (const f of g.effects) {
     const t = clamp(1 - f.life / f.max, 0, 1), p = pos(f.x, f.y);
-    const color = QUALITY[f.tier]?.color || f.color || cls;
-    const alpha = f.type === 'castEcho' ? 1 : 1 - t;
+    const color = f.skill === 'spin' ? '#ff531c'
+      : f.type === 'judgment' ? '#ac6bff'
+      : QUALITY[f.tier]?.color || f.color || cls;
+    const fade = 1 - t;
     if (f.type === 'castEcho') {
-      const a = f.angle || 0;
-      const q = pos(f.tx ?? f.x + Math.cos(a) * 100, f.ty ?? f.y + Math.sin(a) * 100);
-      for (const pr of castEchoPrims(f, t, p, q, pos)) { pr.alpha *= 1; prims.push(pr); }
+      castEchoPrims(prims, f, t, pos, brightArena);
       continue;
     }
-    const fade = alpha;
     if (f.type === 'lightning')
-      lightning(prims, pos(f.x, f.y, 34), pos(f.tx, f.ty, 32), g.visualTime, color);
-    else if (['slash', 'spin', 'thrust'].includes(f.type)) {
-      const cx = p.x, cy = p.y - 22, rot = f.angle || 0;
-      if (f.type === 'thrust') {
-        const len = (f.r || 320) * (0.55 + t * 0.45) * GROUND.sx, hw = 28 * (1 - t * 0.55) * GROUND.sy;
-        // tapered cone + razor core + twin rings (squashed to ground plane)
-        const ca = Math.cos(rot), sa = Math.sin(rot);
-        prim(prims, 'cone', cx + ca * len * 0.41, cy + sa * len * 0.41, len * 1.18, hw * 2, rot, color + '88', fade);
-        prim(prims, 'cone', cx + ca * len * 0.5, cy + sa * len * 0.5, len * 1.1, hw * 0.72, rot, '#fff8dc', fade);
-        for (const frac of [0.28, 0.62])
-          prim(prims, 'ring', cx + ca * len * frac, cy + sa * len * frac,
-            Math.max(4, hw * 0.28) * 2, hw * (1.25 - frac * 0.4) * 2, rot, '#fff4cc', fade * (3 * (1 - t) + 1.2) / 3.5);
+      lightning(prims, pos(f.x, f.y, 34), pos(f.tx, f.ty, 32), g.visualTime, color, fade);
+    else if (f.type === 'thrust') {
+      thrustPrims(prims, f, pos, color, fade);
+    } else if (f.type === 'spin') {
+      const rx = f.r * GROUND.sx, ry = f.r * GROUND.sy;
+      if (brightArena && f.skill === 'spin') {
+        const ringAlpha = Math.min(1, fade * 1.25);
+        // Double-layered flowing spirit-fire ring + sacred formation seal + orbiting ember sparks (no chunky hooks).
+        const pulse = 0.96 + 0.06 * Math.sin(t * 14);
+        solid(prims, 'flameRing', p.x, p.y, rx * 2.04 * pulse, ry * 2.04 * pulse, 0, '#ffffff', ringAlpha, 'ground');
+        solid(prims, 'flameRing', p.x, p.y, rx * (1.28 + t * 0.56), ry * (1.28 + t * 0.56), 0, '#ffe08a', fade * 0.72, 'ground');
+        solid(prims, 'runeSeal', p.x, p.y, rx * 1.18, ry * 1.18, 0, '#ffcf6e', fade * 0.62, 'ground');
+        for (let i = 0; i < 6; i++) {
+          const a = t * 6.5 + (i * TAU) / 6;
+          const ox = p.x + Math.cos(a) * rx * 0.88, oy = p.y - 6 + Math.sin(a) * ry * 0.88;
+          solid(prims, 'impactSlash', ox, oy, 28, 28, a, '#ffe284', fade * 0.92);
+        }
       } else {
-        const rad = (f.r || 150) * (0.74 + t * 0.28) * GROUND.sx;
-        const start = f.type === 'spin' ? t * 9.5 : -0.95, end = f.type === 'spin' ? t * 9.5 + 5.2 : 0.95;
-        const mid = (start + end) / 2;
-        prim(prims, 'crescent', cx, cy, rad * 2.3, rad * 2.3 * (GROUND.sy / GROUND.sx), mid, color + '88', fade * (26 * (1 - t) + 3) / 22);
-        prim(prims, 'crescent', cx, cy, rad * 2.05, rad * 2.05 * (GROUND.sy / GROUND.sx), mid, '#fff4cc', fade * (10 * (1 - t) + 2) / 10);
-        prim(prims, 'crescent', cx, cy, rad * 1.9, rad * 1.9 * (GROUND.sy / GROUND.sx), mid, '#ffffff', fade * (3 * (1 - t) + 1) / 3);
+        if (f.skill === 'spin') {
+          prims.push({ tex: 'disc', x: p.x, y: p.y, w: rx * 2, h: ry * 2, rot: 0,
+            plain: true, color: '#ff792a', alpha: fade * .37 });
+          prims.push({ tex: 'ringW', x: p.x, y: p.y, w: rx * 2, h: ry * 2, rot: 0,
+            plain: true, color: '#ed4219', alpha: fade, width: 5 });
+          prim(prims, 'poly4', p.x, p.y, rx * 1.41, ry * 1.41, 0, '#ffd57a', fade * .72);
+        }
+        shockRing(prims, p.x, p.y, rx, ry, color, '#fff0c4', 3.4, fade);
+        spellStamp(prims, 1, p.x, p.y - 14, rx * 1.7, ry * 1.62, t * 6, fade * .68);
+      }
+    } else if (f.type === 'slash') {
+      const rx = (f.r || 150) * (0.74 + t * 0.28) * GROUND.sx;
+      const ry = rx * GROUND.sy / GROUND.sx;
+      if (brightArena) {
+        solid(prims, 'swordArc', p.x, p.y - 22, rx * 2.35, ry * 2.35, 0, '#ffffff', fade);
+      } else {
+        prim(prims, 'crescent', p.x, p.y - 22, rx * 2.3, ry * 2.3, 0, color + '88', fade * (26 * (1 - t) + 3) / 22);
+        prim(prims, 'crescent', p.x, p.y - 22, rx * 2.05, ry * 2.05, 0, '#fff4cc', fade * (10 * (1 - t) + 2) / 10);
+        prim(prims, 'crescent', p.x, p.y - 22, rx * 1.9, ry * 1.9, 0, '#ffffff', fade * (3 * (1 - t) + 1) / 3);
+      }
+    } else if (f.type === 'skillContact') {
+      if (brightArena) {
+        const s = f.r * (1.28 + t * 0.55);
+        solid(prims, 'disc', p.x, p.y, f.r * 1.1, f.r * 0.55, 0, '#0a2b44', fade * 0.24, 'ground');
+        solid(prims, 'impactSlash', p.x, p.y - 24, s, s, f.angle || 0, '#ffffff', fade);
+        solid(prims, 'impactSlash', p.x, p.y - 24, s * 0.68, s * 0.68, (f.angle || 0) + 0.78, '#ffe696', fade * 0.85);
+      } else {
+        starFlare(prims, p.x, p.y - 26, f.r * (.65 + t * .32), f.angle, f.color, fade);
+        spellStamp(prims, 3, p.x, p.y, f.r * 1.7, f.r * .9, 0, fade * .63);
       }
     } else if (['meteor', 'judgment'].includes(f.type)) {
-      ringPrim(prims, p.x, p.y, f.r * (0.58 + t * 0.95) * GROUND.sx, f.r * (0.58 + t * 0.95) * GROUND.sy, color, color + '28', 5 * (1 - t) + 1.4);
-      ringPrim(prims, p.x, p.y, f.r * (0.32 + t * 1.15) * GROUND.sx, f.r * (0.32 + t * 1.15) * GROUND.sy, '#ffffffcc', null, 2.2 * (1 - t) + 0.8);
-      const bw = (f.type === 'judgment' ? 26 : 34) * (1 - t * 0.7);
-      prim(prims, 'beamTrap', p.x, p.y - 130, bw * 2.4, 260, 0, color + '44', fade);
-      if (f.type === 'meteor') blade(prims, p.x, p.y - 95 * (1 - t), 2.7 * (1 - t * 0.28) * 43, Math.PI / 2, 1);
-      else lightning(prims, { x: p.x - 16, y: p.y - 265 }, p, g.visualTime, color);
+      const rx = f.r * GROUND.sx, ry = f.r * GROUND.sy;
+      if (brightArena) {
+        const burst = 1.65 + t * 0.48;
+        solid(prims, 'runeSeal', p.x, p.y, rx * 1.92, ry * 1.92, 0, '#ffffff', fade * 0.72, 'ground');
+        solid(prims, 'craterBurst', p.x, p.y, rx * burst, ry * burst, 0, '#ffffff', fade, 'ground');
+        const bw = (f.type === 'judgment' ? 30 : 42) * (1 - t * 0.68);
+        solid(prims, 'skyPillar', p.x, p.y - 140, bw * 2.5, 290, 0, '#ffffff', fade * 0.95);
+        if (f.type === 'meteor') {
+          solid(prims, 'disc', p.x, p.y + 4, 48, 22, 0, '#0b2236', fade * 0.36, 'ground');
+          blade(prims, p.x, p.y - 38, 116, Math.PI / 2, fade);
+        } else {
+          forkArc(prims, p.x - 16, p.y - 265, p.x, p.y, g.visualTime, color, '#ffffff', fade);
+        }
+      } else {
+        shockRing(prims, p.x, p.y, rx, ry, color, '#ffffffcc', 4, fade);
+        spellStamp(prims, 3, p.x, p.y, rx * 1.85, ry * 1.85, 0, fade);
+        const bw = (f.type === 'judgment' ? 26 : 34) * (1 - t * 0.7);
+        skyBeam(prims, p.x, p.y, bw * 2.4, 260, color + '77', '#fff8dc', fade);
+        if (f.type === 'meteor') blade(prims, p.x, p.y - 36, 104, Math.PI / 2, fade);
+        else forkArc(prims, p.x - 16, p.y - 265, p.x, p.y, g.visualTime, color, '#ffffff', fade);
+      }
     } else if (f.type === 'unleash') {
       const rr = (f.r || 260) * t;
       ringPrim(prims, p.x, p.y, rr * GROUND.sx, rr * GROUND.sy, color, color + '22', 7 * (1 - t) + 2);
@@ -382,33 +331,59 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432) {
     const color = QUALITY[a.tier ?? 1]?.color || g.cls?.color || '#ffffff';
     const center = pos(a.x, a.y), rx = a.r * GROUND.sx, ry = a.r * GROUND.sy;
     if (a.kind === 'orbit') {
-      prims.push({ tex: 'ringW', x: center.x, y: center.y, w: rx * 1.76, h: ry * 1.76,
-        rot: 0, color: color + '88', alpha: 0.72, width: 2 });
-      for (let tri = 0; tri < 2; tri++)
-        prim(prims, 'poly3', center.x, center.y, rx * 1.72, ry * 1.72,
-          g.visualTime * 1.6 + tri * Math.PI / 3, color + 'aa', 0.72 * 0.9);
-      for (let i = 0; i < 6; i++) {
-        const angle = g.visualTime * 4.8 + (i * TAU) / 6;
-        const p = pos(a.x + Math.cos(angle) * a.r, a.y + Math.sin(angle) * a.r, 30);
-        blade(prims, p.x, p.y,
-          Math.atan2(Math.cos(angle) * GROUND.sy, -Math.sin(angle) * GROUND.sx), 0.94 * 43);
+      if (brightArena) {
+        solid(prims, 'runeSeal', center.x, center.y, rx * 1.9, ry * 1.9, 0, '#ffffff', 0.68, 'ground');
+        for (let i = 0; i < 8; i++) {
+          const angle = g.visualTime * 4.8 + (i * TAU) / 8;
+          const sx = a.x + Math.cos(angle) * a.r, sy = a.y + Math.sin(angle) * a.r;
+          const p = pos(sx, sy, 30), gr = pos(sx, sy);
+          const tangent = Math.atan2(Math.cos(angle) * GROUND.sy, -Math.sin(angle) * GROUND.sx);
+          solid(prims, 'disc', gr.x, gr.y, 24, 10, 0, '#0a2838', 0.28, 'ground');
+          solid(prims, 'swordTrail', p.x - Math.cos(tangent) * 26, p.y - Math.sin(tangent) * 26, 60, 18, tangent, '#ffffff', 0.92);
+          blade(prims, p.x, p.y, 46, tangent, 1);
+        }
+      } else {
+        prims.push({ tex: 'ringW', x: center.x, y: center.y, w: rx * 1.76, h: ry * 1.76,
+          rot: 0, color: color + '88', alpha: 0.72, width: 2 });
+        for (let tri = 0; tri < 2; tri++)
+          prim(prims, 'poly3', center.x, center.y, rx * 1.72, ry * 1.72,
+            g.visualTime * 1.6 + tri * Math.PI / 3, color + 'aa', 0.72 * 0.9);
+        for (let i = 0; i < 8; i++) {
+          const angle = g.visualTime * 4.8 + (i * TAU) / 8;
+          const p = pos(a.x + Math.cos(angle) * a.r, a.y + Math.sin(angle) * a.r, 30);
+          const tangent = Math.atan2(Math.cos(angle) * GROUND.sy, -Math.sin(angle) * GROUND.sx);
+          trail(prims, p.x, p.y, tangent, 45, '#42fff2', .8);
+          blade(prims, p.x, p.y, 43, tangent, .94);
+        }
       }
     }
     if (a.kind === 'storm') {
       prim(prims, 'poly4', center.x, center.y, rx * 1.8, ry * 1.8, -g.visualTime * 2.1, '#c896ffaa', 0.78 * 0.9);
       prim(prims, 'poly4', center.x, center.y, rx * 1.8, ry * 1.8, -g.visualTime * 2.1, '#ffffff', 0.78 * 0.4);
-      for (let i = 0; i < 3; i++) {
-        const angle = g.visualTime * 2.2 + (i * TAU) / 3;
-        const from = pos(a.x + Math.cos(angle) * a.r * 0.72, a.y + Math.sin(angle) * a.r * 0.72, 76);
-        const to = pos(a.x - Math.sin(angle) * a.r * 0.58, a.y + Math.cos(angle) * a.r * 0.58, 0);
-        lightning(prims, from, to, g.visualTime + i, '#dfbeff', 0.68);
+      for (let i = 0; i < 5; i++) {
+        const angle = g.visualTime * 1.7 + (i * TAU) / 5;
+        const d = a.r * (.33 + (i % 3) * .22);
+        const x = a.x + Math.cos(angle) * d, y = a.y + Math.sin(angle) * d;
+        const to = pos(x, y), from = pos(x - 32, y - 50, 136);
+        forkArc(prims, from.x, from.y, to.x, to.y, g.visualTime + i, '#ac64ff', '#e7c3ff', .63);
       }
     }
     if (a.once && !a.done) {
       const pulse = 0.65 + 0.35 * Math.sin(g.visualTime * 16);
-      prim(prims, 'beamTrap', center.x, center.y - 95, 28, 190, 0, color + '44', pulse * 0.82);
-      prim(prims, 'beamTrap', center.x, center.y - 95, 8, 190, 0, '#ffffffcc', pulse * 0.82);
-      prim(prims, 'disc', center.x, center.y - 105 - (a.clock || 0) * 60, 12, 12, 0, '#ffffff', pulse * 0.82);
+      if (a.kind === 'meteor') {
+        const drop = clamp(a.clock / .4, 0, 1);
+        if (brightArena) {
+          solid(prims, 'runeSeal', center.x, center.y, rx * 1.96, ry * 1.96, 0, '#ffffff', 0.64, 'ground');
+          solid(prims, 'disc', center.x, center.y, 44 * (1 - drop * 0.5), 20 * (1 - drop * 0.5), 0, '#0a2234', 0.32, 'ground');
+        }
+        if (a.clock <= .4) {
+          const sy = center.y - 36 - drop * 230;
+          if (brightArena) solid(prims, 'skyPillar', center.x, sy - 60, 48, 180, 0, '#ffffff', 0.88);
+          blade(prims, center.x, sy, brightArena ? 116 : 104, Math.PI / 2, 1);
+        }
+      } else {
+        skyBeam(prims, center.x, center.y, 28, 190, color + '44', '#ffffffcc', pulse);
+      }
     }
   }
   // projectiles
@@ -422,8 +397,30 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432) {
     }
     const p = pos(s.x, s.y, 25);
     const angle = Math.atan2(Math.sin(s.angle) * GROUND.sy, Math.cos(s.angle) * GROUND.sx);
-    const color = s.owner === 'enemy' ? '#ffaf97' : (QUALITY[s.tier ?? tierOf()]?.color || '#ffffff');
-    if (s.owner !== 'enemy') prim(prims, 'soft', p.x, p.y, 70, 70, 0, color, 0.55);
+    const color = s.owner === 'enemy' ? '#ff864c' : (QUALITY[s.tier ?? tierOf()]?.color || '#ffffff');
+    if (s.skill) {
+      const ground = pos(s.x, s.y);
+      const rx = s.width * GROUND.sx, ry = s.width * GROUND.sy;
+      const accent = s.kind === 'dragon' ? '#ff983c' : '#26e8ea';
+      if (brightArena && s.shard) {
+        const radius = Math.hypot(Math.sin(angle) * rx, Math.cos(angle) * ry);
+        solid(prims, 'disc', ground.x, ground.y, rx * 1.35, ry * 0.95, 0, '#0a2b3d', 0.20, 'ground');
+        solid(prims, 'swordTrail', p.x - Math.cos(angle) * 34, p.y - Math.sin(angle) * 34, 86, 26, angle, '#ffffff', 0.92);
+        solid(prims, 'swordArc', p.x, p.y, radius * 2.65, radius * 2.65, angle, '#ffffff', 1);
+        prim(prims, 'flare', p.x + Math.cos(angle) * radius * 0.78, p.y + Math.sin(angle) * radius * 0.78,
+          radius * 0.85, radius * 0.85, angle, '#e4ffff', 0.5);
+        continue;
+      }
+      prim(prims, 'soft', ground.x, ground.y, rx * 2, ry * 2, 0, accent, brightArena ? .36 : .72);
+      trail(prims, p.x, p.y, angle, s.kind === 'dragon' ? 100 : 65, accent);
+      if (s.shard) {
+        const radius = Math.hypot(Math.sin(angle) * rx, Math.cos(angle) * ry);
+        crescent(prims, p.x, p.y, radius, angle, .92, accent, '#dcfcff', 1);
+        spellStamp(prims, 0, p.x, p.y, radius * 2.9, radius * 2.4, angle, .88);
+        continue;
+      }
+    }
+    if (s.owner !== 'enemy' && !brightArena) prim(prims, 'soft', p.x, p.y, 70, 70, 0, color, 0.55);
     prim(prims, 'bolt', p.x + Math.cos(angle) * (28 - s.width * 5.4) / 2, p.y + Math.sin(angle) * (28 - s.width * 5.4) / 2,
       28 + s.width * 5.4, s.width * 0.9, angle, color, 1);
     if (s.kind === 'orb') {
@@ -433,11 +430,11 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432) {
     } else if (s.kind === 'dragon') {
       const pts = [];
       for (let i = 0; i <= 11; i++)
-        pts.push({ x: p.x + Math.cos(angle) * (-62 + i * 11.5) - Math.sin(angle) * Math.sin(i * 0.85 + g.visualTime * 14) * (11 + (11 - i) * 0.45),
-          y: p.y + Math.sin(angle) * (-62 + i * 11.5) + Math.cos(angle) * Math.sin(i * 0.85 + g.visualTime * 14) * (11 + (11 - i) * 0.45) });
+        pts.push({ x: p.x + Math.cos(angle) * ((i - 11) * 9) - Math.sin(angle) * Math.sin(i * 0.85 + g.visualTime * 14) * (11 - i) * 1.5,
+          y: p.y + Math.sin(angle) * ((i - 11) * 9) + Math.cos(angle) * Math.sin(i * 0.85 + g.visualTime * 14) * (11 - i) * 1.5 });
       strokePolyline(prims, pts, [18, 7.5, 2.4], ['#ff8f3f99', '#ffe8aa', '#ffffff'], 1);
-      prim(prims, 'disc', p.x + Math.cos(angle) * 64, p.y + Math.sin(angle) * 64 - 1, 28, 28, 0, '#ffae5588', 1);
-      prim(prims, 'disc', p.x + Math.cos(angle) * 65, p.y + Math.sin(angle) * 65 - 1, 15, 15, 0, '#fff8e0', 1);
+      spellStamp(prims, 1, p.x, p.y, s.width * 1.55, s.width * 1.15, angle, .75);
+      starFlare(prims, p.x, p.y, s.width * .45, angle, '#ffae55', 1);
     } else
       blade(prims, p.x, p.y, (s.boosted ? 1.4 : 0.82) * 43, angle, 1);
   }
@@ -459,7 +456,8 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432) {
         pill: { w, h: 26, fill: '#172338ed', border: t.color + '8a' } });
     } else {
       texts.push({ text: String(t.text), x: p.x, y: p.y, size: t.large ? 19 : 13,
-        color: t.color, bold: true, alpha: Math.min(1, t.life * 3), channel: t.channel });
+        color: brightArena && t.channel === 'damage' ? (t.large ? '#ff653d' : '#ff452f') : t.color,
+        bold: true, alpha: Math.min(1, t.life * 3), channel: t.channel });
     }
   }
   return { prims, texts };
@@ -475,9 +473,8 @@ export function burstTriggers(prev, g, pos) {
   const cls = g.profile?.classId || 'sword';
   for (const f of g.effects ?? []) {
     next.effects.add(f);
-    if (!prev.effects.has(f) &&
-        (f.type === 'castEcho' || ['meteor', 'judgment', 'thrust', 'dragon', 'orbit'].includes(f.type))) {
-      const p = pos(f.tx ?? f.x, f.ty ?? f.y);
+    if (!prev.effects.has(f) && ['meteor', 'judgment'].includes(f.type)) {
+      const p = pos(f.x, f.y);
       out.push({ x: p.x, y: p.y, preset: 'land', cls });
     }
   }

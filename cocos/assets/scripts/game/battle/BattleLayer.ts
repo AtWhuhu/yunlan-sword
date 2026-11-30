@@ -1,7 +1,7 @@
 import { Node, Sprite, Label, UITransform, Color, Graphics, Layers, Font,
   EffectAsset, Material, Vec4, gfx, Mask } from 'cc';
 import { QuadSprite } from '../QuadSprite';
-import { projectShadow, skillLights } from '../../native/BattleLighting.js';
+import { projectShadow, SUN } from '../../native/BattleLighting.js';
 import { rgba } from '../transform.js';
 import { createTextures, Textures, ringFrame } from '../Textures';
 import { FxLayer } from './FxLayer';
@@ -63,6 +63,31 @@ function poolChild(pool: Node, name: string) {
   n.addComponent(UITransform);
   n.parent = pool;
   return n;
+}
+
+class JadeArena {
+  readonly ground: Sprite;
+  private view = new Vec4();
+  private bounds = new Vec4();
+
+  constructor(parent: Node, textures: Textures, private material: Material, stone?: any) {
+    this.ground = spriteOf(poolChild(parent, 'jade-arena'));
+    this.ground.spriteFrame = stone?.width
+      ? frameFor(stone, 0, 0, stone.width, stone.height)
+      : textures.fog.frame;
+    this.ground.customMaterial = material;
+    const uv = this.ground.spriteFrame.uv;
+    material.setProperty('arenaUv', new Vec4(uv[0], uv[5], uv[2] - uv[0], uv[1] - uv[5]));
+  }
+
+  sync(height: number, camera: { x: number; y: number }, layout: { width: number; height: number }) {
+    ui(this.ground.node, W, height);
+    this.ground.node.setPosition(W / 2, -height / 2);
+    this.view.set(camera.x, camera.y, W / GROUND.sx, height / GROUND.sy);
+    this.bounds.set(layout.width / 2, layout.height / 2, 0, 0);
+    this.material.setProperty('arenaView', this.view);
+    this.material.setProperty('arenaBounds', this.bounds);
+  }
 }
 
 // A piece's renderables are scattered across per-texture pool layers so that
@@ -184,16 +209,19 @@ export class BattleLayer {
   node: Node;
   font: Font;
   textures: Textures;
-  lightMat: Material | null = null;
   private terrainMat: Material | null = null;
+  private sunriseMats: Material[] = [];
   private shadowMat: Material | null = null;
+  private propMat: Material | null = null;
+  private plaza: Sprite;
+  private plazaView = new Vec4();
+  private arena: JadeArena | null = null;
+  private brightArena = false;
   private staticNode: Node;
   private groundNode: Node;
   private terrainNode: Node;
   private tiles: Sprite[] = [];
   private tileLowQ = false;
-  private lightSprites: Sprite[] = [];
-  private emitterSprites: Sprite[] = [];
   private tileKey = '';
   private staticKey = '';
   private fxNode: Node;
@@ -201,7 +229,6 @@ export class BattleLayer {
   private overlayFlash: Sprite;
   actorsNode: Node;
   belowNode: Node;
-  lightsNode: Node;
   shadowsNode: Node;
   squadsNode: Node;
   ringFillsNode: Node;
@@ -214,8 +241,8 @@ export class BattleLayer {
   labelsNode: Node;
   quadsNode: Node;
   private swayEffect: EffectAsset | null = null;
-  private swayMat: Material | null = null;
-  swayMatCount = 0;
+  private actorMats = new Map<string, Material | null>();
+  get swayMatCount() { return [...this.actorMats.values()].filter(Boolean).length; }
   private pieces = new Map<string, Piece>();
   private order: string[] = [];
   private live = new Set<string>();
@@ -225,7 +252,6 @@ export class BattleLayer {
   private escortPiece: Piece;
   private moveTarget: { node: Node; edge: Sprite };
   private lowQuality = false;
-  private swayBroken = false;
   private now = 0;
   private fx!: FxLayer;
   private clip!: Node;
@@ -239,18 +265,41 @@ export class BattleLayer {
     const terrain = assets.terrain;
     if (effects.lighting && terrain) {
       const tryMats: Record<string, Material> = {};
-      for (const [tech, name] of [['terrain', 'terrain'], ['shadow', 'shadow'], ['light', 'light']] as const) {
+      for (const [name, technique] of [['terrain', 0], ['shadow', 1]] as const) {
         const m = new Material();
-        m.initialize({ effectAsset: effects.lighting, technique: ['terrain', 'shadow', 'light'].indexOf(tech) });
+        m.initialize({ effectAsset: effects.lighting, technique });
         tryMats[name] = m;
       }
       if (Object.values(tryMats).every(m => m.passes[0]?.tryCompile())) {
         tryMats.terrain.setProperty('terrainParams',
-          new Vec4(1 / terrain.width, 1 / terrain.height, 0.82, -0.57));
+          new Vec4(1 / terrain.width, 1 / terrain.height, SUN.x, SUN.y));
         this.terrainMat = tryMats.terrain;
         this.shadowMat = tryMats.shadow;
-        this.lightMat = tryMats.light;
+        const sunrise = assets.sunriseStone;
+        if (sunrise?.width) {
+          for (let mirror = 0; mirror < 4; mirror++) {
+            const material = new Material();
+            material.initialize({ effectAsset: effects.lighting, technique: 0 });
+            material.setProperty('terrainParams', new Vec4(1 / sunrise.width, 1 / sunrise.height,
+              mirror & 1 ? -SUN.x : SUN.x, mirror & 2 ? -SUN.y : SUN.y));
+            this.sunriseMats.push(material);
+          }
+        }
       } else for (const m of Object.values(tryMats)) m.destroy();
+    }
+    let plazaMat: Material | null = null;
+    if (effects.lighting) {
+      for (const technique of [2, 3]) {
+        const mat = new Material();
+        mat.initialize({ effectAsset: effects.lighting, technique });
+        if (!mat.passes[0]?.tryCompile()) { mat.destroy(); continue; }
+        if (technique === 3) {
+          if (assets.props?.width) {
+            mat.setProperty('propParams', new Vec4(5 / assets.props.width, 5 / assets.props.height, 0, 0));
+            this.propMat = mat;
+          } else mat.destroy();
+        } else plazaMat = mat;
+      }
     }
     if (effects.sway) this.swayEffect = effects.sway;
     // Static design-viewport clip: one Mask stencil (cheapest single-rect clip —
@@ -279,6 +328,18 @@ export class BattleLayer {
     bgSprite.color = toColor('#52715f');
     ui(bg, W, 2200);
     bg.setPosition(W / 2, -1100);
+    this.plaza = spriteOf(layer('perspective-plaza'));
+    this.plaza.spriteFrame = this.textures.fog.frame;
+    this.plaza.customMaterial = plazaMat;
+    const uv = this.plaza.spriteFrame.uv;
+    plazaMat?.setProperty('plazaUv', new Vec4(uv[0], uv[5], uv[2] - uv[0], uv[1] - uv[5]));
+    if (effects.lighting) {
+      const mat = new Material();
+      mat.initialize({ effectAsset: effects.lighting, technique: 4 });
+      if (mat.passes[0]?.tryCompile())
+        this.arena = new JadeArena(this.node, this.textures, mat, assets.sunriseStone);
+      else mat.destroy();
+    }
     this.groundNode = layer('ground-art');
     this.terrainNode = layer('terrain');
     // Pool layers: same-texture sprites stay adjacent so the batcher merges them.
@@ -296,7 +357,6 @@ export class BattleLayer {
     // Drop beams: legacy drawDrops runs before the actor pass, so beams
     // stay below actors (a beam over an enemy reads as a solid bar).
     this.beamsNode = layer('beams');
-    this.lightsNode = layer('lights');
     this.actorsNode = layer('actors');
     this.fxNode = layer('fx');
     this.quadsNode = layer('quads');
@@ -329,7 +389,7 @@ export class BattleLayer {
     n.parent = parent;
     return n;
   }
-  private spriteQuad(piece: Piece, desc: any) {
+  private spriteQuad(piece: Piece, desc: any, kind: string) {
     const img = this.assets[desc.image];
     if (!img?.width) { piece.sprite.node.active = false; return; }
     piece.sprite.node.active = true;
@@ -343,21 +403,21 @@ export class BattleLayer {
     // Idle sway on live hero/enemy silhouettes: ONE shared material — the
     // shader reads the sway weight from the vertex z channel and derives the
     // phase from world position, so every silhouette merges into one batch.
-    if (desc.sway && this.swayEffect && !this.swayBroken) {
-      if (!this.swayMat) {
+    let material = kind === 'prop' && !this.brightArena ? this.propMat : null;
+    if ((kind === 'hero' || kind === 'enemy') && this.swayEffect) {
+      const key = desc.image + (desc.sway ? ':sway' : ':still');
+      if (!this.actorMats.has(key)) {
         const mat = new Material();
         mat.initialize({ effectAsset: this.swayEffect, technique: 0 });
-        mat.setProperty('swayParams', new Vec4(4.2, 1.9, 0, 0));
-        if (mat.passes[0]?.tryCompile()) { this.swayMat = mat; this.swayMatCount = 1; }
-        else { mat.destroy(); this.swayBroken = true; }
+        mat.setProperty('swayParams', new Vec4(desc.sway ? 2.2 : 0, 2.2, 4 / img.width, 4 / img.height));
+        if (mat.passes[0]?.tryCompile()) this.actorMats.set(key, mat);
+        else { mat.destroy(); this.actorMats.set(key, null); }
       }
-      if (this.swayMat && s.customMaterial !== this.swayMat) s.customMaterial = this.swayMat;
-    } else if (s.customMaterial) s.customMaterial = null;
+      material = this.actorMats.get(key) ?? null;
+    }
+    if (material !== s.customMaterial) s.customMaterial = material;
   }
   private applyShadow(piece: Piece, desc: any) {
-    // Legacy parity: every actor draws the soft foot ellipse; only descriptors
-    // flagged castShadow (hero/enemies, matching atlas(..., foot)) also get the
-    // sun-projected silhouette.
     piece.shNode.active = !!(desc.shadow || (desc.castShadow && desc.sprite));
     if (this.shadowMat && desc.castShadow && desc.sprite && !desc.culled) {
       if (!piece.shadowQuad) {
@@ -368,29 +428,39 @@ export class BattleLayer {
       const img = this.assets[desc.sprite.image];
       const w = desc.sprite.h * desc.sprite.sw / desc.sprite.sh, sq = desc.sprite.squash ?? 1;
       const corners = quadCorners(0, 0, w, desc.sprite.h, sq);
-      const foot = { x: 0, y: desc.sprite.h * 0.06 * sq };
-      const projected = projectShadow(corners, foot);
+      const foot = { x: 0, y: desc.sprite.h * 0.05 * sq };
+      const sx = this.brightArena ? 0.56 : 0.42;
+      const proj = this.brightArena ? 0.34 : 0.22;
+      const projected = projectShadow(corners, foot).map((p: { x: number; y: number }, i: number) => ({
+        x: corners[i].x * sx + (p.x - corners[i].x) * proj,
+        y: foot.y + (p.y - foot.y) * proj,
+      }));
       piece.shadowQuad.flip = !!desc.sprite.flip;
       piece.shadowQuad.setGeometry(projected,
         { x: (desc.sprite.index % desc.sprite.cols) * desc.sprite.sw,
           y: Math.floor(desc.sprite.index / desc.sprite.cols) * desc.sprite.sh,
           w: desc.sprite.sw, h: desc.sprite.sh }, img);
-      piece.shadowQuad.color = new Color(255, 255, 255, Math.round(255 * 0.68 * (desc.sprite.alpha ?? 1)));
-      piece.shadowQuad.node.setPosition(desc.sprite.x, -desc.sprite.y);
+      const castAlpha = this.brightArena ? 0.30 : 0.23;
+      piece.shadowQuad.color = new Color(255, 255, 255, Math.round(255 * castAlpha * (desc.sprite.alpha ?? 1)));
+      piece.shadowQuad.node.setPosition(desc.shadow?.x ?? desc.sprite.x,
+        -(desc.shadow?.y ?? desc.sprite.y) + foot.y + (this.brightArena ? 6 : 0));
       piece.shadowQuad.node.active = true;
     } else if (piece.shadowQuad) piece.shadowQuad.node.active = false;
     if (desc.shadow) {
       const s = piece.shadowBlob;
       s.node.active = true;
-      s.spriteFrame = this.textures.soft.frame;
-      s.color = toColor('#071817', desc.shadow.alpha / 0.6);
-      ui(s.node, desc.shadow.rx * 2, desc.shadow.rx * 0.76);
-      s.node.setPosition(desc.shadow.x, -desc.shadow.y);
+      s.spriteFrame = (this.brightArena ? this.textures.soft : this.textures.disc).frame;
+      s.color = this.brightArena ? toColor('#142530', Math.min(.72, desc.shadow.alpha * 2.4))
+        : toColor('#403048', Math.min(.58, desc.shadow.alpha * 1.35));
+      ui(s.node, desc.shadow.rx * (this.brightArena ? 2.35 : 1.76), desc.shadow.rx * (this.brightArena ? 0.92 : .52));
+      // Tuck contact shadow directly beneath the feet so actors feel physically planted on the stone.
+      s.node.setPosition(desc.shadow.x + (this.brightArena ? 3 : -SUN.x * 4),
+        -desc.shadow.y + (this.brightArena ? 6 : SUN.y * 4));
     } else piece.shadowBlob.node.active = false;
   }
   private applyDescriptor(piece: Piece, d: any) {
     piece.lastKey = d.key;
-    this.spriteQuad(piece, d.sprite ?? {});
+    this.spriteQuad(piece, d.sprite ?? {}, d.kind);
     this.applyShadow(piece, d);
     // Hit flash: an additive copy of the same frame, like legacy 'lighter'.
     if (d.flash) {
@@ -582,14 +652,14 @@ export class BattleLayer {
         c.fillStyle = '#405b7199'; c.fill();
         c.beginPath(); c.arc(p.x, p.y, p.r, 0, TAU);
         c.fillStyle = '#829383'; c.fill();
-        c.strokeStyle = '#d3d3a4'; c.lineWidth = 8; c.stroke();
+        c.strokeStyle = '#302b43'; c.lineWidth = 8; c.stroke();
       }
       const road = (pts: any[], width: number, color: string) => {
         c.beginPath();
         pts.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y));
         c.lineWidth = width; c.strokeStyle = color; c.stroke();
       };
-      road(layout.road, 155, '#b1ab89');
+      road(layout.road, 155, '#454157');
       road(layout.road, 130, '#cbcaab');
     } else {
       if (g.stage.region === 1 && !g.inCamp)
@@ -606,22 +676,25 @@ export class BattleLayer {
         if (o.type !== 'escort') {
           c.beginPath(); c.arc(o.x, o.y, 110, 0, TAU);
           c.fillStyle = '#b3c3a13a'; c.fill();
-          c.strokeStyle = '#ded8b77a'; c.lineWidth = 5; c.stroke();
+          c.strokeStyle = '#302b4380'; c.lineWidth = 5; c.stroke();
         }
     }
     for (const pool of layout.pools || []) {
       c.beginPath(); c.arc(pool.x, pool.y, 175, 0, TAU);
       c.fillStyle = '#492f32'; c.fill();
-      c.strokeStyle = '#ed9b64'; c.lineWidth = 10; c.stroke();
+      c.strokeStyle = '#302b43'; c.lineWidth = 10; c.stroke();
       c.beginPath(); c.arc(pool.x, pool.y, 130, 0, TAU);
       c.fillStyle = '#e4854eaa'; c.fill();
     }
     const left = -layout.width / 2, right = layout.width / 2,
       top = -layout.height / 2, bottom = layout.height / 2;
-    c.strokeStyle = '#e3e3f357'; c.lineWidth = 2;
-    c.rectStroke(left, top, layout.width, layout.height);
-    // Edge mist: stretched gradient sprites replacing the canvas gradients.
-    this.mistEdges(layout);
+    if (this.arenaEnabled(g)) {
+      for (const s of this.mistSprites) s.node.active = false;
+    } else {
+      c.strokeStyle = '#302b437a'; c.lineWidth = 3;
+      c.rectStroke(left, top, layout.width, layout.height);
+      this.mistEdges(layout);
+    }
   }
   private mistSprites: Sprite[] = [];
   private mistEdges(layout: any) {
@@ -667,11 +740,15 @@ export class BattleLayer {
       s.node.active = true;
       if (terrain?.width) {
         const sunrise = tx === 0 ? this.assets.sunriseStone : null;
+        const flipX = sunrise?.width && (t.x / tile) % 2 !== 0;
+        const flipY = sunrise?.width && (t.y / tile) % 2 !== 0;
+        const mirror = (flipX ? 1 : 0) + (flipY ? 2 : 0);
+        const terrainMat = sunrise?.width ? this.sunriseMats[mirror] ?? null : this.terrainMat;
+        if (s.customMaterial !== terrainMat) s.customMaterial = terrainMat;
         s.spriteFrame = sunrise?.width
           ? frameFor(sunrise, 0, 0, 512, 512)
           : frameFor(terrain, (tx % 2) * 512, Math.floor(tx / 2) * 512, 512, 512);
-        s.node.setScale(sunrise && (t.x / tile) % 2 !== 0 ? -1 : 1,
-          sunrise && (t.y / tile) % 2 !== 0 ? -1 : 1);
+        s.node.setScale(flipX ? -1 : 1, flipY ? -1 : 1);
         // Legacy dest is tile*sx+1 wide from the top-left corner.
         const dw = tile * GROUND.sx + 1, dh = tile * GROUND.sy + 1;
         ui(s.node, dw, dh);
@@ -705,24 +782,51 @@ export class BattleLayer {
     }
     gfx.stroke();
   }
+  private arenaEnabled(g: any) {
+    return !!this.arena && !g.inCamp && g.region?.terrain === 0;
+  }
+  private viewCamera(g: any, height: number) {
+    if (!this.arenaEnabled(g)) return g.camera;
+    const lead = height / GROUND.sy;
+    const bounds = g.world.layout;
+    const south = clamp((bounds.height / 2 - g.player.y - 335) / 200, 0, 1);
+    return {
+      x: clamp(g.camera.x, g.player.x - 66, g.player.x + 66),
+      y: clamp(g.camera.y, g.player.y - lead * (.115 + south * .085), g.player.y - lead * .10),
+    };
+  }
   sync(g: any, viewportHeight: number, dt: number, lowQuality = false) {
     this.lowQuality = lowQuality;
     this.now = g.visualTime;
     const vh = viewportHeight;
+    const camera = this.viewCamera(g, vh);
     this.node.setPosition(-W / 2 + (g.profile?.settings?.shake && g.shake > 0
       ? Math.sin(g.visualTime * 100) * g.shake * 15 : 0),
       vh / 2 + (g.profile?.settings?.shake && g.shake > 0
         ? Math.cos(g.visualTime * 86) * g.shake * 9 : 0));
     const pos = (x: number, y: number, z = 0) => {
-      const p = project(x, y, z, g.camera);
+      const p = project(x, y, z, camera);
       p.y += vh / 2 - GROUND.y;
       return p;
     };
     this.bakeStatic(g, vh);
-    this.groundNode.setPosition(GROUND.x - g.camera.x * GROUND.sx,
-      g.camera.y * GROUND.sy - vh / 2);
+    this.groundNode.setPosition(GROUND.x - camera.x * GROUND.sx,
+      camera.y * GROUND.sy - vh / 2);
     this.groundNode.setScale(GROUND.sx, GROUND.sy);
-    this.syncTiles(g, vh);
+    this.brightArena = this.arenaEnabled(g);
+    if (this.arena) {
+      this.arena.ground.node.active = this.brightArena;
+      if (this.brightArena) this.arena.sync(vh, camera, g.world.layout);
+    }
+    const showPlaza = !this.brightArena && g.region.terrain === 0 && !!this.plaza.customMaterial;
+    this.plaza.node.active = showPlaza;
+    this.terrainNode.active = !this.brightArena && !showPlaza;
+    if (showPlaza) {
+      ui(this.plaza.node, W, vh);
+      this.plaza.node.setPosition(W / 2, -vh / 2);
+      this.plazaView.set(g.camera.x * GROUND.sx / 101, g.camera.y * GROUND.sy / 65, W, vh);
+      this.plaza.customMaterial!.setProperty('plazaView', this.plazaView);
+    } else if (!this.brightArena) this.syncTiles(g, vh);
     if (this.tileLowQ !== lowQuality) {
       this.tileLowQ = lowQuality;
       for (const s of this.tiles) s.customMaterial = lowQuality ? null : this.terrainMat;
@@ -772,6 +876,14 @@ export class BattleLayer {
       }
       this.live.add(actor.id);
       const d = S.describeActor(actor, g, pos, D, W);
+      if (showPlaza && actor.kind === 'prop' && d.sprite) {
+        const x = d.sprite.x;
+        if (this.propMat ? x > 113 && x < W - 113 : x > 62 && x < W - 62) {
+          piece.hideAll();
+          continue;
+        }
+      }
+      piece.node.active = true;
       piece.node.setPosition(0, 0);
       this.applyDescriptor(piece, d);
     }
@@ -788,52 +900,13 @@ export class BattleLayer {
       ui(this.moveTarget.node, m.rx * 2, m.ry * 2);
       this.moveTarget.node.setPosition(m.x, -m.y);
     } else this.moveTarget.node.active = false;
-    // Battle lights (skill/escort/hero glows), matching legacy drawBattleLights:
-    // wide glows render below actors, emitter cores above them.
-    const lights = this.shadowMat
-      ? skillLights(g, (x: number, y: number, z = 0) => pos(x, y, z),
-        (t: number) => QUALITY[t]?.color, W, vh, lowQuality ? 2 : 7)
-      : [];
-    ensure(this.lightSprites, lights.length, () => {
-      const sp = spriteOf(poolChild(this.lightsNode, 'light'));
-      sp.customMaterial = this.fx.addMat; // canvas 'lighter' == src*alpha + dst
-      return sp;
-    });
-    ensure(this.emitterSprites, lights.length, () => {
-      const sp = spriteOf(poolChild(this.fxNode, 'emit'));
-      sp.customMaterial = this.fx.addMat;
-      return sp;
-    });
-    for (let i = 0; i < lights.length; i++) {
-      const l = lights[i], s = this.lightSprites[i];
-      s.node.active = true;
-      s.spriteFrame = this.textures.soft.frame;
-      s.color = toColor(l.color, l.intensity * 0.78);
-      ui(s.node, l.radius * 2, l.radius * 1.44);
-      s.node.setPosition(l.p.x, -l.p.y);
-      const e = this.emitterSprites[i];
-      e.node.active = true;
-      e.spriteFrame = this.textures.soft.frame;
-      // Legacy reads as a white-hot core: pull the tint halfway to white.
-      const ec = toColor(l.color, l.intensity * 0.95);
-      e.color = new Color(ec.r + (255 - ec.r) * 0.82, ec.g + (255 - ec.g) * 0.82,
-        ec.b + (255 - ec.b) * 0.82, ec.a);
-      ui(e.node, l.radius * 1.24, l.radius * 1.14);
-      e.node.setPosition(l.emitter.x, -l.emitter.y);
-    }
-    for (let i = lights.length; i < this.lightSprites.length; i++) {
-      this.lightSprites[i].node.active = false;
-      if (this.emitterSprites[i]) this.emitterSprites[i].node.active = false;
-    }
-    for (let i = lights.length; i < this.emitterSprites.length; i++)
-      this.emitterSprites[i].node.active = false;
     // Skill VFX, projectiles, particles, floating texts, area dynamics.
-    this.fx.sync(g, pos, GROUND, QUALITY);
+    this.fx.sync(g, pos, GROUND, QUALITY, this.brightArena);
     this.fxLive = this.fx.livePrims;
     // Overlay fog + damage flash.
     ui(this.overlayFog.node, W, vh);
     this.overlayFog.node.setPosition(W / 2, -(vh / 2));
-    this.overlayFog.color = g.region.terrain === 0 ? new Color(255, 236, 175, 72) : new Color(11, 32, 47, 119);
+    this.overlayFog.color = g.region.terrain === 0 ? new Color(255, 236, 175, 0) : new Color(11, 32, 47, 37);
     ui(this.overlayFlash.node, W, vh);
     this.overlayFlash.node.setPosition(W / 2, -(vh / 2));
     this.overlayFlash.color = new Color(211, 77, 50, Math.round(255 * frame.flash));

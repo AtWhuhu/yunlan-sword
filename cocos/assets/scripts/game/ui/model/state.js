@@ -2,7 +2,7 @@
 // (panel/dialog/drawers) plus battle-view drawer toggling. Mixed into UiVm.
 import { upgradeAvailability } from "../../../../../../src/upgrade-availability.js";
 import { nextStoryNode } from "../../../../../../src/story.js";
-import { GROUND, unproject } from "../../../../../../src/space.js";
+import { GROUND } from "../../../../../../src/space.js";
 import { battleGearY, battleDockY } from "./layout.js";
 
 export class UiState {
@@ -14,8 +14,6 @@ export class UiState {
     this.touch = deps.touch ?? true;
     this.hotspots = [];
     this.ground = GROUND;
-    this.screenToWorld = deps.screenToWorld || ((x, y) =>
-      unproject(x, y - ((this.viewportHeight || 800) / 2 - GROUND.y), this.game.camera));
     this.initState();
   }
   // Widgets register fixed hit rects once; id-keyed, replaced on re-register.
