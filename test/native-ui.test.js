@@ -357,4 +357,12 @@ test("victory/dead overlays ignore topPad offset and cultivation class portraits
   assert.equal(ui.contentOffset(), 64, "menu panels keep topPad offset");
   const cm = cultivationModel(g, ui);
   assert.deepEqual(cm.realm.classes.map((c) => c.hero), [0, 1, 2], "three classes map to 1x3 hero atlas");
+  g.notices = [
+    { text: `${g.region.name} · ${g.stage.name}`, color: "#97501e", life: 2 },
+    { text: "已完成 · 武力 +8", color: "#456e46", life: 2 },
+  ];
+  const mn = noticesModel(g, ui);
+  assert.equal(mn.length, 1, "stage entry banner is hidden while a menu panel is open");
+  assert.equal(mn[0].text, "已完成 · 武力 +8");
+  assert.ok(mn[0].y >= 720, "menu toast floats cleanly above nav bar instead of covering tab bar");
 });
