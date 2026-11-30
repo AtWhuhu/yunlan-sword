@@ -792,15 +792,16 @@ test("the treasure cache opens after two guard waves", () => {
 });
 
 // Phase 1 batch 2 — 悟道玉简 (boons) engine wiring.
-test("14 normal kills open a boon offer that pauses combat until chosen", () => {
+test("28 normal kills open a boon offer after initial grace and enforce cooldown before next draft", () => {
   const g = game("sword", 1);
   sterile(g);
-  for (let i = 0; i < 13; i++) g.kill(g.spawn({ x: 0, y: 0 }));
+  for (let i = 0; i < 27; i++) g.kill(g.spawn({ x: 0, y: 0 }));
+  g.boonCooldown = 0;
   g.update(0.05);
   assert.equal(g.boonOffer, null);
   g.kill(g.spawn({ x: 0, y: 0 }));
   g.update(0.05);
-  assert.ok(g.boonOffer, "offer opened at kill 14");
+  assert.ok(g.boonOffer, "offer opened at kill 28");
   assert.equal(g.active, false, "combat pauses while drafting");
   const ids = g.boonOffer.choices.map((c) => c.id);
   assert.equal(new Set(ids).size, ids.length);
@@ -808,18 +809,29 @@ test("14 normal kills open a boon offer that pauses combat until chosen", () => 
   assert.equal(g.boonOffer, null);
   assert.equal(g.active, true);
   assert.equal(g.runBoons.offers, 1);
-  const chosen = g.boonOffer;
+  // Even if another offer is queued immediately, cooldown prevents back-to-back popups.
+  g.kill(g.spawn({ boss: true, x: 0, y: 0 }));
+  g.update(0.05);
+  assert.equal(g.boonOffer, null, "cooldown blocks back-to-back modal");
+  g.boonCooldown = 0;
+  g.update(0.05);
+  assert.ok(g.boonOffer, "queued offer opens once cooldown expires");
 });
-test("elite and boss kills trigger boon offers immediately; camp and farm never do", () => {
+test("boss kills queue boon offers while elites only advance kill progress; camp and farm never do", () => {
   const g = game("sword", 1);
   sterile(g);
+  g.boonCooldown = 0;
   g.kill(g.spawn({ elite: true, x: 0, y: 0 }));
   g.update(0.05);
-  assert.ok(g.boonOffer);
+  assert.equal(g.boonOffer, null, "single elite does not interrupt immediately");
+  assert.ok(g.runBoons.kills > 1, "elite counts as bonus kills toward threshold");
+  g.kill(g.spawn({ boss: true, x: 0, y: 0 }));
+  g.update(0.05);
+  assert.ok(g.boonOffer, "boss kill queues offer");
   const camp = game("sword", 0);
   camp.enter(0, { camp: true });
   assert.equal(camp.runBoons, null);
-  for (let i = 0; i < 20; i++) camp.kill(camp.spawn({ x: 0, y: 0 }));
+  for (let i = 0; i < 40; i++) camp.kill(camp.spawn({ x: 0, y: 0 }));
   camp.update(0.05);
   assert.equal(camp.boonOffer, null);
   const farm = game("sword", 1);
