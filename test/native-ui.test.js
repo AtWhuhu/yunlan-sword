@@ -231,7 +231,7 @@ test("upgrade dots: hasUpgrade drives gear/more badge state", () => {
 });
 
 test("boonModel renders the draft cards, fusion badge and tap actions", async () => {
-  const { boonModel, fusionBannerModel } = await import(
+  const { BOON_CARD, boonModel, fusionBannerModel } = await import(
     "../cocos/assets/scripts/game/ui/model/hud.js");
   const { g, ui } = setup();
   assert.equal(boonModel(g, ui), null);
@@ -246,6 +246,14 @@ test("boonModel renders the draft cards, fusion badge and tap actions", async ()
   };
   const m = boonModel(g, ui);
   assert.equal(m.choices.length, 3);
+  const { width, height, stride, firstX, centerY } = BOON_CARD;
+  assert.ok(height >= 290 * 1.39);
+  assert.ok(width < stride && firstX - width / 2 > 0);
+  assert.ok(firstX + 2 * stride + width / 2 < 432);
+  for (const viewport of [935, 1019]) {
+    const center = centerY + (viewport - 800) / 2;
+    assert.ok(center - height / 2 > 0 && center + height / 2 < viewport);
+  }
   assert.equal(m.choices[0].fusionReady, true);
   assert.equal(m.choices[1].fusionReady, false);
   assert.match(m.choices[0].rank, /第1重/);

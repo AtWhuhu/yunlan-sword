@@ -382,6 +382,8 @@ const BOON_ART = {
   cm_artifact: "crystal", cm_intent: "mind",
 };
 
+export const BOON_CARD = { centerY: 424, width: 134, height: 406, firstX: 76, stride: 140 };
+
 export function boonModel(g, ui) {
   const o = g.boonOffer;
   if (!o) return null;
@@ -390,7 +392,7 @@ export function boonModel(g, ui) {
     offer: o,
     choices: o.choices.map((c, i) => {
       const b = boonInfo(c.id) || { name: c.id, desc: "", max: 1 };
-      const lines = wrapTokens(b.desc.split(""), 94, 11).slice(0, 4);
+      const lines = wrapTokens(b.desc.split(""), BOON_CARD.width - 38, 12).slice(0, 4);
       return {
         art: BOON_ART[c.id] || "mind",
         element: b.cls || "gold",

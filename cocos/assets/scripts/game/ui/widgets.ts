@@ -50,6 +50,20 @@ export class UiLabel {
     if (color !== undefined) setIf(this.l, 'c', color + alpha, () => (this.l.color = this.ink(color, alpha)));
   }
   setSize(size: number) { if (this.l.fontSize !== size) this.l.fontSize = size; }
+  setGilded(str: string) {
+    this.l.enableOutline = true;
+    this.l.outlineColor = col('#170e07');
+    this.l.outlineWidth = 2;
+    this.set(str, '#ffe8b6');
+    this.l.updateRenderData(true);
+    const data = this.l.renderData;
+    if (!data || data.vertexCount !== 4) return;
+    const vertices = data.chunk.vb, stride = data.floatStride;
+    for (let i = 0; i < 4; i++) {
+      const rgb = i < 2 ? [1, .71, .45] : [1, 1, 1];
+      vertices.set(rgb, i * stride + 5);
+    }
+  }
   place(x: number, y: number) { this.node.setPosition(x, -y, 0); return this; }
 }
 export class UiSprite {

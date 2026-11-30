@@ -40,41 +40,71 @@ const chamfer = (u: number, v: number, cut: number, inset = 0) => {
   const x = Math.min(u, 1 - u), y = Math.min(v, 1 - v);
   return Math.max(inset - x, inset - y, cut + inset - x - y);
 };
-const btn = (top: string, bottom: string, border: string, cut = false): Fill => {
+const cloud = (u: number, v: number) => {
+  const x = Math.min(u, 1 - u), y = Math.min(v, 1 - v);
+  const swirl = Math.abs(Math.hypot(x - .123, y - .112) - .038);
+  const curl = Math.abs(Math.hypot(x - .151, y - .079) - .018);
+  const tail = y > .084 && x < .184 ? Math.abs(y - .114) : 1;
+  return x > .067 && y > .053 && (x < .158 || y < .119) ?
+    1 - smooth(.004, .011, Math.min(swirl, curl, tail)) : 0;
+};
+const gold = (d: number, u: number, v: number, width: number, muted = false) => {
+  const p = d / width;
+  if (p < .16) return [45, 26, 17, 255] as const;
+  if (p > .86) return p < .94 ? [89, 46, 17, 255] as const : [253, 209, 112, 255] as const;
+  const lit = Math.min(u, v) < Math.min(1 - u, 1 - v) ? .83 : .48;
+  const polish = lit + .26 * Math.sin((p - .16) * 11) + .09 * Math.cos((u - v) * 22);
+  return mix(muted ? [116, 88, 64, 255] : [128, 65, 23, 255], [255, 222, 135, 255],
+    Math.max(0, Math.min(1, polish)));
+};
+const btn = (top: string, bottom: string, border: string, cut = false, muted = false): Fill => {
   const t = hex(top), b = hex(bottom), bd = hex(border);
   return (u, v) => {
     const d = chamfer(u, v, cut ? 0.24 : 0.17, 0.026);
     const inside = 1 - smooth(-0.014, 0.008, d);
-    const edge = 1 - smooth(0.017, 0.048, -d);
-    const bevel = 1 - smooth(0.011, 0.039, Math.abs(d + 0.075));
     const col = mix(t, b, smooth(0.12, 0.96, v));
-    const out = mix(mix(col, [255, 247, 195, 255], bevel * (v < .55 ? .8 : .36)), bd, edge);
+    const out = -d < .10 ? mix(gold(-d, u, v, .10, muted), bd, muted ? .45 : .06) :
+      mix(col, bd, cloud(u, v) * .65);
     return [out[0], out[1], out[2], Math.round(255 * inside)];
   };
 };
-const PLATE_TOP = hex('#fff9eaff'), PLATE_BOT = hex('#f1d9a9'),
-  PLATE_BORD = hex('#a56b32'), PLATE_HI = hex('#fff2bd');
+const PLATE_TOP = hex('#fff9eaff'), PLATE_BOT = hex('#f1d9a9');
 const plate: Fill = (u, v) => {
   const d = chamfer(u, v, .106, .016);
-  const x = Math.min(u, 1 - u), y = Math.min(v, 1 - v);
-  const knot = Math.abs(x - .095) + Math.abs(y - .095);
-  const filigree = (knot < .043 && knot > .022) || ((x < .13 || y < .13) && Math.abs(d + .064) < .009);
   const grain = Math.sin(v * 180 + u * 27) * .023;
   const col = mix(PLATE_TOP, PLATE_BOT, (u + v) * .29 + grain);
-  const edge = 1 - smooth(.012, .034, -d);
-  const bevel = 1 - smooth(.005, .019, Math.abs(d + .037));
-  const out = mix(mix(col, PLATE_HI, bevel), PLATE_BORD, Math.max(edge, filigree ? .75 : 0));
+  const out = -d < .079 ? gold(-d, u, v, .079) :
+    mix(col, [181, 113, 49, 255], cloud(u, v) * .81);
   return [out[0], out[1], out[2], Math.round(255 * (1 - smooth(-.008, .006, d)))];
 };
 const foil: Fill = (u, v) => {
   const d = chamfer(u, v, .15, .018);
-  const x = Math.min(u, 1 - u), y = Math.min(v, 1 - v);
-  const diamond = Math.abs(x - .111) + Math.abs(y - .111);
-  const inlay = diamond < .055 && diamond > .026;
-  const ridge = .5 + .5 * Math.cos(d * 217);
-  const rays = .5 + .5 * Math.sin((u - v) * 35);
-  const out = mix([114, 58, 22, 255], [255, 230, 144, 255], inlay ? 1 : .16 + .58 * ridge + .26 * rays);
-  return [out[0], out[1], out[2], 255 * (1 - smooth(-.009, .008, d)) * (1 - smooth(.085, .104, -d))];
+  const inlay = cloud(u, v);
+  const rim = 1 - smooth(.118, .13, -d);
+  const out = mix(gold(-d, u, v, .125), [255, 228, 153, 255], inlay * .91);
+  return [out[0], out[1], out[2], 255 * (1 - smooth(-.009, .008, d)) * Math.max(rim, inlay)];
+};
+const lacquer: Fill = (u, v) => {
+  const d = chamfer(u, v, .15, .012);
+  const grain = .5 + .5 * Math.sin(38 * (u + v) + 1.9 * Math.cos(36 * (u - v)));
+  const c = mix([6, 14, 25, 255], [22, 49, 56, 255], (1 - v) * .66 + grain * .15);
+  c[3] *= 1 - smooth(-.01, .006, d);
+  return c;
+};
+const recess: Fill = (u, v) => {
+  const d = -chamfer(u, v, .105, .015);
+  const glow = Math.max(0, 1 - Math.hypot((u - .5) * 1.8, (v - .52) * 1.55));
+  const c = mix([4, 9, 18, 255], [34, 81, 80, 255], glow * smooth(.028, .21, d));
+  const rim = 1 - smooth(.008, .019, Math.abs(d - .04));
+  const out = mix(c, [123, 93, 55, 255], rim * .8);
+  out[3] *= smooth(-.008, .008, d);
+  return out;
+};
+const rays: Fill = (u, v) => {
+  const x = 2 * u - 1, y = 2 * v - 1;
+  const a = Math.atan2(y, x), r = Math.hypot(x, y);
+  const beams = Math.pow(.5 + .5 * Math.cos(a * 11 + Math.sin(a * 5)), 3);
+  return [244, 181, 89, 155 * (.31 + .69 * beams) * (1 - smooth(.05, .98, r))];
 };
 const circleBtn: Fill = (u, v) => {
   const r = Math.hypot(u - 0.5, v - 0.5) * 2;
@@ -97,8 +127,13 @@ const SHAPES: [string, number, number, Fill][] = [
   ['btnPrimary', 48, 48, btn('#ffe3a1', '#ce791f', '#8e451c', true)],
   ['btnSecondary', 48, 48, btn('#fff9df', '#e5c791', '#a87e49')],
   ['btnSelected', 48, 48, btn('#ffe5a5', '#d69b51', '#a36231', true)],
-  ['btnDisabled', 48, 48, btn('#f1e7d3', '#e9dcc4', '#b6a184')],
+  ['btnDisabled', 48, 48, btn('#f1e7d3', '#e9dcc4', '#b6a184', false, true)],
   ['foil', 96, 96, foil],
+  ['lacquer', 96, 96, lacquer],
+  ['recess', 64, 64, recess],
+  ['draftRays', 96, 96, rays],
+  ['draftSheen', 32, 64, (u, v) => [255, 236, 174,
+    106 * (1 - smooth(.025, .15, Math.abs(u - .2 - v * .6)))]],
   ['circleBtn', 64, 64, circleBtn],
   ['circle', 64, 64, (u, v) => [255, 255, 255, Math.round(255 * (1 - smooth(0.94, 1.0, Math.hypot(u - 0.5, v - 0.5) * 2)))]],
   ['circleLine', 64, 64, (u, v) => {
@@ -159,7 +194,8 @@ export function createUiSkin(): UiSkin {
     frame.rect = new Rect(x, y, w, h);
     frame.packable = false;
     // 9-slice insets: keep the rounded corner / border region fixed.
-    const inset = Math.min(14, Math.floor(Math.min(w, h) * 0.3));
+    const inset = ['recess', 'draftRays', 'draftSheen'].includes(name) ? 0 :
+      Math.min(name === 'lacquer' || name === 'foil' ? 28 : 14, Math.floor(Math.min(w, h) * 0.3));
     frame.insetTop = inset; frame.insetBottom = inset;
     frame.insetLeft = inset; frame.insetRight = inset;
     out[name] = { frame };
