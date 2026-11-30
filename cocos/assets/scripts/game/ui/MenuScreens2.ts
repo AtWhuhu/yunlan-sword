@@ -9,7 +9,7 @@ import { UiLabel, UiSprite, UiButton, UiIcon, col } from './widgets';
 import { wrapTokens } from './model/hud.js';
 import * as M2 from './model/menus2.js';
 import {
-  grp, HitArea, plate, rule, label, text, heroFrame, ItemTile, PanelShell,
+  grp, HitArea, plate, rule, ellipse, label, text, heroFrame, ItemTile, PanelShell,
 } from './MenuLayer';
 import type { Grp } from './MenuLayer';
 
@@ -333,11 +333,12 @@ export class FarmingScreen {
 export class ForgeScreen {
   readonly g: Grp; private shell: PanelShell; private close: UiButton;
   private tabs: Tabs; private hint: UiLabel;
-  private tiles: ItemTile[] = []; private arrow: UiLabel; private result: UiLabel; private costL: UiLabel;
+  private mergeTiles: Grp; private tiles: ItemTile[] = []; private arrow: UiLabel; private result: UiLabel; private costL: UiLabel;
   private emptyL: UiLabel[] = []; private mergeB: UiButton; private noteL: UiLabel[] = [];
   private recipeB: UiButton[] = []; private pager: PagerB;
   private gemRows: Row[] = [];
   private scene: ScnPic; private itemName: UiLabel; private itemSub: UiLabel;
+  private forgePlate: UiSprite; private forgeEdge: UiSprite; private forgePedestal: UiSprite; private forgeIcon: UiIcon;
   private statL: UiLabel[] = []; private cost1: UiLabel; private cost2: UiLabel;
   private forgeB: UiButton; private forgeNote: UiLabel; private pickB: UiButton;
   private slots: { bg: UiSprite; ic: UiIcon; l: UiLabel; hit: HitArea }[] = [];
@@ -350,7 +351,8 @@ export class ForgeScreen {
     this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 20, y: 22, w: 34, h: 34 }, { labelParent: lab, hitParent: hit });
     this.tabs = new Tabs(this.g, skin, fonts, ui, 4, 197);
     this.hint = label(lab, fonts, 12, CG, 'center'); this.hint.place(216, 255);
-    for (let i = 0; i < 3; i++) this.tiles.push(new ItemTile(this.g, skin, fonts, ui, assets, 46 + i * 125, 281, 83, `mg${i}`));
+    this.mergeTiles = grp(spr, 'mergeTiles');
+    for (let i = 0; i < 3; i++) this.tiles.push(new ItemTile(this.mergeTiles, skin, fonts, ui, assets, 46 + i * 125, 281, 83, `mg${i}`));
     this.arrow = label(lab, fonts, 25, CG, 'center'); this.arrow.place(216, 389);
     this.result = label(lab, fonts, 20, CG, 'center', true); this.result.place(216, 424);
     this.costL = label(lab, fonts, 12, CM, 'center'); this.costL.place(216, 456);
@@ -363,6 +365,10 @@ export class ForgeScreen {
     for (let i = 0; i < 6; i++) this.gemRows.push(new Row(this.g, skin, fonts, ui, assets, 24, 285 + i * 64, 384, 56, `gm${i}`, 30));
     // forge tab
     this.scene = new ScnPic(this.g, skin, assets, 23, 329, 386, 202);
+    this.forgePlate = new UiSprite(spr, skin.rr.frame, { color: '#18223cde' }); this.forgePlate.place(163, 344, 234, 165);
+    this.forgeEdge = new UiSprite(spr, skin.rrLine.frame); this.forgeEdge.place(163, 344, 234, 165);
+    this.forgePedestal = ellipse(spr, skin, 89, 489, 48, 12, '#1a203d66');
+    this.forgeIcon = new UiIcon(ico, skin, assets, 93); this.forgeIcon.node.setPosition(86, -433);
     this.pickB = new UiButton(spr, skin, fonts, 'forgePick', { x: 285, y: 246, w: 122, h: 26 }, { labelParent: lab, hitParent: hit });
     this.itemName = label(lab, fonts, 16, CI, 'left', true); this.itemName.place(175, 359);
     this.itemSub = label(lab, fonts, 11, CG); this.itemSub.place(175, 386);
@@ -402,6 +408,7 @@ export class ForgeScreen {
     };
     // merge
     const mm = m.merge;
+    this.mergeTiles.root.active = !!mm;
     this.tiles.forEach((t, i) => { t.set(mm ? mm.tiles[i] : null); (t as any).hit.action = () => {}; });
     this.arrow.node.active = !!mm && !!mm.result; if (mm?.result) this.arrow.set('→');
     this.result.node.active = !!mm; if (mm) this.result.set(mm.result || '', mm.resultColor);
@@ -433,17 +440,20 @@ export class ForgeScreen {
     // forge tab
     const fm = m.forge;
     this.scene.s.node.active = this.scene.frame.node.active = !!fm;
-    if (fm) this.scene.set(fm.scene ?? 1);
+    this.forgePlate.node.active = this.forgeEdge.node.active = this.forgePedestal.node.active = this.forgeIcon.node.active = !!fm;
+    if (fm) {
+      this.scene.set(fm.scene ?? 1, 0.03);
+      this.forgeEdge.tint(fm.color + '66');
+      this.forgeIcon.set(m.item.slot, 93, fm.color, m.item.tier);
+    }
     this.pickB.setActive(!!(m.item && (fm || m.socket)));
     if (m.item && (fm || m.socket)) {
       this.pickB.set({ label: `${m.item.name} +${m.item.forge} · 换`, kind: 'secondary', skin: this.skin });
       (this.pickB as any).handler = m.cycleTap;
     }
     this.itemName.node.active = !!fm; this.itemSub.node.active = !!fm;
-    if (fm) {
-      this.itemName.set(fm.name, fm.color); this.itemSub.set(fm.sub);
-      this.statL.forEach((l, i) => { l.node.active = !!fm.stats[i]; if (fm.stats[i]) l.set(fm.stats[i]); });
-    }
+    if (fm) { this.itemName.set(fm.name, fm.color); this.itemSub.set(fm.sub); }
+    this.statL.forEach((l, i) => { l.node.active = !!fm?.stats[i]; if (fm?.stats[i]) l.set(fm.stats[i]); });
     this.cost1.node.active = !!fm; this.cost2.node.active = !!fm;
     if (fm) { this.cost1.set(fm.coins, fm.coinsOk ? CM : CR); this.cost2.set(fm.ore, fm.oreOk ? CM : CR); }
     this.forgeB.setActive(!!fm);

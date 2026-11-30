@@ -1,7 +1,7 @@
 import { Node, Sprite, UITransform, Layers, Font, SpriteFrame } from 'cc';
 import { UiSkin } from './UiSkin';
 import { frameFor } from '../Frames';
-import { UiLabel, UiSprite, UiButton, UiIcon, col } from './widgets';
+import { UiLabel, UiSprite, UiButton, UiIcon, UiShade, col } from './widgets';
 import * as M from './model/menus.js';
 import { wrapTokens, dialogModel, noticesModel } from './model/hud.js';
 import * as M2 from './model/menus2.js';
@@ -723,6 +723,7 @@ class FarmResultScreen {
 // ---------------------------------------------------------------- detail
 class DetailScreen {
   readonly g: Grp;
+  readonly shade: UiShade;
   private cardLine: UiSprite; private icon: UiIcon; private title: UiLabel; private sub: UiLabel;
   private gain: UiLabel; private setL: UiLabel; private compT: UiLabel;
   private stats: { l: UiLabel; d: UiLabel }[] = [];
@@ -733,7 +734,7 @@ class DetailScreen {
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
     this.g = grp(parent, 'detail');
     const { spr, ico, lab, btn, hit } = this.g;
-    const dim = new UiSprite(spr, skin.rrSm.frame, { color: '#0b101cd9' }); dim.place(0, -40, W, 880);
+    this.shade = new UiShade(spr, skin, '#0b101cd9');
     const c1 = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#1d253a' }); c1.place(18, 84, 396, 638);
     this.cardLine = new UiSprite(spr, skin.rrLine.frame, { sliced: true, color: '#777e9d99' }); this.cardLine.place(18, 84, 396, 638);
     ellipse(spr, skin, 113, 276, 63, 16, '#777e9d55');
@@ -814,11 +815,12 @@ class DetailScreen {
 // ------------------------------------------------------- dialog + notices
 class ConfirmDialog {
   readonly g: Grp; private title: UiLabel; private msg: UiLabel[] = [];
+  readonly shade: UiShade;
   private yes: UiButton; private no: UiButton;
   constructor(parent: Node, private skin: UiSkin, private fonts: any) {
     this.g = grp(parent, 'confirm');
     const { spr, lab, btn, hit } = this.g;
-    const dim = new UiSprite(spr, skin.rrSm.frame, { color: '#0c101adf' }); dim.place(0, -40, W, 880);
+    this.shade = new UiShade(spr, skin, '#0c101adf');
     const c1 = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#242a43' }); c1.place(29, 270, 374, 257);
     const c2 = new UiSprite(spr, skin.rrLine.frame, { sliced: true, color: '#d4c39088' }); c2.place(29, 270, 374, 257);
     this.title = label(lab, fonts, 23, '#efb09b', 'center', true); this.title.place(216, 308);
@@ -887,7 +889,6 @@ export class MenuLayer {
     this.settings = new SettingsScreen(this.node, skin, fonts, ui, assets);
     this.help = new HelpScreen(this.node, skin, fonts, ui, assets);
     this.farmResult = new FarmResultScreen(this.node, skin, fonts, ui, assets);
-    this.detail = new DetailScreen(this.node, skin, fonts, ui, assets);
     this.map = new MapScreen(this.node, skin, fonts, ui, assets);
     this.story = new StoryScreen(this.node, skin, fonts, ui, assets);
     this.farming = new FarmingScreen(this.node, skin, fonts, ui, assets);
@@ -896,9 +897,10 @@ export class MenuLayer {
     this.growth = new GrowthScreen(this.node, skin, fonts, ui, assets);
     this.progression = new ProgressionScreen(this.node, skin, fonts, ui, assets);
     this.gearGuide = new GearGuideScreen(this.node, skin, fonts, ui, assets);
-    this.confirm = new ConfirmDialog(this.node, skin, fonts);
     this.notices = new NoticeStack(this.node, skin, fonts);
     this.nav = new NavBar(this.node, skin, fonts, ui, assets);
+    this.detail = new DetailScreen(this.node, skin, fonts, ui, assets);
+    this.confirm = new ConfirmDialog(this.node, skin, fonts);
   }
   update() {
     if (!this.enabled) { this.node.active = false; return; }
@@ -946,10 +948,16 @@ export class MenuLayer {
     if (this.gearGuide.g.root.active) this.gearGuide.update(shell(M2.gearGuideModel(g, ui)), ui);
     const dm = ui.itemId ? M.detailModel(g, ui) : null;
     this.detail.g.root.active = !!dm;
-    if (dm) this.detail.update(dm);
+    if (dm) {
+      this.detail.shade.fit(vh);
+      this.detail.update(dm);
+    }
     const cm = dialogModel(g, ui);
-    this.confirm.g.root.active = !!cm && !this.detail.g.root.active;
-    if (cm) this.confirm.update(cm);
+    this.confirm.g.root.active = !!cm;
+    if (cm) {
+      this.confirm.shade.fit(vh);
+      this.confirm.update(cm);
+    }
     this.notices.update(noticesModel(g, ui) || []);
     this.nav.g.root.active = !!g.profile && (homeMode || !!panel);
     if (this.nav.g.root.active) this.nav.update(M.navModel(g, ui));

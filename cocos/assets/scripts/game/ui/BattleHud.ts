@@ -1,7 +1,7 @@
 import { Node, Sprite, UITransform, Color, Layers, Font } from 'cc';
 import { UiSkin, createUiSkin } from './UiSkin';
 import { frameFor } from '../Frames';
-import { UiLabel, UiSprite, UiButton, UiBar, UiIcon, col } from './widgets';
+import { UiLabel, UiSprite, UiButton, UiBar, UiIcon, UiShade, col } from './widgets';
 import * as M from './model/hud.js';
 
 // Retained battle-time UI. Every widget builds its fixed node tree once in
@@ -391,10 +391,11 @@ class NoticeStack {
 
 class ConfirmDialog {
   root: Node; title: UiLabel; lines: UiLabel[] = []; yes: UiButton; no: UiButton;
+  shade: UiShade;
   constructor(p: Node, skin: UiSkin, fonts: any) {
     this.root = new Node('confirm'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
-    const veil = new UiSprite(this.root, skin.rr.frame, { color: '#0c101adf' }); veil.place(0, -40, W, 880);
+    this.shade = new UiShade(this.root, skin, '#0c101adf');
     rectNode(this.root, skin, 29, 270, 374, 257, '#242a43', '#d4c39088');
     this.title = new UiLabel(this.root, { size: 23, color: '#efb09b', align: 'center', bold: true, sans: fonts.sans }); this.title.place(216, 308);
     for (let i = 0; i < 5; i++) { const l = new UiLabel(this.root, { size: 13, color: '#b0b2cb', sans: fonts.sans }); l.place(52, 352 + i * 23); l.node.active = false; this.lines.push(l); }
@@ -455,11 +456,11 @@ class BoonCard {
 
 class BoonOverlay {
   root: Node; cards: BoonCard[] = []; banner: Node; bannerL: UiLabel;
+  shade: UiShade;
   constructor(p: Node, skin: UiSkin, fonts: any, ui: any) {
     this.root = new Node('boonOverlay'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
-    const veil = new UiSprite(this.root, skin.rr.frame, { color: '#0c101ad9' });
-    veil.place(0, -40, W, 880);
+    this.shade = new UiShade(this.root, skin, '#0c101ad9');
     const t = new UiLabel(this.root, { size: 24, color: '#efb09b', align: 'center', bold: true, sans: fonts.sans });
     t.place(216, 268); t.set('悟道 · 择一玉简');
     for (let i = 0; i < 3; i++)
@@ -537,10 +538,11 @@ class UnleashButton {
 
 class PausedOverlay {
   root: Node; resume: UiButton; bag: UiButton; home: UiButton;
+  shade: UiShade;
   constructor(p: Node, skin: UiSkin, fonts: any) {
     this.root = new Node('paused'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
-    const veil = new UiSprite(this.root, skin.rr.frame, { color: '#101624d9' }); veil.place(0, -40, W, 880);
+    this.shade = new UiShade(this.root, skin, '#101624d9');
     rectNode(this.root, skin, 40, 256, 352, 283, '#1e253d', '#d3c39888');
     const t = new UiLabel(this.root, { size: 29, color: '#efb09b', align: 'center', bold: true, sans: fonts.sans }); t.place(216, 302); t.set('暂歇片刻');
     const s = new UiLabel(this.root, { size: 12, color: '#b0b2cb', align: 'center', sans: fonts.sans }); s.place(216, 342); s.set('战斗已暂停，进度已保存');
@@ -561,10 +563,11 @@ class ResultScreen {
   root: Node; chipL: UiLabel; chipBg: Node; title: UiLabel; region: UiLabel; stats: UiLabel[] = [];
   next: UiButton; loot: UiButton; camp: UiButton; recActions: { btn: UiButton; detail: UiLabel }[] = [];
   retry: UiButton; bag: UiButton; deadCamp: UiButton;
+  shade: UiShade;
   constructor(p: Node, skin: UiSkin, fonts: any) {
     this.root = new Node('result'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
-    const veil = new UiSprite(this.root, skin.rr.frame, { color: '#0d131fde' }); veil.place(0, -40, W, 880);
+    this.shade = new UiShade(this.root, skin, '#0d131fde');
     rectNode(this.root, skin, 23, 154, 386, 499, '#1e253d', '#d8c799aa');
     this.chipBg = rectNode(this.root, skin, 155, 178, 122, 23, '#222b3f', '#efb09b66', true);
     this.chipL = new UiLabel(this.chipBg, { size: 10, color: '#efb09b', align: 'center', sans: fonts.sans }); this.chipL.place(61, 11.5);
@@ -628,10 +631,11 @@ class ResultScreen {
 class TrialResult {
   root: Node; title: UiLabel; name: UiLabel; stat: UiLabel; notes: UiLabel[] = [];
   again: UiButton; book: UiButton; camp: UiButton;
+  shade: UiShade;
   constructor(p: Node, skin: UiSkin, fonts: any) {
     this.root = new Node('trial'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
-    const veil = new UiSprite(this.root, skin.rr.frame, { color: '#0d131fde' }); veil.place(0, -40, W, 880);
+    this.shade = new UiShade(this.root, skin, '#0d131fde');
     rectNode(this.root, skin, 23, 154, 386, 499, '#1e253d', '#d8c799aa');
     this.title = new UiLabel(this.root, { size: 32, color: '#efb09b', align: 'center', sans: fonts.sans }); this.title.place(216, 229);
     this.name = new UiLabel(this.root, { size: 17, align: 'center', sans: fonts.sans }); this.name.place(216, 280);
@@ -737,14 +741,14 @@ export class BattleHud {
     const qb = new UiButton(qr, this.skin, fonts, 'quickEquip', { x: 262, y: 2, w: 112, h: 35 });
     this.quick = { root: qr, text: qt, btn: qb };
     this.notices = new NoticeStack(p, this.skin, fonts);
-    this.confirm = new ConfirmDialog(p, this.skin, fonts);
+    this.unleash = new UnleashButton(p, this.skin, fonts, ui, 356,
+      (ui.viewportHeight || 800) - 72 - 170);
     this.paused = new PausedOverlay(p, this.skin, fonts);
     this.result = new ResultScreen(p, this.skin, fonts);
     this.trial = new TrialResult(p, this.skin, fonts);
     this.upgrade = new UpgradeOverlay(p, this.skin, fonts, assets, textures);
     this.boons = new BoonOverlay(p, this.skin, fonts, ui);
-    this.unleash = new UnleashButton(p, this.skin, fonts, ui, 356,
-      (ui.viewportHeight || 800) - 72 - 170);
+    this.confirm = new ConfirmDialog(p, this.skin, fonts);
   }
   private mapIcon: UiIcon; private mapRoot: Node;
   update() {
@@ -794,14 +798,14 @@ export class BattleHud {
     }
     this.unleash.update(hudOn ? M.unleashModel(g, ui) : null, g.visualTime);
     // Drawers (only one at a time, and only while playing).
-    const drawerOn = g.mode === 'playing';
+    const drawerOn = hudOn && !g.boonOffer && !ui.dialog;
     this.gear.root.active = drawerOn && ui.battleGearOpen;
     if (this.gear.root.active) this.gear.update(M.gearDrawerModel(g, ui));
     this.skills.root.active = drawerOn && ui.battleSkillsOpen;
     if (this.skills.root.active) this.skills.update(M.skillsModel(g, ui), this.skin);
     this.more.root.active = drawerOn && ui.battleMoreOpen;
     if (this.more.root.active) this.more.update(M.moreModel(g, ui), this.skin);
-    this.dock.root.active = hudOn || ui.battleGearOpen || ui.battleMoreOpen || ui.battleSkillsOpen;
+    this.dock.root.active = hudOn;
     this.dock.update(M.dockModel(g, ui), this.skin);
     // Overlays.
     this.paused.update(g.mode === 'playing' && g.paused ? M.pausedModel(g, ui) : null, this.skin);
@@ -813,6 +817,9 @@ export class BattleHud {
       g.mode === 'playing' ? M.boonModel(g, ui) : null,
       M.fusionBannerModel(g),
     );
+    for (const overlay of [this.paused, this.result, this.trial, this.boons, this.confirm]) {
+      if (overlay.root.active) overlay.shade.fit(ui.viewportHeight);
+    }
     this.notices.update(M.upgradeActive(g) ? [] : M.noticesModel(g, ui));
   }
 }

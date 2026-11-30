@@ -70,6 +70,7 @@ const circleBtn: Fill = (u, v) => {
   return [out[0], out[1], out[2], Math.round(Math.max(col[3], line * bd[3]) * inside)];
 };
 const SHAPES: [string, number, number, Fill][] = [
+  ['solid', 2, 2, () => [255, 255, 255, 255]],
   ['rr', 64, 64, rrFill(0.19, [255, 255, 255, 255])],
   ['rrLine', 64, 64, rrLine(0.19, [255, 255, 255, 255], 0.03)],
   ['rrSm', 32, 32, rrFill(0.16, [255, 255, 255, 255])],

@@ -60,6 +60,13 @@ export class UiState {
   hit(x, y) {
     return [...this.hotspots].reverse().find((b) => {
       if (b.disabled) return false;
+      if (this.dialog && b.id !== "confirmYes" && b.id !== "confirmNo") return false;
+      if (!this.dialog && this.game.boonOffer && !this.panel && !/^boon[0-2]$/.test(b.id)) return false;
+      if (!this.dialog && this.itemId) {
+        let owner = b.owner;
+        while (owner && owner.name !== "detail") owner = owner.parent;
+        if (!owner) return false;
+      }
       if (b.owner) {
         // Widgets register their rect in parent-local design coords; resolve
         // the node's live design-space center by summing ancestor offsets
@@ -132,7 +139,8 @@ export class UiState {
     this.keys.add(code);
     const g = this.game;
     if (code === "Escape") {
-      if (this.dialog) { this.dialog = null; g.uiPaused = !!(this.panel || this.battleGearOpen || this.battleMoreOpen); }
+      if (this.dialog) { this.dialog = null; g.uiPaused = !!(this.panel || this.itemId || this.battleGearOpen || this.battleMoreOpen); }
+      else if (g.boonOffer) return;
       else if (this.itemId) this.itemId = null;
       else if (this.panel) this.close();
       else if (this.battleGearOpen || this.battleMoreOpen) this.closeBattleDrawer();
@@ -140,7 +148,7 @@ export class UiState {
       else g.pause();
       return;
     }
-    if (this.panel === "farmingResult") return;
+    if (this.panel === "farmingResult" || this.dialog || g.boonOffer) return;
     if (code === "Enter") {
       if (g.mode === "home" && !this.panel) { g.start(); this.close(); }
       else if (g.mode === "victory" && !this.panel) g.nextStage();

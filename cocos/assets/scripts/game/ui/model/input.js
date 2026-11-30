@@ -8,7 +8,7 @@ const DRAG_START_RADIUS = 4, DRAG_STEER_RADIUS = 6;
 export function pointerDown(v, id, x, y) {
   y -= v.contentOffset();
   const hit = v.hit(x, y);
-  if ((v.battleGearOpen || v.battleMoreOpen) && !v.panel && !v.dialog && !v.itemId) {
+  if ((v.battleGearOpen || v.battleMoreOpen) && !v.panel && !v.dialog && !v.itemId && !v.game.boonOffer) {
     const top = v.drawerTop();
     if (y < top && !hit) { v.closeBattleDrawer(); return; }
     if (hit?.id === "battleDockShield" || hit?.id === "battleMoreShield") v.drawerTouch = { id, y };
@@ -16,7 +16,7 @@ export function pointerDown(v, id, x, y) {
   // Consumed by a registered UI hotspot: dispatch the widget action here
   // (legacy render.js click semantics; one dispatch path for touch + mouse).
   if (hit) { if (hit.action) hit.action(); return; }
-  if (!v.game.active || v.panel || v.dialog) return;
+  if (!v.game.active || v.panel || v.dialog || v.itemId) return;
   if (v.worldTouch || y < 160 || y >= battleDockY(v)) return;
   v.worldTouch = { id, x, y, dragged: false };
 }

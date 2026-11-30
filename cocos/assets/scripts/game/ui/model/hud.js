@@ -262,7 +262,7 @@ export function dialogModel(g, ui) {
     title: d.title, lines,
     onYes: () => {
       ui.dialog = null;
-      g.uiPaused = !!(ui.panel || ui.battleMoreOpen || ui.battleGearOpen);
+      g.uiPaused = !!(ui.panel || ui.itemId || ui.battleMoreOpen || ui.battleGearOpen);
       d.action();
     },
     onNo: () => {

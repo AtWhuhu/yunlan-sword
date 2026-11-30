@@ -1,6 +1,7 @@
 import { Node, Sprite, Label, UITransform, Color, Layers, SpriteFrame, Font } from 'cc';
 import { frameFor } from '../Frames';
 import { UiSkin, uiHex } from './UiSkin';
+import { GEM_TYPES } from '../../../../../src/equipment.js';
 
 // Shared widget primitives. Every widget creates its fixed node structure in
 // the constructor and only writes changed properties afterwards.
@@ -19,7 +20,8 @@ export class UiLabel {
     this.node = new Node('label'); this.node.layer = Layers.Enum.UI_2D;
     const ut = this.node.addComponent(UITransform);
     this.l = this.node.addComponent(Label);
-    this.l.cacheMode = Label.CacheMode.CHAR;
+    this.l.string = '';
+    this.l.cacheMode = Label.CacheMode.NONE;
     this.l.font = opts.serifFlag && opts.serif ? opts.serif : opts.sans || null;
     this.l.fontSize = opts.size || 13;
     this.l.isBold = !!opts.bold;
@@ -43,6 +45,7 @@ export class UiSprite {
     this.node = new Node(opts.name || 'sprite'); this.node.layer = Layers.Enum.UI_2D;
     this.node.addComponent(UITransform);
     this.s = this.node.addComponent(Sprite);
+    this.s.sizeMode = Sprite.SizeMode.CUSTOM;
     this.s.spriteFrame = frame;
     // Always SLICED: Cocos gives each assembler type its own buffer accessor,
     // so alternating SIMPLE/SLICED leaves break every 2D batch (measured:
@@ -58,6 +61,14 @@ export class UiSprite {
     ut.setContentSize(Math.max(1, Math.abs(w)), Math.max(1, Math.abs(h)));
     ut.setAnchorPoint(ax, ay);
     this.node.setPosition(x, -y, 0);
+  }
+}
+export class UiShade extends UiSprite {
+  constructor(parent: Node, skin: UiSkin, color: string) {
+    super(parent, skin.solid.frame, { color });
+  }
+  fit(height: number, offset = 0) {
+    this.place(0, -offset, 432, height);
   }
 }
 // A 9-slice button with label, disabled/selected variants, optional red dot,
@@ -147,7 +158,7 @@ export const SKILL_INDEX: Record<string, number> = {
 };
 export class UiIcon {
   readonly node: Node; private sp: UiSprite;
-  constructor(parent: Node, skin: UiSkin, private assets: any, size: number) {
+  constructor(parent: Node, private skin: UiSkin, private assets: any, size: number) {
     this.node = new Node('icon'); this.node.layer = Layers.Enum.UI_2D;
     this.node.addComponent(UITransform).setContentSize(size, size);
     this.node.parent = parent;
@@ -157,14 +168,21 @@ export class UiIcon {
   set(slot: string, size: number, tint: string, tier: number | null = null) {
     const a = this.assets;
     let f: SpriteFrame | null = null;
-    if (SKILL_INDEX[slot] !== undefined && a.cloudwakeSkills?.width) {
+    const gem = (slot === 'gem' || slot === 'crystal') ?
+      Object.values(GEM_TYPES).findIndex(g => g.color.toLowerCase() === tint.toLowerCase()) : -1;
+    if (gem >= 0 && a.cloudwakeGems?.width) {
+      const img = a.cloudwakeGems, w = img.width / 2, h = img.height / 2;
+      f = frameFor(img, gem % 2 * w, Math.floor(gem / 2) * h, w, h);
+    } else if (SKILL_INDEX[slot] !== undefined && a.cloudwakeSkills?.width) {
       const i = SKILL_INDEX[slot], cell = a.cloudwakeSkills.width / 3;
       f = frameFor(a.cloudwakeSkills, (i % 3) * cell, Math.floor(i / 3) * cell, cell, cell);
     } else if (ICON_INDEX[slot] !== undefined && a.cloudwakeIcons?.width) {
       const i = ICON_INDEX[slot];
       f = frameFor(a.cloudwakeIcons, (i % 4) * 256, Math.floor(i / 4) * 256, 256, 256);
     }
-    if (f) { if (this.sp.s.spriteFrame !== f) this.sp.s.spriteFrame = f; this.sp.s.color = col('#ffffff'); }
-    else { this.sp.s.spriteFrame = this.sp.s.spriteFrame; this.sp.tint(tint); }
+    const frame = f || this.skin.circle.frame;
+    if (this.sp.s.spriteFrame !== frame) this.sp.s.spriteFrame = frame;
+    this.sp.tint(f ? '#ffffff' : tint);
+    setIf(this, 'size', size, n => this.sp.place(-n / 2, -n / 2, n, n));
   }
 }

@@ -44,6 +44,28 @@ test("tap above open drawer closes it without hitting a hotspot", () => {
   pointerDown(ui, 3, 216, 100);
   assert.equal(ui.battleMoreOpen, false);
 });
+test("modal routing blocks background hotspots and keeps an item detail paused", () => {
+  const { g, ui } = setup();
+  let actions = 0;
+  ui.registerHotspot({ id: "navBag", x: 0, y: 0, w: 100, h: 100, action: () => actions++ });
+  ui.registerHotspot({ id: "confirmYes", x: 100, y: 100, w: 100, h: 100 });
+  ui.registerHotspot({ id: "boon0", x: 100, y: 100, w: 100, h: 100 });
+  ui.itemId = g.profile.equipped.weapon;
+  ui.confirm("Confirm", "Message", () => {});
+  pointerDown(ui, 1, 50, 50);
+  assert.equal(actions, 0);
+  assert.equal(ui.hit(150, 150).id, "confirmYes");
+  dialogModel(g, ui).onYes();
+  assert.equal(g.uiPaused, true);
+  assert.equal(ui.hit(50, 50), undefined);
+  ui.close();
+  ui.toggleDrawer("more");
+  g.boonOffer = { choices: [] };
+  pointerDown(ui, 1, 50, 50);
+  assert.equal(actions, 0);
+  assert.equal(ui.battleMoreOpen, true);
+  assert.equal(ui.hit(150, 150).id, "boon0");
+});
 test("more drawer model: 9 entries + 保存并归宗 confirm returns to camp", () => {
   const { g, ui } = setup();
   ui.toggleDrawer("more");
