@@ -36,31 +36,45 @@ const gradFill = (c0: string, c1: string, diag = true): Fill => {
   const a = hex(c0), b = hex(c1);
   return rrFill(0, (u, v) => mix(a, b, diag ? (u + v) / 2 : v));
 };
+const chamfer = (u: number, v: number, cut: number, inset = 0) => {
+  const x = Math.min(u, 1 - u), y = Math.min(v, 1 - v);
+  return Math.max(inset - x, inset - y, cut + inset - x - y);
+};
 const btn = (top: string, bottom: string, border: string, cut = false): Fill => {
   const t = hex(top), b = hex(bottom), bd = hex(border);
-  const r = 8 / 48;
   return (u, v) => {
-    const d = cut
-      ? Math.max(0.12 - u - v * 0.12, u + v * 0.12 - 1, -v, v - 1) * 2
-      : rrDist(u, v, r);
-    const inside = 1 - smooth(-0.02, 0.02, d);
-    const col = mix(t, b, v);
-    const line = 1 - smooth(0.028, 0.055, Math.abs(d));
-    const out = mix(col, bd, Math.min(1, line * (bd[3] / 255) * 2.2));
-    return [out[0], out[1], out[2], Math.round(Math.max(col[3], line * bd[3]) * inside)];
+    const d = chamfer(u, v, cut ? 0.24 : 0.17, 0.026);
+    const inside = 1 - smooth(-0.014, 0.008, d);
+    const edge = 1 - smooth(0.017, 0.048, -d);
+    const bevel = 1 - smooth(0.011, 0.039, Math.abs(d + 0.075));
+    const col = mix(t, b, smooth(0.12, 0.96, v));
+    const out = mix(mix(col, [255, 247, 195, 255], bevel * (v < .55 ? .8 : .36)), bd, edge);
+    return [out[0], out[1], out[2], Math.round(255 * inside)];
   };
 };
-const PLATE_TOP = hex('#fff9eaff'), PLATE_BOT = hex('#f6e9cfff'),
-  PLATE_BORD = hex('#c09a6266'), PLATE_HI = hex('#ffffff77');
+const PLATE_TOP = hex('#fff9eaff'), PLATE_BOT = hex('#f1d9a9'),
+  PLATE_BORD = hex('#a56b32'), PLATE_HI = hex('#fff2bd');
 const plate: Fill = (u, v) => {
-  const r = 15 / 96, d = rrDist(u, v, r);
-  const inside = 1 - smooth(-0.015, 0.015, d);
-  const col = mix(PLATE_TOP, PLATE_BOT, (u + v) / 2);
-  const line = 1 - smooth(0.02, 0.05, Math.abs(d));
-  const hi = (1 - smooth(0.02, 0.045, Math.abs(v - 0.5 / 96))) * (smooth(0, r, u) * (1 - smooth(1 - r, 1, u)));
-  let out = mix(col, PLATE_HI, Math.min(1, hi * (PLATE_HI[3] / 255) * 1.6));
-  out = mix(out, PLATE_BORD, Math.min(1, line * (PLATE_BORD[3] / 255) * 2.4));
-  return [out[0], out[1], out[2], Math.round(Math.max(col[3], line * PLATE_BORD[3], hi * PLATE_HI[3]) * inside)];
+  const d = chamfer(u, v, .106, .016);
+  const x = Math.min(u, 1 - u), y = Math.min(v, 1 - v);
+  const knot = Math.abs(x - .095) + Math.abs(y - .095);
+  const filigree = (knot < .043 && knot > .022) || ((x < .13 || y < .13) && Math.abs(d + .064) < .009);
+  const grain = Math.sin(v * 180 + u * 27) * .023;
+  const col = mix(PLATE_TOP, PLATE_BOT, (u + v) * .29 + grain);
+  const edge = 1 - smooth(.012, .034, -d);
+  const bevel = 1 - smooth(.005, .019, Math.abs(d + .037));
+  const out = mix(mix(col, PLATE_HI, bevel), PLATE_BORD, Math.max(edge, filigree ? .75 : 0));
+  return [out[0], out[1], out[2], Math.round(255 * (1 - smooth(-.008, .006, d)))];
+};
+const foil: Fill = (u, v) => {
+  const d = chamfer(u, v, .15, .018);
+  const x = Math.min(u, 1 - u), y = Math.min(v, 1 - v);
+  const diamond = Math.abs(x - .111) + Math.abs(y - .111);
+  const inlay = diamond < .055 && diamond > .026;
+  const ridge = .5 + .5 * Math.cos(d * 217);
+  const rays = .5 + .5 * Math.sin((u - v) * 35);
+  const out = mix([114, 58, 22, 255], [255, 230, 144, 255], inlay ? 1 : .16 + .58 * ridge + .26 * rays);
+  return [out[0], out[1], out[2], 255 * (1 - smooth(-.009, .008, d)) * (1 - smooth(.085, .104, -d))];
 };
 const circleBtn: Fill = (u, v) => {
   const r = Math.hypot(u - 0.5, v - 0.5) * 2;
@@ -80,10 +94,11 @@ const SHAPES: [string, number, number, Fill][] = [
   ['pill', 64, 32, rrFill(0.5, [255, 255, 255, 255])],
   ['pillLine', 64, 32, rrLine(0.5, [255, 255, 255, 255], 0.045)],
   ['plate', 96, 96, plate],
-  ['btnPrimary', 48, 48, btn('#f6bb60', '#e9a13f', '#ae6a2866', true)],
-  ['btnSecondary', 48, 48, btn('#fff9ea', '#f5e8cd', '#ba945b55')],
-  ['btnSelected', 48, 48, btn('#f4d095', '#e8af65', '#a96d3155')],
-  ['btnDisabled', 48, 48, btn('#f1e7d3', '#e9dcc4', '#ab95764d')],
+  ['btnPrimary', 48, 48, btn('#ffe3a1', '#ce791f', '#8e451c', true)],
+  ['btnSecondary', 48, 48, btn('#fff9df', '#e5c791', '#a87e49')],
+  ['btnSelected', 48, 48, btn('#ffe5a5', '#d69b51', '#a36231', true)],
+  ['btnDisabled', 48, 48, btn('#f1e7d3', '#e9dcc4', '#b6a184')],
+  ['foil', 96, 96, foil],
   ['circleBtn', 64, 64, circleBtn],
   ['circle', 64, 64, (u, v) => [255, 255, 255, Math.round(255 * (1 - smooth(0.94, 1.0, Math.hypot(u - 0.5, v - 0.5) * 2)))]],
   ['circleLine', 64, 64, (u, v) => {
@@ -106,7 +121,7 @@ const SHAPES: [string, number, number, Fill][] = [
   // Composite inventory-cell frame: outer fill (low a) + edge line + inner
   // inset + top hairline, all as one white-alpha pattern tinted per quality.
   ['cell', 64, 64, (u, v) => {
-    const r = 8 / 64, d = rrDist(u, v, r);
+    const d = chamfer(u, v, .17, .034) * 2;
     const inside = 1 - smooth(-0.02, 0.02, d);
     const edge = 1 - smooth(0.035, 0.08, Math.abs(d));
     const u2 = u * 64, v2 = v * 64;
@@ -161,23 +176,26 @@ export function createUiSkin(): UiSkin {
     let f = grads.get(key);
     if (f) return f;
     const w = dir === 'r' ? 64 : 8, h = dir === 'r' ? 64 : 64;
-    if (state.x + w > W) { state.x = 0; state.y += state.shelf; state.shelf = 0; }
+    if (state.x + w + 2 > W) { state.x = 0; state.y += state.shelf; state.shelf = 0; }
     const cols = stops.map(([p, c]) => [p, hex(c)] as [number, [number, number, number, number]]);
-    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
-      const t = dir === 'r' ? Math.hypot(px / (w - 1) - 0.5, py / (h - 1) - 0.5) * 2 : py / (h - 1);
+    for (let py = -1; py <= h; py++) for (let px = -1; px <= w; px++) {
+      const u = Math.max(0, Math.min(1, px / (w - 1)));
+      const v = Math.max(0, Math.min(1, py / (h - 1)));
+      const t = dir === 'r' ? Math.hypot(u - 0.5, v - 0.5) * 2 : v;
       let col: [number, number, number, number] = cols[0][1];
       for (let i = 0; i < cols.length - 1; i++)
         if (t >= cols[i][0] && t <= cols[i + 1][0])
           col = mix(cols[i][1], cols[i + 1][1], (t - cols[i][0]) / Math.max(1e-6, cols[i + 1][0] - cols[i][0]));
       if (t > cols[cols.length - 1][0]) col = cols[cols.length - 1][1];
-      const i4 = ((state.y + py) * W + state.x + px) * 4;
+      const i4 = ((state.y + py + 1) * W + state.x + px + 1) * 4;
       pixels[i4] = col[0]; pixels[i4 + 1] = col[1]; pixels[i4 + 2] = col[2]; pixels[i4 + 3] = col[3];
     }
     texture.uploadData(pixels);
     f = new SpriteFrame();
-    f.texture = texture; f.rect = new Rect(state.x, state.y, w, h); f.packable = false;
+    f.texture = texture; f.rect = new Rect(state.x + 1, state.y + 1, w, h); f.packable = false;
+    if (dir !== 'r') f.insetLeft = f.insetRight = 2;
     grads.set(key, f);
-    state.x += w; state.shelf = Math.max(state.shelf, h);
+    state.x += w + 2; state.shelf = Math.max(state.shelf, h + 2);
     return f;
   };
   return out as UiSkin;

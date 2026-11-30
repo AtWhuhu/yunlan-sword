@@ -25,7 +25,7 @@ class Tabs {
     const w = (total - (n - 1) * 4) / n;
     for (let i = 0; i < n; i++) {
       const x = x0 + i * (w + 4);
-      const sel = new UiSprite(l.spr, skin.rrSm.frame, { sliced: true, color: '#d09b551a' }); sel.place(x, y, w, h); sel.node.active = false;
+      const sel = new UiSprite(l.spr, skin.btnSelected.frame); sel.place(x, y, w, h); sel.node.active = false;
       const selL = new UiSprite(l.spr, skin.rrSm.frame, { color: '#a45a23' }); selL.place(x + w / 2 - 18, y + h - 2, 36, 2); selL.node.active = false;
       const lb = label(l.lab, fonts, 12, CM, 'center'); lb.place(x + w / 2, y + h / 2);
       const dot = new UiSprite(l.spr, skin.circle.frame, { color: '#c84b27' }); dot.place(x + w - 12, y + 2, 8, 8); dot.node.active = false;
@@ -51,7 +51,7 @@ class Row {
   constructor(l: Grp, skin: UiSkin, fonts: any, ui: any, assets: any,
     public x: number, public y: number, public w: number, public h: number,
     idBase: string, iconSize = 0) {
-    this.bg = new UiSprite(l.spr, skin.rr.frame, { sliced: true }); this.bg.place(x, y, w, h);
+    this.bg = new UiSprite(l.spr, skin.plate.frame, { sliced: true }); this.bg.place(x, y, w, h);
     let tx = x + 15;
     if (iconSize) { this.icon = new UiIcon(l.ico, skin, assets, iconSize); this.icon.node.setPosition(x + 27, -(y + h / 2)); tx = x + 55; }
     this.title = label(l.lab, fonts, 14, CI, 'left', true); this.title.place(tx, y + 19);
@@ -162,9 +162,9 @@ export class MapScreen {
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
     this.bossAssets = assets;
     this.g = grp(parent, 'map');
-    this.shell = new PanelShell(this.g.root, skin, fonts, assets);
+    this.shell = new PanelShell(this.g.root, skin, fonts, assets, true, 167);
     const { spr, ico, lab, hit } = this.g;
-    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 20, y: 22, w: 34, h: 34 }, { labelParent: lab, hitParent: hit });
+    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 12, y: 39, w: 44, h: 44 }, { labelParent: lab, hitParent: hit });
     for (let i = 0; i < 6; i++)
       this.regions.push(new UiButton(spr, skin, fonts, `region${i}`,
         { x: 23 + (i % 3) * 132, y: 196 + Math.floor(i / 3) * 40, w: 124, h: 33 }, { labelParent: lab, hitParent: hit }));
@@ -172,8 +172,8 @@ export class MapScreen {
     if (assets?.bosses?.width) this.boss = new UiSprite(ico, frameFor(assets.bosses, 0, 0, 320, 320));
     this.rname = label(lab, fonts, 23, CG, 'left', true); this.rname.place(41, 317);
     this.rsub = label(lab, fonts, 12, CM); this.rsub.place(42, 348);
-    this.farmB = new UiButton(spr, skin, fonts, 'farmingOpen', { x: 160, y: 38, w: 81, h: 31 }, { labelParent: lab, hitParent: hit });
-    this.storyB = new UiButton(spr, skin, fonts, 'storyOpen', { x: 253, y: 38, w: 81, h: 31 }, { labelParent: lab, hitParent: hit });
+    this.farmB = new UiButton(spr, skin, fonts, 'farmingOpen', { x: 248, y: 43, w: 75, h: 36 }, { labelParent: lab, hitParent: hit });
+    this.storyB = new UiButton(spr, skin, fonts, 'storyOpen', { x: 333, y: 43, w: 75, h: 36 }, { labelParent: lab, hitParent: hit });
     for (let i = 0; i < 8; i++) {
       const x = 23 + (i % 2) * 197, y = 396 + Math.floor(i / 2) * 74;
       const bg = new UiSprite(spr, skin.rr.frame, { sliced: true }); bg.place(x, y, 188, 65);
@@ -216,7 +216,7 @@ export class StoryScreen {
     this.g = grp(parent, 'story');
     this.shell = new PanelShell(this.g.root, skin, fonts, assets);
     const { spr, lab, hit } = this.g;
-    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 20, y: 22, w: 34, h: 34 }, { labelParent: lab, hitParent: hit });
+    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 12, y: 39, w: 44, h: 44 }, { labelParent: lab, hitParent: hit });
     this.tabs = new Tabs(this.g, skin, fonts, ui, 6, 197);
     this.chap = label(lab, fonts, 17, CG, 'center'); this.chap.place(216, 251);
     for (let i = 0; i < 3; i++) {
@@ -269,7 +269,7 @@ export class FarmingScreen {
     this.g = grp(parent, 'farming');
     this.shell = new PanelShell(this.g.root, skin, fonts, assets);
     const { spr, lab, hit } = this.g;
-    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 20, y: 22, w: 34, h: 34 }, { labelParent: lab, hitParent: hit });
+    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 12, y: 39, w: 44, h: 44 }, { labelParent: lab, hitParent: hit });
     this.setupG = grp(this.g.root, 'setup'); this.runG = grp(this.g.root, 'run');
     const S = this.setupG, R = this.runG;
     this.tabs = new Tabs(S, skin, fonts, ui, 6, 197);
@@ -351,7 +351,7 @@ export class ForgeScreen {
     this.g = grp(parent, 'forge');
     this.shell = new PanelShell(this.g.root, skin, fonts, assets, false);
     const { spr, ico, lab, hit } = this.g;
-    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 20, y: 22, w: 34, h: 34 }, { labelParent: lab, hitParent: hit });
+    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 12, y: 39, w: 44, h: 44 }, { labelParent: lab, hitParent: hit });
     this.tabs = new Tabs(this.g, skin, fonts, ui, 4, 197);
     this.hint = label(lab, fonts, 12, CG, 'center'); this.hint.place(216, 255);
     this.mergeTiles = grp(spr, 'mergeTiles');
@@ -535,7 +535,7 @@ export class CultivationScreen {
     this.g = grp(parent, 'cultivation');
     this.shell = new PanelShell(this.g.root, skin, fonts, assets);
     const { spr, ico, lab, hit } = this.g;
-    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 20, y: 22, w: 34, h: 34 }, { labelParent: lab, hitParent: hit });
+    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 12, y: 39, w: 44, h: 44 }, { labelParent: lab, hitParent: hit });
     this.tabs = new Tabs(this.g, skin, fonts, ui, 5, 197);
     // realm widgets
     this.rCard = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); this.rCard.place(24, 247, 384, 242);
@@ -549,11 +549,11 @@ export class CultivationScreen {
     this.rSwitch = label(lab, fonts, 12, CG, 'center'); this.rSwitch.place(216, 521); this.rSwitch.set('宗门转修 · 装备共用，法诀进度分别保留');
     for (let i = 0; i < 3; i++) {
       const x = 24 + i * 131;
-      const bg = new UiSprite(spr, skin.rr.frame, { sliced: true }); bg.place(x, 548, 122, 115);
+      const bg = new UiSprite(spr, skin.plate.frame, { sliced: true }); bg.place(x, 548, 122, 115);
       const hero = assets?.cloudwakeHeroes?.width ? new UiSprite(ico, frameFor(assets.cloudwakeHeroes, (i % 3) * 512, Math.floor(i / 3) * 1024, 512, 1024)) : null;
-      if (hero) hero.place(x + 34, 640 - 85, 51, 102); // bottom-anchored: x+34.., bottom=640
+      if (hero) hero.place(x + 10, 558, 45, 90);
       const n = label(lab, fonts, 15, CI, 'center', true); n.place(x + 85, 578);
-      const h = label(lab, fonts, 9, CM, 'center'); h.place(x + 81, 622);
+      const h = label(lab, fonts, 9, CM, 'center'); h.place(x + 86, 611);
       const ha = new HitArea(hit, ui, `switch${i}`, { x, y: 548, w: 122, h: 115 }, () => {});
       this.cls.push({ bg, hero, n, h, hit: ha });
     }
@@ -672,7 +672,7 @@ export class GrowthScreen {
     this.g = grp(parent, 'growth');
     this.shell = new PanelShell(this.g.root, skin, fonts, assets);
     const { spr, ico, lab, hit } = this.g;
-    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 20, y: 22, w: 34, h: 34 }, { labelParent: lab, hitParent: hit });
+    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 12, y: 39, w: 44, h: 44 }, { labelParent: lab, hitParent: hit });
     this.tabs = new Tabs(this.g, skin, fonts, ui, 4, 197);
     this.lockT = label(lab, fonts, 21, CG, 'center'); this.lockT.place(216, 300);
     this.lockD = [0, 1, 2].map((i) => { const l = label(lab, fonts, 14, CM); l.place(45, 355 + i * 27); return l; });
@@ -846,7 +846,7 @@ export class ProgressionScreen {
     this.g = grp(parent, 'progression');
     this.shell = new PanelShell(this.g.root, skin, fonts, assets);
     const { spr, ico, lab, hit } = this.g;
-    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 20, y: 22, w: 34, h: 34 }, { labelParent: lab, hitParent: hit });
+    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 12, y: 39, w: 44, h: 44 }, { labelParent: lab, hitParent: hit });
     this.tabs = new Tabs(this.g, skin, fonts, ui, 5, 197);
     this.lockT = label(lab, fonts, 23, CG, 'center'); this.lockT.place(216, 316);
     this.lockD = [0, 1].map((i) => { const l = label(lab, fonts, 14, CM); l.place(42, 370 + i * 27); return l; });
@@ -1097,7 +1097,7 @@ export class GearGuideScreen {
     this.g = grp(parent, 'gearGuide');
     this.shell = new PanelShell(this.g.root, skin, fonts, assets);
     const { lab, hit, spr } = this.g;
-    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 20, y: 22, w: 34, h: 34 }, { labelParent: lab, hitParent: hit });
+    this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 12, y: 39, w: 44, h: 44 }, { labelParent: lab, hitParent: hit });
     for (let i = 0; i < 6; i++) {
       const t = label(lab, fonts, 14, CG, 'left', true); t.place(27, 200 + i * 90); this.titles.push(t);
       const lines = [0, 1, 2, 3].map((k) => { const l = label(lab, fonts, 11, CM); l.place(27, 223 + i * 90 + k * 16); return l; });

@@ -373,15 +373,27 @@ export function upgradeModel(g) {
   };
 }
 export { upgradeActive, QUALITY, SLOTS, SLOT_NAMES };
+const BOON_ART = {
+  sw_split: "cleave", sw_orbit: "orbit", sw_shatter: "cleave", sw_meteor: "meteor",
+  sw_echo: "cleave", sw_burst: "orbit", th_chain: "chain", th_storm: "storm",
+  th_judge: "judgment", th_echo: "chain", th_shock: "storm", th_charge: "judgment",
+  sp_flame: "thrust", sp_spin: "spin", sp_dragon: "dragon", sp_fury: "spin",
+  sp_pierce: "thrust", sp_blast: "dragon", cm_crit: "sword", cm_pet: "pet",
+  cm_artifact: "crystal", cm_intent: "mind",
+};
+
 export function boonModel(g, ui) {
   const o = g.boonOffer;
   if (!o) return null;
   const clsColor = g.cls?.color || "#9af0c4";
   return {
+    offer: o,
     choices: o.choices.map((c, i) => {
       const b = boonInfo(c.id) || { name: c.id, desc: "", max: 1 };
       const lines = wrapTokens(b.desc.split(""), 94, 11).slice(0, 4);
       return {
+        art: BOON_ART[c.id] || "mind",
+        element: b.cls || "gold",
         name: b.name,
         rank: `第${c.rank}重 / 上限${b.max}重`,
         lines,

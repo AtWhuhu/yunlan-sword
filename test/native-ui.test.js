@@ -44,6 +44,12 @@ test("portrait inventory uses four columns and both docks respect the bottom ins
   ui.bottomPad = 24;
   assert.equal(navModel(g, ui).top, menuTop - 24);
   assert.equal(dockY(ui), battleTop - 24);
+  for (const height of [935, 1008]) {
+    ui.viewportHeight = height;
+    ui.topPad = 48;
+    const nav = navModel(g, ui);
+    assert.equal(nav.top + nav.height + ui.contentOffset(), height);
+  }
 });
 test("dock toggles gear/more/skills exclusively; gear+more pause, skills does not", () => {
   const { g, ui } = setup();
@@ -246,6 +252,8 @@ test("boonModel renders the draft cards, fusion badge and tap actions", async ()
   assert.match(m.choices[2].rank, /第2重.*上限3/);
   assert.equal(m.choices[2].color, "#b97522");
   assert.equal(m.choices[0].color, g.cls.color);
+  assert.deepEqual(m.choices.map(c => c.art), ["orbit", "cleave", "sword"]);
+  assert.deepEqual(m.choices.map(c => c.element), ["sword", "sword", "gold"]);
   assert.ok(m.choices.every((c) => c.lines.length >= 1));
   m.choices[1].tap();
   assert.equal(g.boonOffer, null);

@@ -1,4 +1,4 @@
-import { Node, Sprite, UITransform, Layers, Font, SpriteFrame } from 'cc';
+import { Node, Sprite, UITransform, Layers, Font, SpriteFrame, UIOpacity, Tween, tween } from 'cc';
 import { UiSkin } from './UiSkin';
 import { frameFor } from '../Frames';
 import { UiLabel, UiSprite, UiButton, UiIcon, UiShade, col } from './widgets';
@@ -133,11 +133,10 @@ export class ItemTile {
 class Backdrop {
   readonly node: Node;
   private hub: UiSprite | null = null; private mists: UiSprite[] = [];
+  private top: UiSprite; private bottom: UiSprite;
   constructor(parent: Node, skin: UiSkin, assets: any, textures: Textures) {
     this.node = new Node('menu-backdrop'); this.node.layer = Layers.Enum.UI_2D;
     this.node.addComponent(UITransform); this.node.parent = parent;
-    const bg = new UiSprite(this.node, skin.rrSm.frame, { color: '#f0dfbd' });
-    bg.place(0, -40, W, 880);
     if (assets?.sunriseCamp?.width)
       this.hub = new UiSprite(this.node, frameFor(assets.sunriseCamp, 0, 0, assets.sunriseCamp.width, assets.sunriseCamp.height));
     const mist = (textures as any).fog || (textures as any).soft;
@@ -145,19 +144,17 @@ class Backdrop {
       const s = new UiSprite(this.node, mist.frame, { color: '#fff4d6' });
       s.node.active = false; this.mists.push(s);
     }
-    const top = new UiSprite(this.node, skin.gradient('v', [[0, '#fff8e7'], [0.72, '#fff8e7'], [1, '#fff8e700']]));
-    top.place(0, 0, W, 147);
-    const bot = new UiSprite(this.node, skin.gradient('v', [[0, '#fff8e700'], [0.48, '#fff8e7'], [1, '#fff8e7']]));
-    bot.place(0, 510, W, 650);
+    this.top = new UiSprite(this.node, skin.gradient('v', [[0, '#fff8e7'], [0.72, '#fff8e7'], [1, '#fff8e700']]));
+    this.bottom = new UiSprite(this.node, skin.gradient('v', [[0, '#fff8e700'], [0.62, '#fff8e7'], [1, '#fff8e7']]));
   }
   update(vh: number, off: number, t: number, hubAsset: any) {
-    this.node.active = true;
+    this.top.place(0, -off, W, 147 + off);
+    this.bottom.place(0, 515, W, Math.max(1, vh - off - 515));
     if (this.hub && hubAsset?.width) {
-      const v = vh - off;
-      const scale = Math.max(452 / hubAsset.width, (v + off + 20) / hubAsset.height);
+      const scale = Math.max(452 / hubAsset.width, (vh + 20) / hubAsset.height);
       const w = hubAsset.width * scale, h = hubAsset.height * scale;
       const dx = (W - w) / 2 + Math.sin(t * 0.09) * 5;
-      const dy = (v - off - h) / 2 + Math.sin(t * 0.07) * 3;
+      const dy = off + (h - vh) / 2 + Math.sin(t * 0.07) * 3;
       const ut = this.hub.node.getComponent(UITransform)!;
       ut.setContentSize(w, h); ut.setAnchorPoint(0, 1);
       this.hub.node.setPosition(dx, dy, 0);
@@ -180,14 +177,18 @@ class Backdrop {
 // ------------------------------------------------------------------ nav
 class NavBar {
   readonly g: Grp;
+  private footer: UiSprite;
   private tabs: { icon: UiIcon; label: UiLabel; sel: UiSprite; selLine: UiSprite; hit: HitArea; dot: UiSprite }[] = [];
   constructor(parent: Node, skin: UiSkin, fonts: any, ui: any, assets: any) {
     this.g = grp(parent, 'nav');
     const { spr, ico, lab, hit } = this.g;
-    plate(spr, skin, 12, 0, W - 24, 60);
+    this.footer = new UiSprite(spr, skin.solid.frame, { color: '#e2bf82' });
+    plate(spr, skin, 0, 0, W, 65);
+    rule(spr, skin, 0, 1, W, '#a76c36', 2);
+    for (let i = 1; i < 5; i++) diamond(spr, skin, i * W / 5, 27, 5, '#a76c3688');
     for (let i = 0; i < 5; i++) {
-      const sel = new UiSprite(spr, skin.circle.frame, { color: '#f5ce8c' });
-      sel.place(22 + i * W / 5, 2, 42, 42); sel.node.active = false;
+      const sel = new UiSprite(spr, skin.btnSelected.frame);
+      sel.place(8 + i * W / 5, 5, W / 5 - 16, 53); sel.node.active = false;
       const selLine = new UiSprite(spr, skin.rrSm.frame, { color: '#a45a23' });
       selLine.place(29 + i * W / 5, 1, 28, 2); selLine.node.active = false;
       const icon = new UiIcon(ico, skin, assets, 33); icon.node.setPosition(i * W / 5 + W / 10, -20);
@@ -199,6 +200,7 @@ class NavBar {
   }
   update(m: any) {
     this.g.root.setPosition(0, -m.top, 0);
+    this.footer.place(0, 3, W, m.height - 3);
     m.tabs.forEach((t: any, i: number) => {
       const w = this.tabs[i];
       w.sel.node.active = t.selected; w.selLine.node.active = t.selected;
@@ -215,19 +217,18 @@ export class PanelShell {
   readonly g: Grp; private offRoot: Node; private off: Grp;
   private room: UiSprite | null = null; private title: UiLabel; private subs: UiLabel[];
   private coins: UiLabel; private ore: UiLabel; private essence: UiLabel;
-  constructor(parent: Node, skin: UiSkin, fonts: any, private roomAssets: any, showRoom = true) {
+  constructor(parent: Node, skin: UiSkin, fonts: any, private roomAssets: any, showRoom = true, plaqueWidth = 264) {
     this.g = grp(parent, 'shell');
     this.g.root.setSiblingIndex(0); // dim + room strip stay under panel content
-    const dim = new UiSprite(this.g.spr, skin.rrSm.frame, { color: '#fff8e7b8' }); dim.place(0, -40, W, 880);
     this.offRoot = new Node('off'); this.offRoot.layer = Layers.Enum.UI_2D;
     this.offRoot.addComponent(UITransform); this.offRoot.parent = this.g.root;
     this.off = grp(this.offRoot, 'off');
     if (showRoom && roomAssets?.cloudwakeRooms?.width) this.room = new UiSprite(this.off.spr, frameFor(roomAssets.cloudwakeRooms, 0, 0, 1, 1));
     const veil = new UiSprite(this.off.spr, skin.gradient('v', [[0, '#fff8e738'], [1, '#fff8e7f2']]));
     veil.place(0, 0, W, 185);
-    text(this.off.lab, fonts, 10, '#72563d', 22, 28, '云 岚 仙 籍  /  山 海 行 记');
-    this.title = label(this.off.lab, fonts, 28, '#423224', 'left', true); this.title.place(22, 65);
-    rule(this.off.spr, skin, 24, 82, 114, '#b58b5566');
+    plate(this.off.spr, skin, 70, 38, plaqueWidth, 48);
+    text(this.off.lab, fonts, 10, '#72563d', 79, 25, '云 岚 仙 籍  /  山 海 行 记');
+    this.title = label(this.off.lab, fonts, 26, '#423224', 'left', true); this.title.place(83, 62);
     this.subs = [label(this.off.lab, fonts, 11, '#72563d'), label(this.off.lab, fonts, 11, '#72563d')];
     this.subs[0].place(23, 103); this.subs[1].place(23, 121);
     this.coins = label(this.off.lab, fonts, 12, '#97501e'); this.coins.place(24, 155);
@@ -346,6 +347,7 @@ class HomeScreen {
     const actionOffset = m.hasProfile ? Math.max(0, M.navTop(ui) - 743) : 0;
     this.actions.root.setPosition(0, -actionOffset);
     this.start.moveTo(216, 710.5 + actionOffset);
+    this.start.breathe(t);
     if (m.hasProfile) {
       this.coinL.set(m.coins); this.clsRealm.set(m.clsRealm); this.powerL.set(m.power); this.growth.set(m.growth);
       this.setHit.action = m.settingsTap; this.storyHit.action = m.storyTap;
@@ -389,7 +391,7 @@ class HomeScreen {
 // ---------------------------------------------------------------- panels
 class BagScreen {
   readonly g: Grp;
-  private shell: PanelShell; private close: UiButton;
+  private close: UiButton;
   private hero: UiSprite | null = null; private heroAssets: any;
   private clsRealm: UiLabel; private powerL: UiLabel;
   private worn: Grp; private preview: Grp; private showWorn = false;
@@ -406,19 +408,17 @@ class BagScreen {
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
     this.heroAssets = assets;
     this.g = grp(parent, 'bag');
-    this.shell = new PanelShell(this.g.root, skin, fonts, assets);
     const { spr, ico, lab, btn, hit } = this.g;
-    const bg = new UiSprite(spr, skin.gradient('v', [[0, '#faf0db'], [1, '#fff8e7']]));
-    bg.place(0, -40, W, 880);
+    plate(spr, skin, 61, 15, 213, 58);
     if (assets?.sunriseCamp?.width) {
       const art = assets.sunriseCamp;
       const hub = new UiSprite(spr, frameFor(art, 0, art.height * 0.22, art.width, art.width * 0.8));
       hub.place(0, 86, W, 346);
       hub.s.color = col('#ffffff', 0.13);
     }
-    this.close = new UiButton(btn, skin, fonts, 'closePanel', { x: 20, y: 22, w: 34, h: 34 }, { labelParent: lab, hitParent: hit });
-    text(lab, fonts, 26, '#423224', 67, 37, '行囊', 'left', true);
-    text(lab, fonts, 9, '#72563d', 69, 67, '器 藏 山 海 · 锋 芒 自 成');
+    this.close = new UiButton(btn, skin, fonts, 'closePanel', { x: 12, y: 19, w: 44, h: 44 }, { labelParent: lab, hitParent: hit });
+    text(lab, fonts, 26, '#423224', 77, 42, '行囊', 'left', true);
+    text(lab, fonts, 9, '#72563d', 78, 78, '器 藏 山 海 · 锋 芒 自 成');
     const cb = new UiSprite(spr, skin.pill.frame, { color: '#faf0dbc9', sliced: true }); cb.place(300, 23, 112, 28);
     const cl = new UiSprite(spr, skin.pillLine.frame, { color: '#b58b5547', sliced: true }); cl.place(300, 23, 112, 28);
     const ci = new UiIcon(ico, skin, assets, 28); ci.node.setPosition(316, -37); ci.set('coins', 28, '#ffffff', null);
@@ -459,7 +459,7 @@ class BagScreen {
     this.pageL = label(lab, fonts, 10, '#6b513a', 'center'); this.pageL.place(359, 415);
     this.next = new UiButton(btn, skin, fonts, 'pageNext', { x: 385, y: 402, w: 25, h: 26 }, { labelParent: lab, hitParent: hit });
     for (let i = 0; i < 4; i++) {
-      const sel = new UiSprite(spr, skin.rrSm.frame, { sliced: true, color: '#d09b551a' }); sel.place(22 + i * 98, 438, 94, 27); sel.node.active = false;
+      const sel = new UiSprite(spr, skin.btnSelected.frame); sel.place(22 + i * 98, 438, 94, 27); sel.node.active = false;
       const selL = new UiSprite(spr, skin.rrSm.frame, { color: '#a45a23' }); selL.place(51 + i * 98, 465, 36, 2); selL.node.active = false;
       const l = label(lab, fonts, 12, '#72563d', 'center'); l.place(69 + i * 98, 450);
       const dot = new UiSprite(spr, skin.circle.frame, { color: '#c84b27' }); dot.place(105 + i * 98, 439, 8, 8); dot.node.active = false;
@@ -475,7 +475,6 @@ class BagScreen {
     this.vault = new UiButton(btn, skin, fonts, 'vault', { x: 325, y: 705, w: 85, h: 31 }, { labelParent: lab, hitParent: hit });
   }
   update(m: any, ui: any) {
-    this.shell.update(m.shell, ui.contentOffset());
     this.coinL.set(m.coins);
     this.close.set({ label: '‹', kind: 'secondary', skin: this.skin }); (this.close as any).handler = m.shell.closeTap;
     this.worn.root.active = this.showWorn;
@@ -760,8 +759,8 @@ class DetailScreen {
     this.g = grp(parent, 'detail');
     const { spr, ico, lab, btn, hit } = this.g;
     this.shade = new UiShade(spr, skin, '#493522b8');
-    const c1 = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); c1.place(18, 84, 396, 638);
-    this.cardLine = new UiSprite(spr, skin.rrLine.frame, { sliced: true, color: '#b58b5599' }); this.cardLine.place(18, 84, 396, 638);
+    plate(spr, skin, 18, 84, 396, 638);
+    this.cardLine = new UiSprite(spr, skin.foil.frame); this.cardLine.place(18, 84, 396, 638);
     ellipse(spr, skin, 113, 276, 63, 16, '#b58b5555');
     this.icon = new UiIcon(ico, skin, assets, 112); this.icon.node.setPosition(113, -229);
     this.title = label(lab, fonts, 21, '#423224', 'left', true); this.title.place(40, 113);
@@ -846,8 +845,8 @@ class ConfirmDialog {
     this.g = grp(parent, 'confirm');
     const { spr, lab, btn, hit } = this.g;
     this.shade = new UiShade(spr, skin, '#493522b8');
-    const c1 = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); c1.place(29, 270, 374, 257);
-    const c2 = new UiSprite(spr, skin.rrLine.frame, { sliced: true, color: '#b58b5588' }); c2.place(29, 270, 374, 257);
+    plate(spr, skin, 29, 270, 374, 257);
+    new UiSprite(spr, skin.foil.frame).place(29, 270, 374, 257);
     this.title = label(lab, fonts, 23, '#97501e', 'center', true); this.title.place(216, 308);
     for (let i = 0; i < 4; i++) { const l = label(lab, fonts, 13, '#72563d'); l.place(52, 352 + i * 23); this.msg.push(l); }
     this.yes = new UiButton(btn, skin, fonts, 'confirmYes', { x: 228, y: 454, w: 151, h: 39 }, { labelParent: lab, hitParent: hit });
@@ -892,6 +891,7 @@ export class MenuLayer {
   enabled = true; // probe toggle: false pins the layer hidden for legacy captures
   private ui: any; private skin: UiSkin; private fonts: any; private assets: any;
   private backdrop: Backdrop; private home: HomeScreen; private nav: NavBar;
+  private paper: UiSprite; private previousPage: string | null = null;
   private bag: BagScreen; private vault: VaultScreen; private lootFilter: LootFilterScreen;
   private salvage: SalvageScreen; private settings: SettingsScreen; private help: HelpScreen;
   private farmResult: FarmResultScreen; private detail: DetailScreen;
@@ -905,6 +905,7 @@ export class MenuLayer {
     this.ui = ui; this.assets = assets; this.fonts = fonts; this.skin = skin;
     this.node = new Node('menu-ui'); this.node.layer = Layers.Enum.UI_2D;
     this.node.addComponent(UITransform); this.node.parent = parent;
+    this.paper = new UiSprite(this.node, skin.gradient('v', [[0, '#edd4a7'], [.27, '#fff8e7'], [.72, '#fff4d9'], [1, '#eedbb5']]));
     this.backdrop = new Backdrop(this.node, skin, assets, textures);
     this.home = new HomeScreen(this.node, skin, fonts, ui, assets);
     this.bag = new BagScreen(this.node, skin, fonts, ui, assets);
@@ -933,9 +934,11 @@ export class MenuLayer {
     const panel = ui.panel;
     const homeMode = g.mode === 'home' && !panel;
     this.node.active = homeMode || !!panel || !!ui.itemId;
-    if (!this.node.active) return;
+    if (!this.node.active) { this.previousPage = null; return; }
     const off = ui.topPad || 0, vh = ui.viewportHeight || 800;
     this.node.setPosition(0, -off, 0);
+    this.paper.node.active = homeMode || !!panel;
+    this.paper.place(0, -off, W, vh);
     const t = g.visualTime || 0;
     this.backdrop.update(vh, off, t, this.assets.sunriseCamp);
     this.backdrop.node.active = homeMode;
@@ -972,6 +975,17 @@ export class MenuLayer {
     if (this.growth.g.root.active) this.growth.update(shell(M2.growthModel(g, ui)), ui);
     if (this.progression.g.root.active) this.progression.update(shell(M2.progressionModel(g, ui)), ui);
     if (this.gearGuide.g.root.active) this.gearGuide.update(shell(M2.gearGuideModel(g, ui)), ui);
+    const page = homeMode ? 'home' : panel;
+    if (page && page !== this.previousPage) {
+      const root = this.node.children.find(n => n.active && n.name === page);
+      if (root) {
+        const opacity = root.getComponent(UIOpacity) || root.addComponent(UIOpacity);
+        Tween.stopAllByTarget(opacity);
+        opacity.opacity = 135;
+        tween(opacity).to(.2, { opacity: 255 }, { easing: 'quadOut' }).start();
+      }
+    }
+    this.previousPage = page;
     const dm = ui.itemId ? M.detailModel(g, ui) : null;
     this.detail.g.root.active = !!dm;
     if (dm) {

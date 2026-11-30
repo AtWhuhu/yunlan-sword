@@ -1,4 +1,4 @@
-import { Node, Sprite, Label, UITransform, Color, Layers, SpriteFrame, Font } from 'cc';
+import { Node, Sprite, Label, UITransform, Color, Layers, SpriteFrame, Font, Tween, tween } from 'cc';
 import { frameFor } from '../Frames';
 import { UiSkin, uiHex } from './UiSkin';
 import { GEM_TYPES } from '../../../../../src/equipment.js';
@@ -117,9 +117,19 @@ export class UiButton {
     this.node.parent = hitParent;
     (this as any).labelLayered = !!opts.labelParent;
     UiButton.registry?.registerHotspot({ id, ...rect,
-      action: () => { if (!this.disabled) this.handler?.(); }, owner: this.node });
+      action: () => {
+        if (this.disabled) return;
+        Tween.stopAllByTarget(this.bg.node);
+        this.bg.tint('#dfbb7e');
+        tween(this.bg.node).delay(.10).call(() => this.bg.tint('#ffffff')).start();
+        this.handler?.();
+      }, owner: this.node });
   }
   onTap(fn: () => void) { this.handler = fn; return this; }
+  breathe(time: number) {
+    const scale = 1 + Math.sin(time * 2.4) * .025;
+    this.bg.node.setScale(scale, 1 + (scale - 1) * 2, 1);
+  }
   setActive(v: boolean) {
     this.node.active = v; this.bg.node.active = v; this.label.node.active = v; if (this.dot) this.dot.node.active = v;
   }

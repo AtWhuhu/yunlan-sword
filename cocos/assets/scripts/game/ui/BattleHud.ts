@@ -1,4 +1,4 @@
-import { Node, Sprite, UITransform, Color, Layers, Font } from 'cc';
+import { Node, Sprite, UITransform, Color, Layers, Font, Tween, tween } from 'cc';
 import { UiSkin, createUiSkin } from './UiSkin';
 import { frameFor } from '../Frames';
 import { UiLabel, UiSprite, UiButton, UiBar, UiIcon, UiShade, col } from './widgets';
@@ -397,7 +397,8 @@ class ConfirmDialog {
     this.root = new Node('confirm'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
     this.shade = new UiShade(this.root, skin, '#493522b8');
-    rectNode(this.root, skin, 29, 270, 374, 257, '#faf0db', '#b58b5588');
+    plate(this.root, skin, 29, 270, 374, 257);
+    new UiSprite(this.root, skin.foil.frame).place(29, 270, 374, 257);
     this.title = new UiLabel(this.root, { size: 23, color: '#97501e', align: 'center', bold: true, sans: fonts.sans }); this.title.place(216, 308);
     for (let i = 0; i < 5; i++) { const l = new UiLabel(this.root, { size: 13, color: '#72563d', sans: fonts.sans }); l.place(52, 352 + i * 23); l.node.active = false; this.lines.push(l); }
     this.yes = new UiButton(this.root, skin, fonts, 'confirmYes', { x: 228, y: 454, w: 151, h: 39 });
@@ -414,69 +415,156 @@ class ConfirmDialog {
 }
 
 class BoonCard {
-  root: Node; bar: UiSprite; name: UiLabel; rank: UiLabel; desc: UiLabel[] = [];
-  badge: Node; badgeL: UiLabel; btn: HitArea;
-  constructor(p: Node, skin: UiSkin, fonts: any, ui: any, x: number, i: number) {
+  readonly root: Node;
+  private face: Node;
+  private back: UiSprite;
+  private well: UiSprite;
+  private halo: UiSprite;
+  private art: UiIcon;
+  private grade: UiLabel;
+  private name: UiLabel;
+  private rank: UiLabel;
+  private desc: UiLabel[] = [];
+  private sparks: UiSprite[] = [];
+  private foilLights: UiSprite[] = [];
+  private btn: HitArea;
+  private motion = { deal: 0, pick: 0 };
+  private data: any;
+  constructor(p: Node, skin: UiSkin, fonts: any, ui: any, assets: any, private x: number, private i: number, choose: () => void) {
     this.root = new Node('boon' + i); this.root.layer = Layers.Enum.UI_2D;
-    this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
-    rectNode(this.root, skin, x, 296, 126, 214, '#faf0dbf2', '#b38a5588');
-    this.bar = new UiSprite(this.root, skin.rrSm.frame, { sliced: true });
-    this.bar.place(x + 5, 302, 5, 202);
-    this.badge = new Node('boonBadge'); this.badge.layer = Layers.Enum.UI_2D;
-    this.badge.addComponent(UITransform); this.badge.parent = this.root; this.badge.active = false;
-    rectNode(this.badge, skin, x + 64, 303, 56, 19, '#f2d7a1', '#b97522', true);
-    this.badgeL = new UiLabel(this.badge, { size: 10, color: '#b97522', align: 'center', sans: fonts.sans });
-    this.badgeL.place(x + 92, 312.5);
-    this.name = new UiLabel(this.root, { size: 15, bold: true, sans: fonts.sans });
-    this.name.place(x + 18, 338);
-    this.rank = new UiLabel(this.root, { size: 10, color: '#72563d', sans: fonts.sans });
-    this.rank.place(x + 18, 363);
+    this.root.addComponent(UITransform); this.root.parent = p;
+    this.face = new Node('slip-face'); this.face.layer = Layers.Enum.UI_2D;
+    this.face.addComponent(UITransform); this.face.parent = this.root;
+    this.back = new UiSprite(this.root, skin.btnPrimary.frame);
+    this.back.place(-65, -145, 130, 290);
+    plate(this.face, skin, -65, -145, 130, 290);
+    const well = skin.gradient('r', [[0, '#c6843d'], [.48, '#694727'], [1, '#382b24']]);
+    this.well = new UiSprite(this.face, well);
+    this.well.place(-55, -111, 110, 105);
+    const halo = skin.gradient('r', [[0, '#ffffffc0'], [.32, '#ffffff85'], [.75, '#ffffff00']]);
+    this.halo = new UiSprite(this.face, halo);
+    this.halo.place(-62, -119, 124, 124);
+    new UiSprite(this.face, skin.circleLine.frame, { color: '#f7cd7966' }).place(-40, -100, 80, 80);
+    new UiSprite(this.face, skin.circleLine.frame, { color: '#fbe2a84f' }).place(-33, -93, 66, 66);
+    new UiSprite(this.face, skin.foil.frame).place(-66, -146, 132, 292);
+    this.art = new UiIcon(this.face, skin, assets, 91);
+    for (let k = 0; k < 7; k++) this.sparks.push(new UiSprite(this.face, skin.spark.frame));
+    for (let k = 0; k < 3; k++) this.foilLights.push(new UiSprite(this.face, skin.spark.frame));
+    new UiSprite(this.face, skin.btnPrimary.frame).place(-43, -137, 86, 25);
+    this.grade = new UiLabel(this.face, { size: 12, bold: true, align: 'center', sans: fonts.sans }); this.grade.place(0, -124);
+    this.name = new UiLabel(this.face, { size: 20, bold: true, align: 'center', serif: fonts.serif, serifFlag: true, sans: fonts.sans }); this.name.place(0, 15);
+    this.rank = new UiLabel(this.face, { size: 10, color: '#72563d', align: 'center', sans: fonts.sans }); this.rank.place(0, 38);
+    new UiSprite(this.face, skin.solid.frame, { color: '#aa793d99' }).place(-43, 51, 86, 1);
     for (let k = 0; k < 4; k++) {
-      const l = new UiLabel(this.root, { size: 11, color: '#72563d', sans: fonts.sans });
-      l.place(x + 18, 390 + k * 20); l.node.active = false; this.desc.push(l);
+      const l = new UiLabel(this.face, { size: 11, color: '#503724', sans: fonts.sans });
+      l.place(-46, 66 + k * 16); this.desc.push(l);
     }
-    this.btn = new HitArea(this.root, ui, 'boon' + i, { x, y: 296, w: 126, h: 214 }, () => {});
-    this.btn.node.setSiblingIndex(this.root.children.length - 1);
+    new UiSprite(this.face, skin.spark.frame, { color: '#a96827' }).place(-7, 121, 14, 14);
+    this.btn = new HitArea(this.root, ui, 'boon' + i, { x: -65, y: -145, w: 130, h: 290 }, choose);
   }
-  update(c: any) {
-    this.root.active = !!c;
-    this.btn.active = !!c;
-    if (!c) return;
-    this.bar.node.getComponent(Sprite).color = col(c.color);
-    this.name.set(c.name, c.color);
-    this.rank.set(c.rank);
-    this.desc.forEach((l, k) => {
-      l.node.active = k < c.lines.length;
-      if (k < c.lines.length) l.set(c.lines[k]);
-    });
-    this.badge.active = !!c.fusionReady;
-    if (c.fusionReady) this.badgeL.set('可合道');
-    this.btn.action = c.tap;
+  deal(data: any) {
+    this.data = data;
+    this.root.active = !!data;
+    this.btn.active = false;
+    Tween.stopAllByTarget(this.motion);
+    this.motion.deal = this.motion.pick = 0;
+    if (!data) return;
+    this.art.set(data.art, 91, '#ffffff');
+    this.grade.set(data.fusionReady ? '可合道' : data.element === 'gold' ? '通用玉简' : '职业玉简');
+    this.name.set(data.name, data.color);
+    this.rank.set(data.rank);
+    this.desc.forEach((l, k) => l.set(data.lines[k] || ''));
+    tween(this.motion).delay(this.i * .105).to(.54, { deal: 1 }, { easing: 'cubicOut' }).start();
+  }
+  select(done: () => void) {
+    this.btn.active = false;
+    tween(this.motion).to(.33, { pick: 1 }, { easing: 'quadOut' }).call(done).start();
+  }
+  draw(time: number, centerY: number, locked: boolean) {
+    if (!this.data) return;
+    const { deal, pick } = this.motion;
+    const turn = (1 - deal) * Math.PI;
+    const sway = Math.sin(time * 1.65 + this.i * 1.9);
+    const depth = this.data.fusionReady ? 1 : .77;
+    this.face.active = deal >= .5;
+    this.back.node.active = deal < .5;
+    this.root.setPosition(this.x, -centerY + pick * 27 - (1 - deal) * 28);
+    this.root.setScale(Math.max(.025, Math.abs(Math.cos(turn))) * (1 + pick * .11), .87 + deal * .13 + pick * .08, 1);
+    this.root.angle = (1 - deal) * (this.i - 1) * 11;
+    this.btn.active = !locked && deal >= .93;
+    this.well.node.setPosition(-55 - sway * 1.7, 111);
+    this.art.node.setPosition(sway * 7, 62 + Math.cos(time * 1.8 + this.i) * 4 + pick * 9);
+    this.art.node.angle = sway * 4;
+    this.halo.tint(this.data.color, depth * (.47 + sway * .18));
+    for (let k = 0; k < this.sparks.length; k++) {
+      const f = (time * .83 + k / this.sparks.length) % 1;
+      const a = f * Math.PI * 2;
+      let x = Math.cos(a) * 47, y = -60 + Math.sin(a) * 39;
+      if (this.data.element === 'thunder') { x = Math.sin(k * 3) * 42 + Math.sin(f * 18) * 7; y = -109 + f * 96; }
+      else if (this.data.element === 'spear') { x = Math.cos(a) * (22 + f * 25); y = -22 - f * 87; }
+      else if (this.data.element === 'sword') { x = Math.cos(a) * 48; y = -60 + Math.sin(a + .55) * 38; }
+      const radius = 7 + pick * 111;
+      if (pick) { x += Math.cos(k * .898) * radius; y += Math.sin(k * .898) * radius; }
+      const side = 6 + (k % 3) * 3 + pick * 10;
+      const spark = this.sparks[k];
+      const streak = pick ? 1 : this.data.element === 'sword' ? 2.45 : this.data.element === 'thunder' ? 1.75 : 1;
+      spark.place(x + sway * 11, y, side * streak, side, .5, .5);
+      spark.node.angle = this.data.element === 'sword' ? 90 - a * 180 / Math.PI : this.data.element === 'thunder' ? (k % 2 ? 63 : 126) : k * 13;
+      spark.tint(pick ? '#ffe09b' : this.data.color, pick ? 1 - pick * .62 : Math.sin(f * Math.PI) * .95);
+    }
+    for (let k = 0; k < this.foilLights.length; k++) {
+      const sweep = (time * .52 + this.i * .24 + k * .08) % 1;
+      const x = -58 + sweep * 116, y = k === 0 ? -140 : k === 1 ? -94 + sweep * 214 : 137;
+      const light = this.foilLights[k];
+      light.place(x - 7, y - 7, 14, 14);
+      light.tint('#fff4bf', Math.sin(sweep * Math.PI) * .88);
+    }
   }
 }
 
 class BoonOverlay {
   root: Node; cards: BoonCard[] = []; banner: Node; bannerL: UiLabel;
   shade: UiShade;
-  constructor(p: Node, skin: UiSkin, fonts: any, ui: any) {
+  private content: Node;
+  private offer: any = null;
+  private selecting = false;
+  constructor(p: Node, skin: UiSkin, fonts: any, private ui: any, assets: any) {
     this.root = new Node('boonOverlay'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
-    this.shade = new UiShade(this.root, skin, '#493522b8');
-    plate(this.root, skin, 105, 245, 222, 45);
-    const t = new UiLabel(this.root, { size: 24, color: '#97501e', align: 'center', bold: true, sans: fonts.sans });
-    t.place(216, 268); t.set('悟道 · 择一玉简');
+    this.shade = new UiShade(this.root, skin, '#302019ce');
+    this.content = new Node('boon-stage'); this.content.layer = Layers.Enum.UI_2D;
+    this.content.addComponent(UITransform); this.content.parent = this.root;
+    plate(this.content, skin, 74, 206, 284, 62);
+    new UiSprite(this.content, skin.foil.frame).place(74, 206, 284, 62);
+    const t = new UiLabel(this.content, { size: 25, color: '#97501e', align: 'center', bold: true, serif: fonts.serif, serifFlag: true, sans: fonts.sans });
+    t.place(216, 235); t.set('悟道 · 择一玉简');
     for (let i = 0; i < 3; i++)
-      this.cards.push(new BoonCard(this.root, skin, fonts, ui, 21 + i * 137, i));
+      this.cards.push(new BoonCard(this.content, skin, fonts, ui, assets, 76 + i * 140, i, () => {
+        if (this.selecting || !this.offer) return;
+        const offer = this.offer;
+        this.selecting = true;
+        this.cards[i].root.setSiblingIndex(this.content.children.length - 1);
+        this.cards[i].select(() => {
+          if (this.ui.game.boonOffer === offer) this.ui.game.chooseBoon(i);
+        });
+      }));
     this.banner = new Node('fusionBanner'); this.banner.layer = Layers.Enum.UI_2D;
     this.banner.addComponent(UITransform); this.banner.parent = p; this.banner.active = false;
     rectNode(this.banner, skin, 96, 210, 240, 44, '#fff8e7', '#b97522aa');
     this.bannerL = new UiLabel(this.banner, { size: 19, color: '#a65b1f', align: 'center', bold: true, sans: fonts.sans });
     this.bannerL.place(216, 232);
   }
-  update(m: any, fm: any) {
+  update(m: any, fm: any, time: number) {
     this.root.active = !!m;
-    if (m) m.choices.forEach((c: any, i: number) => this.cards[i].update(c));
-    else this.cards.forEach((c) => c.update(null));
+    if ((m?.offer || null) !== this.offer) {
+      this.offer = m?.offer || null;
+      this.selecting = false;
+      this.cards.forEach((card, i) => { card.root.setSiblingIndex(3 + i); card.deal(m?.choices[i]); });
+    }
+    if (m) {
+      this.content.setPosition(0, -(this.ui.viewportHeight - 800) / 2);
+      this.cards.forEach(card => card.draw(time, 424, this.selecting));
+    }
     this.banner.active = !!fm;
     if (fm) this.bannerL.set(fm.text, '#a65b1f', fm.alpha);
   }
@@ -749,7 +837,7 @@ export class BattleHud {
     this.result = new ResultScreen(p, this.skin, fonts);
     this.trial = new TrialResult(p, this.skin, fonts);
     this.upgrade = new UpgradeOverlay(p, this.skin, fonts, assets, textures);
-    this.boons = new BoonOverlay(p, this.skin, fonts, ui);
+    this.boons = new BoonOverlay(p, this.skin, fonts, ui, assets);
     this.confirm = new ConfirmDialog(p, this.skin, fonts);
   }
   private mapIcon: UiIcon; private mapRoot: Node;
@@ -822,6 +910,7 @@ export class BattleHud {
     this.boons.update(
       g.mode === 'playing' ? M.boonModel(g, ui) : null,
       M.fusionBannerModel(g),
+      g.visualTime,
     );
     for (const overlay of [this.paused, this.result, this.trial, this.boons, this.confirm]) {
       if (overlay.root.active) overlay.shade.fit(ui.viewportHeight);

@@ -123,6 +123,7 @@ export function navTop(ui) {
 export function navModel(g, ui) {
   return {
     top: navTop(ui),
+    height: 65 + (ui.bottomPad || 0),
     tabs: NAV_TABS.map(([id, label, icon], i) => ({
       id,
       label,
