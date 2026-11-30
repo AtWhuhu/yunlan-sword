@@ -1,0 +1,523 @@
+// cc-free VFX descriptor generation for the native fx layer. Mirrors
+// Emits primitive lists the FxLayer renders as pooled additive sprites.
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/** @typedef {{tex: string, x: number, y: number, w: number, h: number, rot: number,
+ * color: string, alpha: number, width?: number, plain?: boolean,
+ * frame?: {image: string, index: number, cols: number, sw?: number, sh?: number, flip?: boolean}}} FxPrimitive */
+
+function prim(list, tex, x, y, w, h, rot, color, alpha, frame) {
+  if (alpha <= 0.01 || w <= 0 || h <= 0) return;
+  list.push({ tex, x, y, w, h, rot: rot || 0, color, alpha: Math.min(1, alpha), frame });
+}
+function solid(list, tex, x, y, w, h, rot, color, alpha, layer) {
+  if (alpha <= 0.01 || w <= 0 || h <= 0) return;
+  const p = { tex, x, y, w, h, rot: rot || 0, color, alpha: Math.min(1, alpha), plain: true };
+  if (layer) p.layer = layer;
+  list.push(p);
+}
+// rgba hex + alpha byte suffix, like legacy "color + 'aa'".
+function tint(color, a) {
+  return { color, alpha: a };
+}
+
+// Seeded lightning polyline — matches scene.js lightning() point generation.
+export function lightningPoints(x1, y1, x2, y2, seed, wobble = 18) {
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  const pts = [{ x: x1, y: y1 }];
+  for (let i = 1; i < 8; i++) {
+    const u = i / 8;
+    const off = Math.sin(seed * 23 + i * 3.7) * Math.min(wobble, len * 0.13) * Math.sin(u * Math.PI);
+    pts.push({ x: x1 + dx * u + nx * off, y: y1 + dy * u + ny * off });
+  }
+  pts.push({ x: x2, y: y2 });
+  return pts;
+}
+export function forkPoints(x1, y1, x2, y2, seed) {
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  const pts = [{ x: x1, y: y1 }];
+  for (let i = 1; i < 8; i++) {
+    const u = i / 8;
+    const jitter = Math.sin(seed * 19 + i * 4.7) * Math.min(20, len * 0.14) * Math.sin(u * Math.PI);
+    pts.push({ x: x1 + dx * u + nx * jitter, y: y1 + dy * u + ny * jitter });
+  }
+  pts.push({ x: x2, y: y2 });
+  return pts;
+}
+// Emit a stroked polyline as 'ray' primitives (outer color, core, white line).
+function strokePolyline(list, pts, widths, colors, alpha) {
+  for (let pass = 0; pass < widths.length; pass++) {
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i], b = pts[i + 1], len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 0.5) continue;
+      prim(list, 'ray', (a.x + b.x) / 2, (a.y + b.y) / 2, len + widths[pass], widths[pass],
+        Math.atan2(b.y - a.y, b.x - a.x), colors[pass], alpha);
+    }
+  }
+}
+export function lightning(list, from, to, seed, color, alpha = 1) {
+  const pts = lightningPoints(from.x, from.y, to.x, to.y, seed);
+  strokePolyline(list, pts, [8.5, 3.2, 1.4], [color + '77', color, '#ffffff'], alpha);
+  const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  for (const idx of [2, 5]) {
+    const b = pts[idx], dir = idx === 2 ? 1 : -1;
+    const bx = b.x + dx * 0.14 + nx * dir * 16, by = b.y + dy * 0.14 + ny * dir * 16;
+    strokePolyline(list, [b, { x: bx, y: by }], [2.2, 0.9], [color + 'aa', '#ffffff'], alpha);
+  }
+  prim(list, 'ring', to.x, to.y, 16, 16, 0, '#ffffffcc', alpha);
+}
+export function forkArc(list, x1, y1, x2, y2, seed, color, core, alpha) {
+  const pts = forkPoints(x1, y1, x2, y2, seed);
+  strokePolyline(list, pts, [7.5, 2.6, 1.2], [color, core, '#ffffff'], alpha);
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  for (const idx of [2, 5]) {
+    const b = pts[idx], dir = idx === 2 ? 1 : -1;
+    const bx = b.x + dx * 0.16 + nx * dir * 18, by = b.y + dy * 0.16 + ny * dir * 18;
+    strokePolyline(list, [b, { x: (b.x + bx) / 2 + nx * dir * 5, y: (b.y + by) / 2 + ny * dir * 5 }, { x: bx, y: by }],
+      [2.4, 0.9], [color, '#ffffff'], alpha);
+  }
+}
+
+// --- Static shape helpers (primitive lists, not canvas) ---
+function shockRing(list, x, y, rx, ry, color, core, width, alpha) {
+  if (alpha <= 0.01 || rx <= 1 || ry <= 1) return;
+  prim(list, 'ring', x, y, rx * 2, ry * 2, 0, color, alpha * Math.min(1, width * 2.2 / 3));
+  prim(list, 'ring', x, y, rx * 1.92, ry * 1.92, 0, core, alpha * Math.min(1, width * 0.65 / 2));
+}
+function trail(list, x, y, angle, length, color, alpha = 1) {
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  prim(list, 'bolt', x - dx * length * .42, y - dy * length * .42, length, 7, angle, color, alpha);
+  prim(list, 'ray', x - dx * length * .23, y - dy * length * .23, length * .52, 2, angle, '#fff7cf', alpha);
+}
+function crescent(list, x, y, r, angle, span, color, core, alpha) {
+  if (alpha <= 0.01 || r <= 2) return;
+  prim(list, 'crescent', x, y, r * 2.3, r * 2.3, angle, color, alpha * 0.85);
+  prim(list, 'crescent', x + Math.cos(angle) * r * 0.04, y + Math.sin(angle) * r * 0.04,
+    r * 2.1, r * 2.1, angle, core, alpha * 0.55);
+  prim(list, 'crescent', x + Math.cos(angle) * r * 0.08, y + Math.sin(angle) * r * 0.08,
+    r * 1.9, r * 1.9, angle, '#ffffff', alpha * 0.5);
+}
+function starFlare(list, x, y, r, rot, color, alpha) {
+  if (alpha <= 0.01 || r <= 1) return;
+  prim(list, 'flare', x, y, r * 2, r * 2, rot, color, alpha);
+  prim(list, 'flare', x, y, r * 1.12, r * 1.12, rot, '#ffffff', alpha * 0.8);
+}
+function skyBeam(list, x, y, width, height, color, core, alpha) {
+  if (alpha <= 0.01 || width <= 1) return;
+  prim(list, 'beamTrap', x, y - height / 2, width, height, 0, color, alpha * 0.8);
+  prim(list, 'beamTrap', x, y - height / 2, width * 0.42, height, 0, core, alpha * 0.8);
+  prim(list, 'disc', x, y, width * 1.9, width * 0.84, 0, color, alpha * 0.7);
+}
+function spearCone(list, x, y, len, halfW, angle, color, core, alpha) {
+  if (alpha <= 0.01 || len <= 2) return;
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  prim(list, 'cone', x + ca * len * -0.015, y + sa * len * -0.015, len * 1.07, halfW * 2, angle, color, alpha);
+  prim(list, 'cone', x + ca * len * 0.07, y + sa * len * 0.07, len * 0.98, halfW * 0.76, angle, core, alpha * 0.9);
+  for (const [ox, ry, w] of [[-len * 0.12, halfW * 1.15, 2.4], [len * 0.18, halfW * 0.85, 1.8]]) {
+    prim(list, 'ring', x + ca * ox, y + sa * ox, Math.max(3, halfW * 0.28) * 2, ry * 2, angle, core, alpha * (w / 3));
+  }
+}
+
+// swordSpriteRotation from skill-art.js
+const swordRot = (heading) => heading - (3 * Math.PI) / 4;
+function blade(list, x, y, size, angle, opacity) {
+  if (opacity <= 0.01) return;
+  list.push({ tex: 'atlas', x, y, w: size, h: size, rot: swordRot(angle),
+    color: '#ffffff', alpha: Math.min(1, opacity), plain: true,
+    frame: { image: 'cloudwakeIcons', index: 0, cols: 4, sw: 256, sh: 256 } });
+}
+
+function spellStamp(list, index, x, y, w, h, angle, alpha) {
+  prim(list, 'atlas', x, y, w, h, angle, '#ffffff', alpha,
+    { image: 'cloudwakeSpells', index, cols: 2 });
+}
+
+function castEchoPrims(list, f, t, pos, brightArena = false) {
+  const p = pos(f.x, f.y, 38), a = f.angle || 0;
+  const pAhead = pos(f.x + Math.cos(a), f.y + Math.sin(a), 38);
+  const angle = Math.atan2(pAhead.y - p.y, pAhead.x - p.x);
+  const fade = Math.max(0, 1 - t * 2.5);
+  if (brightArena) {
+    if (f.spell === 'cleave')
+      solid(list, 'swordArc', p.x + Math.cos(angle) * 14, p.y + Math.sin(angle) * 14, 74, 74, angle, '#ffffff', fade * 0.9);
+    else
+      solid(list, 'impactSlash', p.x, p.y, 58, 58, angle, '#ffffff', fade * 0.78);
+    return;
+  }
+  if (f.spell === 'cleave')
+    crescent(list, p.x, p.y, 24, angle, .92, '#6cf5c088', '#d6ffef', fade);
+  const index = f.style === 'thunder' ? 2 : f.style === 'spear' ? 1 : 0;
+  spellStamp(list, index, p.x, p.y, 58, 52, angle, fade * .7);
+}
+
+function thrustPrims(list, f, pos, color, fade) {
+  const dx = Math.cos(f.angle), dy = Math.sin(f.angle);
+  const at = (ahead, side = 0, height = 0) =>
+    pos(f.x + ahead * dx - side * dy, f.y + ahead * dy + side * dx, height);
+  const front = at(f.r, 0, 24), rear = at(-f.back, 0, 24);
+  const len = Math.hypot(front.x - rear.x, front.y - rear.y);
+  const angle = Math.atan2(front.y - rear.y, front.x - rear.x);
+  const l = at(f.r, -f.width), r = at(f.r, f.width);
+  const halfW = Math.abs((r.x - l.x) * Math.sin(angle) - (r.y - l.y) * Math.cos(angle)) / 2;
+  const x = (front.x + rear.x) / 2, y = (front.y + rear.y) / 2;
+  spearCone(list, x, y, len, halfW, angle, color + '99', '#fff2cc', fade);
+  spellStamp(list, 1, x, y, len, halfW * 1.6, angle, fade * .88);
+  strokePolyline(list, [at(-f.back, -f.width), l, r, at(-f.back, f.width), at(-f.back, -f.width)],
+    [3, 1], [color, '#fff2cc'], fade * .7);
+}
+
+// Ring descriptor -> two prims (fill disc + edge ring); width-aware so the
+// edge can be rendered at legacy pixel width by the layer.
+export function ringPrim(list, x, y, rx, ry, stroke, fill, width) {
+  if (fill) list.push({ tex: 'disc', x, y, w: rx * 2, h: ry * 2, rot: 0, color: fill, alpha: 1, plain: true });
+  if (stroke) list.push({ tex: 'ringW', x, y, w: rx * 2, h: ry * 2, rot: 0, color: stroke, alpha: 1, width: width || 2, plain: true });
+}
+
+export const MAX_PARTICLES = 140;
+export const MAX_TEXTS = 12;
+// Keep the most recent entries when a list exceeds the pool cap.
+export function capList(arr, max) {
+  return arr && arr.length > max ? arr.slice(arr.length - max) : (arr || []);
+}
+
+// Main per-frame entry: returns {prims, rings, texts} in canvas space.
+export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena = false) {
+  /** @type {FxPrimitive[]} */
+  const prims = [];
+  const texts = [];
+  const cls = g.cls?.color || '#ffffff';
+  for (const f of g.effects) {
+    const t = clamp(1 - f.life / f.max, 0, 1), p = pos(f.x, f.y);
+    const color = f.skill === 'spin' ? '#ff531c'
+      : f.type === 'judgment' ? '#ac6bff'
+      : QUALITY[f.tier]?.color || f.color || cls;
+    const fade = 1 - t;
+    if (f.type === 'castEcho') {
+      castEchoPrims(prims, f, t, pos, brightArena);
+      continue;
+    }
+    if (f.type === 'lightning')
+      lightning(prims, pos(f.x, f.y, 34), pos(f.tx, f.ty, 32), g.visualTime, color, fade);
+    else if (f.type === 'thrust') {
+      thrustPrims(prims, f, pos, color, fade);
+    } else if (f.type === 'spin') {
+      const rx = f.r * GROUND.sx, ry = f.r * GROUND.sy;
+      if (brightArena && f.skill === 'spin') {
+        const ringAlpha = Math.min(1, fade * 1.25);
+        // Double-layered flowing spirit-fire ring + sacred formation seal + orbiting ember sparks (no chunky hooks).
+        const pulse = 0.96 + 0.06 * Math.sin(t * 14);
+        solid(prims, 'flameRing', p.x, p.y, rx * 2.04 * pulse, ry * 2.04 * pulse, 0, '#ffffff', ringAlpha, 'ground');
+        solid(prims, 'flameRing', p.x, p.y, rx * (1.28 + t * 0.56), ry * (1.28 + t * 0.56), 0, '#ffe08a', fade * 0.72, 'ground');
+        solid(prims, 'runeSeal', p.x, p.y, rx * 1.18, ry * 1.18, 0, '#ffcf6e', fade * 0.62, 'ground');
+        for (let i = 0; i < 6; i++) {
+          const a = t * 6.5 + (i * TAU) / 6;
+          const ox = p.x + Math.cos(a) * rx * 0.88, oy = p.y - 6 + Math.sin(a) * ry * 0.88;
+          solid(prims, 'impactSlash', ox, oy, 28, 28, a, '#ffe284', fade * 0.92);
+        }
+      } else {
+        if (f.skill === 'spin') {
+          prims.push({ tex: 'disc', x: p.x, y: p.y, w: rx * 2, h: ry * 2, rot: 0,
+            plain: true, color: '#ff792a', alpha: fade * .37 });
+          prims.push({ tex: 'ringW', x: p.x, y: p.y, w: rx * 2, h: ry * 2, rot: 0,
+            plain: true, color: '#ed4219', alpha: fade, width: 5 });
+          prim(prims, 'poly4', p.x, p.y, rx * 1.41, ry * 1.41, 0, '#ffd57a', fade * .72);
+        }
+        shockRing(prims, p.x, p.y, rx, ry, color, '#fff0c4', 3.4, fade);
+        spellStamp(prims, 1, p.x, p.y - 14, rx * 1.7, ry * 1.62, t * 6, fade * .68);
+      }
+    } else if (f.type === 'slash') {
+      const rx = (f.r || 150) * (0.74 + t * 0.28) * GROUND.sx;
+      const ry = rx * GROUND.sy / GROUND.sx;
+      if (brightArena) {
+        solid(prims, 'swordArc', p.x, p.y - 22, rx * 2.35, ry * 2.35, 0, '#ffffff', fade);
+      } else {
+        prim(prims, 'crescent', p.x, p.y - 22, rx * 2.3, ry * 2.3, 0, color + '88', fade * (26 * (1 - t) + 3) / 22);
+        prim(prims, 'crescent', p.x, p.y - 22, rx * 2.05, ry * 2.05, 0, '#fff4cc', fade * (10 * (1 - t) + 2) / 10);
+        prim(prims, 'crescent', p.x, p.y - 22, rx * 1.9, ry * 1.9, 0, '#ffffff', fade * (3 * (1 - t) + 1) / 3);
+      }
+    } else if (f.type === 'skillContact') {
+      if (brightArena) {
+        const s = f.r * (1.28 + t * 0.55);
+        solid(prims, 'disc', p.x, p.y, f.r * 1.1, f.r * 0.55, 0, '#0a2b44', fade * 0.24, 'ground');
+        solid(prims, 'impactSlash', p.x, p.y - 24, s, s, f.angle || 0, '#ffffff', fade);
+        solid(prims, 'impactSlash', p.x, p.y - 24, s * 0.68, s * 0.68, (f.angle || 0) + 0.78, '#ffe696', fade * 0.85);
+      } else {
+        starFlare(prims, p.x, p.y - 26, f.r * (.65 + t * .32), f.angle, f.color, fade);
+        spellStamp(prims, 3, p.x, p.y, f.r * 1.7, f.r * .9, 0, fade * .63);
+      }
+    } else if (['meteor', 'judgment'].includes(f.type)) {
+      const rx = f.r * GROUND.sx, ry = f.r * GROUND.sy;
+      if (brightArena) {
+        const burst = 1.65 + t * 0.48;
+        solid(prims, 'runeSeal', p.x, p.y, rx * 1.92, ry * 1.92, 0, '#ffffff', fade * 0.72, 'ground');
+        solid(prims, 'craterBurst', p.x, p.y, rx * burst, ry * burst, 0, '#ffffff', fade, 'ground');
+        const bw = (f.type === 'judgment' ? 30 : 42) * (1 - t * 0.68);
+        solid(prims, 'skyPillar', p.x, p.y - 140, bw * 2.5, 290, 0, '#ffffff', fade * 0.95);
+        if (f.type === 'meteor') {
+          solid(prims, 'disc', p.x, p.y + 4, 48, 22, 0, '#0b2236', fade * 0.36, 'ground');
+          blade(prims, p.x, p.y - 38, 116, Math.PI / 2, fade);
+        } else {
+          forkArc(prims, p.x - 16, p.y - 265, p.x, p.y, g.visualTime, color, '#ffffff', fade);
+        }
+      } else {
+        shockRing(prims, p.x, p.y, rx, ry, color, '#ffffffcc', 4, fade);
+        spellStamp(prims, 3, p.x, p.y, rx * 1.85, ry * 1.85, 0, fade);
+        const bw = (f.type === 'judgment' ? 26 : 34) * (1 - t * 0.7);
+        skyBeam(prims, p.x, p.y, bw * 2.4, 260, color + '77', '#fff8dc', fade);
+        if (f.type === 'meteor') blade(prims, p.x, p.y - 36, 104, Math.PI / 2, fade);
+        else forkArc(prims, p.x - 16, p.y - 265, p.x, p.y, g.visualTime, color, '#ffffff', fade);
+      }
+    } else if (f.type === 'unleash') {
+      const rr = (f.r || 260) * t;
+      ringPrim(prims, p.x, p.y, rr * GROUND.sx, rr * GROUND.sy, color, color + '22', 7 * (1 - t) + 2);
+      ringPrim(prims, p.x, p.y, rr * 0.8 * GROUND.sx, rr * 0.8 * GROUND.sy, '#ffffffcc', null, 2.6 * (1 - t) + 0.8);
+    } else {
+      ringPrim(prims, p.x, p.y, (f.r || 60) * (0.5 + t) * GROUND.sx, (f.r || 60) * (0.5 + t) * GROUND.sy, color, color + '18', 3.4 * (1 - t) + 1);
+    }
+  }
+  // Hero-only FX: two flying swords (sword class), weapon quality glow,
+  // swordIntent ring, shield bubble — mirrors scene.js hero().
+  if (g.player && g.mode === 'playing') {
+    const hp = pos(g.player.x, g.player.y);
+    const bob = Math.sin(g.visualTime * 2) * 2;
+    const heroY = hp.y - 2 - bob;
+    const weapon = g.profile?.inventory?.find((i) => i.uid === g.profile?.equipped?.weapon);
+    if (weapon) {
+      const tier = QUALITY[weapon.tier] || QUALITY[1];
+      const wx = hp.x + Math.cos(g.facing) * 22, wy = heroY - 43 + Math.sin(g.facing) * 8;
+      const pulse = 0.72 + Math.sin(g.visualTime * 5) * 0.18;
+      prim(prims, 'soft', wx, wy, 45, 45, 0, tier.color, 0.5 * pulse);
+      prim(prims, 'flare', wx, wy, 17, 17, g.visualTime * 1.7, tier.color, 0.9 * pulse);
+      prim(prims, 'ray', wx, wy, 26, 1.5, g.visualTime * 1.7 + 0.8, '#ffffff', 0.8 * pulse);
+    }
+    if (g.profile?.classId === 'sword')
+      for (let i = 0; i < 2; i++) {
+        const a = g.visualTime * 1.9 + i * Math.PI;
+        blade(prims, hp.x + Math.cos(a) * 31, heroY - 41 + Math.sin(a) * 11, a - 0.8, 0.46 * 43);
+      }
+    if (g.swordIntent > 0) {
+      const intent = g.swordIntent;
+      ringPrim(prims, hp.x, hp.y, 31 + intent * 9, 15 + intent * 4,
+        `rgba(255,226,151,${intent * 0.86})`, null, 1 + intent * 2);
+    }
+    if (g.player.shield > 0)
+      ringPrim(prims, hp.x, hp.y - 40, 39, 53, '#f4d696a9', '#ffe2a91a', 2);
+    if (g.runBoons?.fusion) {
+      const fc =
+        { wanjian: '#9af0c4', leiyu: '#d1b0ff', fentian: '#ffb26b' }[
+          g.runBoons.fusion.id
+        ] || '#ffd98a';
+      const fp = 0.55 + 0.25 * Math.sin(g.visualTime * 2.4);
+      prim(prims, 'ring', hp.x, hp.y + 3, 74 + fp * 8, 30 + fp * 4,
+        g.visualTime * 0.7, fc, 0.5 * fp);
+      prim(prims, 'soft', hp.x, hp.y + 4, 52, 20, 0, fc, 0.16 * fp);
+    }
+    if (g.burstState?.active > 0) {
+      const bc = g.cls?.color || '#ffd98a';
+      const bp = 0.62 + 0.38 * Math.sin(g.visualTime * 7);
+      prim(prims, 'ring', hp.x, hp.y + 3, 98 + bp * 14, 40 + bp * 7,
+        g.visualTime * 1.3, bc, 0.62 * bp);
+      prim(prims, 'soft', hp.x, hp.y + 4, 78, 30, 0, bc, 0.24 * bp);
+    }
+    // castLift telegraph handled by castEcho effects; hero lift affects pose only.
+  }
+  // drawAreas dynamic layer: orbit formation + swords, storm bolts, once beam.
+  for (const a of g.areas) {
+    const color = QUALITY[a.tier ?? 1]?.color || g.cls?.color || '#ffffff';
+    const center = pos(a.x, a.y), rx = a.r * GROUND.sx, ry = a.r * GROUND.sy;
+    if (a.kind === 'orbit') {
+      if (brightArena) {
+        solid(prims, 'runeSeal', center.x, center.y, rx * 1.9, ry * 1.9, 0, '#ffffff', 0.68, 'ground');
+        for (let i = 0; i < 8; i++) {
+          const angle = g.visualTime * 4.8 + (i * TAU) / 8;
+          const sx = a.x + Math.cos(angle) * a.r, sy = a.y + Math.sin(angle) * a.r;
+          const p = pos(sx, sy, 30), gr = pos(sx, sy);
+          const tangent = Math.atan2(Math.cos(angle) * GROUND.sy, -Math.sin(angle) * GROUND.sx);
+          solid(prims, 'disc', gr.x, gr.y, 24, 10, 0, '#0a2838', 0.28, 'ground');
+          solid(prims, 'swordTrail', p.x - Math.cos(tangent) * 26, p.y - Math.sin(tangent) * 26, 60, 18, tangent, '#ffffff', 0.92);
+          blade(prims, p.x, p.y, 46, tangent, 1);
+        }
+      } else {
+        prims.push({ tex: 'ringW', x: center.x, y: center.y, w: rx * 1.76, h: ry * 1.76,
+          rot: 0, color: color + '88', alpha: 0.72, width: 2 });
+        for (let tri = 0; tri < 2; tri++)
+          prim(prims, 'poly3', center.x, center.y, rx * 1.72, ry * 1.72,
+            g.visualTime * 1.6 + tri * Math.PI / 3, color + 'aa', 0.72 * 0.9);
+        for (let i = 0; i < 8; i++) {
+          const angle = g.visualTime * 4.8 + (i * TAU) / 8;
+          const p = pos(a.x + Math.cos(angle) * a.r, a.y + Math.sin(angle) * a.r, 30);
+          const tangent = Math.atan2(Math.cos(angle) * GROUND.sy, -Math.sin(angle) * GROUND.sx);
+          trail(prims, p.x, p.y, tangent, 45, '#42fff2', .8);
+          blade(prims, p.x, p.y, 43, tangent, .94);
+        }
+      }
+    }
+    if (a.kind === 'storm') {
+      prim(prims, 'poly4', center.x, center.y, rx * 1.8, ry * 1.8, -g.visualTime * 2.1, '#c896ffaa', 0.78 * 0.9);
+      prim(prims, 'poly4', center.x, center.y, rx * 1.8, ry * 1.8, -g.visualTime * 2.1, '#ffffff', 0.78 * 0.4);
+      for (let i = 0; i < 5; i++) {
+        const angle = g.visualTime * 1.7 + (i * TAU) / 5;
+        const d = a.r * (.33 + (i % 3) * .22);
+        const x = a.x + Math.cos(angle) * d, y = a.y + Math.sin(angle) * d;
+        const to = pos(x, y), from = pos(x - 32, y - 50, 136);
+        forkArc(prims, from.x, from.y, to.x, to.y, g.visualTime + i, '#ac64ff', '#e7c3ff', .63);
+      }
+    }
+    if (a.once && !a.done) {
+      const pulse = 0.65 + 0.35 * Math.sin(g.visualTime * 16);
+      if (a.kind === 'meteor') {
+        const drop = clamp(a.clock / .4, 0, 1);
+        if (brightArena) {
+          solid(prims, 'runeSeal', center.x, center.y, rx * 1.96, ry * 1.96, 0, '#ffffff', 0.64, 'ground');
+          solid(prims, 'disc', center.x, center.y, 44 * (1 - drop * 0.5), 20 * (1 - drop * 0.5), 0, '#0a2234', 0.32, 'ground');
+        }
+        if (a.clock <= .4) {
+          const sy = center.y - 36 - drop * 230;
+          if (brightArena) solid(prims, 'skyPillar', center.x, sy - 60, 48, 180, 0, '#ffffff', 0.88);
+          blade(prims, center.x, sy, brightArena ? 116 : 104, Math.PI / 2, 1);
+        }
+      } else {
+        skyBeam(prims, center.x, center.y, 28, 190, color + '44', '#ffffffcc', pulse);
+      }
+    }
+  }
+  // projectiles
+  for (const s of g.projectiles) {
+    if (s.delay > 0) {
+      const from = pos(s.x, s.y, 25), to = pos(s.x + Math.cos(s.angle) * 310, s.y + Math.sin(s.angle) * 310, 25);
+      const len = Math.hypot(to.x - from.x, to.y - from.y);
+      prim(prims, 'ray', (from.x + to.x) / 2, (from.y + to.y) / 2, len, 2,
+        Math.atan2(to.y - from.y, to.x - from.x), '#ffbb9899', 1);
+      continue;
+    }
+    const p = pos(s.x, s.y, 25);
+    const angle = Math.atan2(Math.sin(s.angle) * GROUND.sy, Math.cos(s.angle) * GROUND.sx);
+    const color = s.owner === 'enemy' ? '#ff864c' : (QUALITY[s.tier ?? tierOf()]?.color || '#ffffff');
+    if (s.skill) {
+      const ground = pos(s.x, s.y);
+      const rx = s.width * GROUND.sx, ry = s.width * GROUND.sy;
+      const accent = s.kind === 'dragon' ? '#ff983c' : '#26e8ea';
+      if (brightArena && s.shard) {
+        const radius = Math.hypot(Math.sin(angle) * rx, Math.cos(angle) * ry);
+        solid(prims, 'disc', ground.x, ground.y, rx * 1.35, ry * 0.95, 0, '#0a2b3d', 0.20, 'ground');
+        solid(prims, 'swordTrail', p.x - Math.cos(angle) * 34, p.y - Math.sin(angle) * 34, 86, 26, angle, '#ffffff', 0.92);
+        solid(prims, 'swordArc', p.x, p.y, radius * 2.65, radius * 2.65, angle, '#ffffff', 1);
+        prim(prims, 'flare', p.x + Math.cos(angle) * radius * 0.78, p.y + Math.sin(angle) * radius * 0.78,
+          radius * 0.85, radius * 0.85, angle, '#e4ffff', 0.5);
+        continue;
+      }
+      prim(prims, 'soft', ground.x, ground.y, rx * 2, ry * 2, 0, accent, brightArena ? .36 : .72);
+      trail(prims, p.x, p.y, angle, s.kind === 'dragon' ? 100 : 65, accent);
+      if (s.shard) {
+        const radius = Math.hypot(Math.sin(angle) * rx, Math.cos(angle) * ry);
+        crescent(prims, p.x, p.y, radius, angle, .92, accent, '#dcfcff', 1);
+        spellStamp(prims, 0, p.x, p.y, radius * 2.9, radius * 2.4, angle, .88);
+        continue;
+      }
+    }
+    if (s.owner !== 'enemy' && !brightArena) prim(prims, 'soft', p.x, p.y, 70, 70, 0, color, 0.55);
+    prim(prims, 'bolt', p.x + Math.cos(angle) * (28 - s.width * 5.4) / 2, p.y + Math.sin(angle) * (28 - s.width * 5.4) / 2,
+      28 + s.width * 5.4, s.width * 0.9, angle, color, 1);
+    if (s.kind === 'orb') {
+      prim(prims, 'disc', p.x + Math.cos(angle) * 6, p.y + Math.sin(angle) * 6, (s.owner === 'hero' ? 11 : 7) * 2, (s.owner === 'hero' ? 11 : 7) * 2, 0, color + '66', 1);
+      prim(prims, 'disc', p.x + Math.cos(angle) * 6, p.y + Math.sin(angle) * 6, (s.owner === 'hero' ? 7.5 : 5.5) * 2, (s.owner === 'hero' ? 7.5 : 5.5) * 2, 0, '#ffffff', 0.9);
+      prim(prims, 'ring', p.x + Math.cos(angle) * 6, p.y + Math.sin(angle) * 6, (s.owner === 'hero' ? 15 : 11) * 2, (s.owner === 'hero' ? 15 : 11) * 2, 0, color, 0.9);
+    } else if (s.kind === 'dragon') {
+      const pts = [];
+      for (let i = 0; i <= 11; i++)
+        pts.push({ x: p.x + Math.cos(angle) * ((i - 11) * 9) - Math.sin(angle) * Math.sin(i * 0.85 + g.visualTime * 14) * (11 - i) * 1.5,
+          y: p.y + Math.sin(angle) * ((i - 11) * 9) + Math.cos(angle) * Math.sin(i * 0.85 + g.visualTime * 14) * (11 - i) * 1.5 });
+      strokePolyline(prims, pts, [18, 7.5, 2.4], ['#ff8f3f99', '#ffe8aa', '#ffffff'], 1);
+      spellStamp(prims, 1, p.x, p.y, s.width * 1.55, s.width * 1.15, angle, .75);
+      starFlare(prims, p.x, p.y, s.width * .45, angle, '#ffae55', 1);
+    } else
+      blade(prims, p.x, p.y, (s.boosted ? 1.4 : 0.82) * 43, angle, 1);
+  }
+  // particles — capped so burst floods cannot flood the sprite pool.
+  for (const particle of capList(g.particles, MAX_PARTICLES)) {
+    const p = pos(particle.x, particle.y, particle.z);
+    prim(prims, 'soft', p.x, p.y, particle.size * 2.3, particle.size * 2.3, 0, particle.color, Math.min(1, particle.life * 3));
+  }
+  // texts — newest first priority via pool cap.
+  for (const t of capList(g.texts, MAX_TEXTS)) {
+    const p = pos(t.x, t.y, t.z);
+    if (t.channel === 'skill') {
+      // Legacy: dark rounded pill pinned above the hero, clamped to viewport.
+      const w = Math.min(224, String(t.text).length * 14 + 24);
+      texts.push({ text: String(t.text),
+        x: Math.max(w / 2 + 12, Math.min(W - w / 2 - 12, p.x)),
+        y: Math.max(184, p.y - 112), size: 14, color: '#fff4e3', bold: true,
+        alpha: Math.min(1, t.life * 3), channel: 'skill',
+        pill: { w, h: 26, fill: '#172338ed', border: t.color + '8a' } });
+    } else {
+      texts.push({ text: String(t.text), x: p.x, y: p.y, size: t.large ? 19 : 13,
+        color: brightArena && t.channel === 'damage' ? (t.large ? '#ff653d' : '#ff452f') : t.color,
+        bold: true, alpha: Math.min(1, t.life * 3), channel: t.channel });
+    }
+  }
+  return { prims, texts };
+}
+
+// --- Event-driven ParticleSystem2D burst triggers (state diffs only) ---
+// burstTriggers is pure: feed it the previous snapshot and current game,
+// it returns burst requests and the next snapshot. Never mutates game state.
+export const BURST_MAX = 5;
+export function burstTriggers(prev, g, pos) {
+  const next = { effects: new Set(), enemies: new Map(), drops: new Map(), bossHp: new Map() };
+  const out = [];
+  const cls = g.profile?.classId || 'sword';
+  for (const f of g.effects ?? []) {
+    next.effects.add(f);
+    if (!prev.effects.has(f) && ['meteor', 'judgment'].includes(f.type)) {
+      const p = pos(f.x, f.y);
+      out.push({ x: p.x, y: p.y, preset: 'land', cls });
+    }
+  }
+  for (const e of g.enemies ?? []) {
+    const id = e.id ?? e;
+    next.enemies.set(id, e.hp);
+    const was = prev.enemies.get(id);
+    if (e.boss) {
+      next.bossHp.set(id, e.hp);
+      const pb = prev.bossHp.get(id);
+      if (pb === undefined || (pb > 0.5 && e.hp <= 0.5 * (e.maxHp || e.hp || 1) && e.hp > 0)) {
+        const p = pos(e.x, e.y);
+        out.push({ x: p.x, y: p.y, preset: 'bossPhase', cls });
+      }
+    }
+    if (was !== undefined && was > 0 && e.hp <= 0) {
+      const p = pos(e.x, e.y);
+      out.push({ x: p.x, y: p.y, preset: e.boss ? 'killBoss' : e.elite ? 'killElite' : 'kill', cls });
+    }
+  }
+  for (const d of g.drops ?? []) next.drops.set(d.id ?? d, { x: d.x, y: d.y });
+  for (const [id, at] of prev.drops)
+    if (!next.drops.has(id)) {
+      const p = pos(at.x, at.y);
+      out.push({ x: p.x, y: p.y - 12, preset: 'pickup', cls });
+    }
+  for (const t of g.texts ?? []) {
+    if (t.life <= t.max - 0.1) continue;
+    if (String(t.text).startsWith('+玄铁')) {
+      const p = pos(t.x, t.y);
+      out.push({ x: p.x, y: p.y, preset: 'salvage', cls });
+      continue;
+    }
+    if (String(t.text).startsWith('凌波破招')) {
+      const p = pos(t.x, t.y);
+      out.push({ x: p.x, y: p.y, preset: 'parry', cls });
+      continue;
+    }
+    if (String(t.text).startsWith('暴')) {
+      const p = pos(t.x, t.y);
+      out.push({ x: p.x, y: p.y - 30, preset: 'crit', cls });
+      break;
+    }
+  }
+  return { bursts: out.slice(0, BURST_MAX), next };
+}

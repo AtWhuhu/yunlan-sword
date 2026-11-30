@@ -42,8 +42,10 @@ export function updateGrowthCombat(g, dt) {
     .filter((e) => e.hp > 0 && e.aggro === "chase" && range(e, actor) < 500)
     .sort((a, b) => range(a, actor) - range(b, actor))[0];
   if (!target) return;
-  g.petClock = spec.cd;
-  const factor = 0.6 + owned.level * 0.08 + owned.star * 0.15,
+  g.petClock = spec.cd * (g.boonFx?.petCdMult ?? 1);
+  const factor =
+      (0.6 + owned.level * 0.08 + owned.star * 0.15) *
+      (g.boonFx?.petDamage ?? 1),
     angle = Math.atan2(target.y - actor.y, target.x - actor.x);
   if (id === "ember") {
     const n = 1 + Math.floor(owned.star / 2) + (owned.level >= 5 ? 1 : 0);
@@ -128,12 +130,14 @@ export function castArtifact(g) {
     a = g.aim(),
     player = g.player,
     waves = 1 + Math.floor(level / 3);
-  g.artifactCooldown = spec.cd * (1 - level * 0.012);
+  g.artifactCooldown =
+    spec.cd * (1 - level * 0.012) * (g.boonFx?.artifactCdMult ?? 1);
   if (id === "seal") {
     const count = 3 + Math.floor(level / 3) * 2;
     for (let i = 0; i < count; i++)
       g.shoot(a + (i - (count - 1) / 2) * 0.16, {
         kind: "sword",
+        skill: "seal",
         damage: g.stats.atk * (1.25 + level * 0.16),
         boosted: true,
         width: 24,
@@ -143,7 +147,8 @@ export function castArtifact(g) {
       });
   } else {
     const target = id === "bell" ? g.nearest(360) || player : player,
-      center = { x: target.x, y: target.y };
+      center = { x: target.x, y: target.y },
+      radius = 155 + level * 7;
     if (id === "mirror")
       player.shield = Math.max(
         player.shield,
@@ -172,7 +177,7 @@ export function castArtifact(g) {
       g.areas.push({
         kind: "spin",
         ...center,
-        r: 155 + level * 7,
+        r: radius,
         life: 0.2 + i * 0.35,
         max: 0.2 + i * 0.35,
         clock: i * 0.35,
@@ -180,7 +185,7 @@ export function castArtifact(g) {
         damage: g.stats.atk * (0.9 + level * 0.12),
       });
     g.effect("spin", center.x, center.y, {
-      r: 165 + level * 7,
+      r: radius,
       color: spec.color,
       life: 1,
       max: 1,
@@ -208,8 +213,9 @@ export function growthHit(g, enemy, damage, crit, secondary) {
     .sort((a, b) => range(a, enemy) - range(b, enemy))
     .slice(0, 1 + Math.floor(rank / 3));
   for (const e of targets) {
-    g.effect("lightning", e.x, e.y, {
-      from: { x: enemy.x, y: enemy.y },
+    g.effect("lightning", enemy.x, enemy.y, {
+      tx: e.x,
+      ty: e.y,
       life: 0.25,
       max: 0.25,
       color: "#d4bbff",

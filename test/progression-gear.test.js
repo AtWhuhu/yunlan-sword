@@ -19,7 +19,6 @@ import {
 import { canAutoSell } from "../src/farming.js";
 import { seeded } from "../src/world.js";
 import { growthKill, growthHit, processDeathBursts } from "../src/growth-combat.js";
-import { View } from "../src/render.js";
 function fixture(level = 20) {
   const g = new Game(null, seeded(763));
   g.start();
@@ -57,8 +56,11 @@ test("all three sets trigger actual chained damage, a stronger blast or dodge sh
     b = g.spawn({ x: g.player.x + 70, y: g.player.y + 10 }),
     c = g.spawn({ x: g.player.x + 80, y: g.player.y - 10 });
   for (const e of [a, b, c]) e.hp = e.maxHP = 10000;
+  const targets = [b, c].map(e => [e.x, e.y]);
   growthHit(g, a, 100, true, false);
   assert.ok(b.hp < 10000 && c.hp < 10000);
+  assert.deepEqual(g.effects.filter(f => f.type === "lightning").map(f => [f.x, f.y, f.tx, f.ty]),
+    targets.map(([x, y]) => [a.x, a.y, x, y]));
   wear(g, "ember");
   const hp = b.hp;
   growthKill(g, a);
@@ -75,8 +77,7 @@ test("all three sets trigger actual chained damage, a stronger blast or dodge sh
   assert.ok(g.player.hp > g.stats.hp / 2);
   const copy = cleanProfile(g.profile);
   assert.ok(copy.inventory.every((i) => i.setId === "clear"));
-});
-test("imprint and two-phase reroll preserve unique gear, sockets, forge and weapon moves across saves", () => {
+});test("imprint and two-phase reroll preserve unique gear, sockets, forge and weapon moves across saves", () => {
   const g = fixture(16),
     p = g.profile;
   const item = makeItem(p, g.random, 15, { slot: "weapon", tier: 3 });
@@ -115,8 +116,7 @@ test("imprint and two-phase reroll preserve unique gear, sockets, forge and weap
   resumed.advance("reroll", updated.uid);
   resumed.advance("rejectReroll");
   assert.deepEqual(updated.affixes, accepted);
-});
-test("automatic sale, salvage and merge preserve set, refined and pending-reroll items", () => {
+});test("automatic sale, salvage and merge preserve set, refined and pending-reroll items", () => {
   const g = fixture(),
     p = g.profile;
   const protectedItems = [];
@@ -146,8 +146,7 @@ test("automatic sale, salvage and merge preserve set, refined and pending-reroll
       ...protectedItems.slice(0, 2).map((i) => i.uid),
     ]).error,
   );
-});
-test("meridians enforce rank prerequisites, finite points, costs and refund only spent tokens on reset", () => {
+});test("meridians enforce rank prerequisites, finite points, costs and refund only spent tokens on reset", () => {
   const g = fixture(20),
     p = g.profile;
   p.progression.tokens = 100;
@@ -172,8 +171,7 @@ test("meridians enforce rank prerequisites, finite points, costs and refund only
   assert.equal(JSON.stringify(p), reset);
   p.progression.nodes = { gleam: 3, return: 2, bogus: 999 };
   assert.deepEqual(cleanProfile(p).progression.nodes, {});
-});
-test("one-touch equipment upgrades preserve an equipped set and accept stronger pieces of that same set", () => {
+});test("one-touch equipment upgrades preserve an equipped set and accept stronger pieces of that same set", () => {
   const g = fixture();
   wear(g, "night", 4);
   const p = g.profile,
@@ -192,33 +190,4 @@ test("one-touch equipment upgrades preserve an equipped set and accept stronger 
   assert.equal(p.equipped.weapon, upgrade.uid);
   assert.equal(equippedSets(p).night, 6);
 });
-test("gear and meridian panels expose imprint, candidate decisions and gated node actions", () => {
-  const g = fixture(),
-    p = g.profile,
-    i = makeItem(p, g.random, 15, { slot: "weapon", tier: 2 });
-  p.inventory.push(i);
-  p.equipped.weapon = i.uid;
-  const noop = () => {},
-    gradient = { addColorStop() {} };
-  const ctx = new Proxy(
-    {
-      measureText: (t) => ({ width: String(t).length * 7 }),
-      createLinearGradient: () => gradient,
-      createRadialGradient: () => gradient,
-    },
-    { get: (o, k) => (k in o ? o[k] : noop) },
-  );
-  const v = new View({ getContext: () => ctx }, g);
-  v.open("progression");
-  v.lateTab = "sets";
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "setImprint"));
-  g.advance("reroll", i.uid);
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "rerollAccept"));
-  assert.ok(v.buttons.some((b) => b.id === "rerollReject"));
-  v.lateTab = "meridians";
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "meridianedge"));
-  assert.ok(v.buttons.some((b) => b.id === "meridianReset"));
-});
+

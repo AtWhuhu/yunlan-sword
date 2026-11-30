@@ -9,7 +9,6 @@ import {
   claimStory,
 } from "../src/story.js";
 import { cleanProfile } from "../src/profile.js";
-import { View } from "../src/render.js";
 
 test("six original chapters use eighteen sequential milestones and do not award locked or duplicate quests", () => {
   const g = new Game(null, seeded(84));
@@ -35,8 +34,7 @@ test("six original chapters use eighteen sequential milestones and do not award 
     claimStory(p, STORY_NODES[3].id).error,
     "cannot skip the first realm's ending",
   );
-});
-test("all story rewards can be earned once and survive save cleaning without resetting the claim chain", () => {
+});test("all story rewards can be earned once and survive save cleaning without resetting the claim chain", () => {
   const g = new Game(null, seeded(85));
   g.start();
   g.profile.completed = Array.from({ length: 48 }, (_, i) => i);
@@ -49,8 +47,7 @@ test("all story rewards can be earned once and survive save cleaning without res
   for (const node of STORY_NODES)
     assert.ok(claimStory(restored, node.id).error);
   assert.equal(JSON.stringify(restored), before);
-});
-test("growth import and action IDs cannot select inherited pets or artifacts", () => {
+});test("growth import and action IDs cannot select inherited pets or artifacts", () => {
   const g = new Game(null, seeded(86));
   g.start();
   g.profile.completed = Array.from({ length: 8 }, (_, i) => i);
@@ -65,42 +62,4 @@ test("growth import and action IDs cannot select inherited pets or artifacts", (
   assert.ok(g.grow("petLevel", "constructor").error);
   assert.ok(g.grow("artifactLevel", "__proto__").error);
 });
-test("story is reachable from the map and its first ready reward has a visible action", () => {
-  const g = new Game(null, seeded(87));
-  g.start();
-  g.profile.completed = [0];
-  const gradient = { addColorStop() {} },
-    noop = () => {};
-  const ctx = new Proxy(
-    {
-      measureText: (t) => ({ width: String(t).length * 7 }),
-      createLinearGradient: () => gradient,
-      createRadialGradient: () => gradient,
-    },
-    { get: (o, k) => (k in o ? o[k] : noop) },
-  );
-  const v = new View({ getContext: () => ctx }, g);
-  v.open("map");
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "storyOpen"));
-  v.open("story");
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "story-0-0"));
-  g.profile.completed = [0, 2, 7, 8, 10];
-  for (const node of STORY_NODES.slice(0, 4)) assert.ok(g.claimStory(node.id).done);
-  v.draw();
-  v.buttons.find((b) => b.id === "tab5").action();
-  assert.equal(v.storyChapter, 5);
-  v.close();
-  const button = v.button.bind(v);
-  const primary = [];
-  v.button = (...args) => {
-    if (args[7] === "primary") primary.push(args[0]);
-    button(...args);
-  };
-  v.open("story");
-  v.draw();
-  assert.equal(v.storyChapter, 1);
-  assert.deepEqual(primary, ["story-1-1"]);
-  assert.equal(v.buttons.find((b) => b.id === "story-1-1").disabled, false);
-});
+

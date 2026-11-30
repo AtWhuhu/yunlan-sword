@@ -3,16 +3,15 @@
   "version": "0.8.4",
   "private": true,
   "type": "module",
-  "description": "云岚剑记 — 原创Q版修仙RPG，六境探索、职业法诀与装备打造，支持浏览器与微信小游戏",
+  "description": "云岚剑记 — 原创Q版修仙RPG，六境探索、职业法诀与装备打造，Cocos Creator 原生微信小游戏",
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "start": "node scripts/serve.mjs",
-    "test": "npm run build && npm run cocos:sync && node --test test/*.test.js",
+    "test": "npm run cocos:sync && node --test test/*.test.js",
     "simulate": "node scripts/playthrough.mjs",
     "cocos:sync": "node scripts/sync-cocos.mjs",
     "cocos:typecheck": "node tools/cocos-dev/node_modules/typescript/bin/tsc -p tools/cocos-dev/tsconfig.json",
     "cocos:build:web": "node scripts/build-cocos.mjs web-mobile",
-    "cocos:build:wechat": "node scripts/build-cocos.mjs wechatgame"
+    "cocos:build:wechat": "node scripts/build-cocos.mjs wechatgame",
+    "cocos:probe": "node scripts/cocos-probe.mjs"
   },
   "devDependencies": {
     "esbuild": "0.25.12"

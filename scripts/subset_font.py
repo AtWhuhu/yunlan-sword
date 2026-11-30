@@ -12,11 +12,19 @@ from fontTools.ttLib import TTFont
 
 root = Path(__file__).resolve().parents[1]
 source = Path(sys.argv[1])
-paths = [root / "index.html", root / "style.css", *sorted((root / "src").glob("*.js"))]
+paths = [*sorted((root / "src").glob("*.js")), *sorted((root / "cocos/assets/scripts").rglob("*.js")), *sorted((root / "cocos/assets/scripts").rglob("*.ts"))]
 
 
 def build_font(output, inputs, flavor=None):
-    characters = set("".join(path.read_text() for path in inputs))
+    import re as _re
+    def visible(p):
+        t = p.read_text()
+        # CJK range bounds inside regex char-classes (e.g. [\u3400-\u9fff])
+        # are matching logic, never rendered text. Quoted string arrays of
+        # Chinese names are real UI text — only strip dash-range classes.
+        t = _re.sub(r"\[(?![^\]\n]*\")[^\]\n]*-[^\]\n]*\]", "", t)
+        return t
+    characters = set("".join(visible(path) for path in inputs))
     characters.update(chr(code) for code in range(32, 127))
     characters.update("，。！？；：、（）【】《》「」—…·＋－％×÷○●◇◆★☆→←↑↓")
     font = TTFont(source)
@@ -43,9 +51,7 @@ manifest_path = root / "assets/yunlan-sans.coverage.json"
 manifest = json.loads(manifest_path.read_text()) if "--ttf-only" in sys.argv else {}
 if "--ttf-only" not in sys.argv:
     manifest["characters"], manifest["woff2Hash"] = build_font(root / "assets/yunlan-sans.woff2", paths, "woff2")
-cocos = root / "cocos/assets/scripts"
 manifest["ttfCharacters"], manifest["ttfHash"] = build_font(
-    root / "assets/wechat/yunlan-sans.ttf",
-    [*paths, cocos / "YunlanBootstrap.ts", *sorted((cocos / "native").glob("*.js")), *sorted((cocos / "native").glob("*.ts"))],
+    root / "assets/wechat/yunlan-sans.ttf", paths,
 )
 manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")

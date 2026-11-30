@@ -1,8 +1,6 @@
 import { GEM_TYPES, QUALITY } from "./equipment.js";
 import { PETS, ARTIFACTS } from "./growth.js";
 import { FLIGHTS } from "./late-content.js";
-import { drawGrowthItem } from "./system-art.js";
-import { drawPet } from "./pet-art.js";
 
 const LABELS = {
   forge:"淬炼成功", merge:"合器升阶", quickMerge:"合器完成", gemMerge:"灵晶升阶",
@@ -49,45 +47,4 @@ export function celebrateUpgrade(g, action, args, result, before, category="equi
 export function upgradeActive(g) {
   const f=g.upgradeFx,age=f?g.visualTime-f.at:-1;
   return !!f && age>=0 && age<=f.duration;
-}
-
-export function drawUpgrade(v) {
-  const f=v.game.upgradeFx;if(!f)return;
-  const age=v.game.visualTime-f.at;if(age<0||age>f.duration)return;
-  const t=age/f.duration,c=v.ctx,x=216,y=329,color=f.color;
-  c.save();c.globalAlpha*=Math.min(1,age/.12,(f.duration-age)/.25);
-  // A short object-sized flourish, not another full-screen mask or input modal.
-  v.rect(62,190,308,277,18,"#18233a",color+"a0");
-  const glow=c.createRadialGradient(x,y,5,x,y,115);
-  glow.addColorStop(0,color+"66");glow.addColorStop(1,color+"00");
-  c.fillStyle=glow;c.fillRect(x-115,y-115,230,230);
-  for(let i=0;i<8+f.tier*3;i++) {
-    const a=i*Math.PI*2/(8+f.tier*3)+age*.5;
-    const r=t<.3?115*(1-t/.32):30+(t-.3)*125;
-    const alpha=t<.3?1:Math.max(0,1-(t-.3)/.65);
-    c.save();c.globalAlpha*=alpha;
-    const px=x+Math.cos(a)*r,py=y+Math.sin(a)*r*.72;
-    v.line({x:px-3,y:py},{x:px+3,y:py},color,1.6);
-    v.line({x:px,y:py-3},{x:px,y:py+3},"#fff5e8",1.2);c.restore();
-  }
-  const item=(px,py,size)=>{
-    if(f.petId)drawPet(v,f.petId,px,py+size/5,size/60,v.game.visualTime,f.tier);
-    else if(f.art!==undefined)drawGrowthItem(v,f.art,px,py,size,f.tier);
-    else v.gearIcon(f.icon,px,py,size,f.icon==="gem"?f.gem:color,{tier:f.tier,detail:true});
-  };
-  if(f.gather===3 && t<.3) {
-    for(let i=0;i<3;i++){
-      const a=i*Math.PI*2/3-Math.PI/2,r=76*(1-t/.3);
-      item(x+Math.cos(a)*r,y+Math.sin(a)*r*.6,43+t*70);
-    }
-  } else {
-    const burst=Math.max(0,1-Math.abs(t-.36)/.14);
-    item(x,y-Math.sin(Math.min(1,t/.8)*Math.PI)*10,102+burst*23);
-  }
-  if(f.gem&&f.icon!=="gem")v.gearIcon("gem",x+68*(1-Math.min(1,t*3)),y+32,30,f.gem,{tier:f.gemTier});
-  v.heading(f.title,x,224,22,color,"center");
-  v.text(f.name,x,414,12,"#f0e7f7","center");
-  v.text(f.delta?`武力 ${f.delta>0?"+":""}${f.delta}`:"灵韵已凝成",x,442,12,color,"center");
-  v.hotspot("upgradeFx",62,190,308,277,()=>{v.game.upgradeFx=null;});
-  c.restore();
 }

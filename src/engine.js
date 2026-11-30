@@ -1,10 +1,11 @@
 import { W, H, CLASSES, REALMS, REGIONS, STAGES, MAP_OPENERS } from "./content.js";
-import { confineCamera } from "./space.js";
+import { confineCamera, GROUND } from "./space.js";
 import { celebrateUpgrade } from "./upgrade-effects.js";
 import { placeSkillSeal } from "./skill-seals.js";
 import {
   COMBAT_BALANCE_VERSION, FIRST_ALTAR_STAGE, altarHoldTime, enemyVitality,
-  equipmentDropChance, normalEnemyDamage, BOSS_TECHNIQUES,
+  equipmentDropChance, farmingDropChance, normalEnemyDamage, BOSS_TECHNIQUES,
+  BOSS_EQUIPMENT_DROPS, CACHE_WAVES, CACHE_WAVE_INTERVAL,
 } from "./combat-balance.js";
 import { equipBestItems, socketBestGems } from "./recovery.js";
 import { initAwareness, awarenessIntent, awarenessRanges, provokeEnemy } from "./aggro.js";
@@ -14,8 +15,6 @@ import {
   beginFarming,
   fundEnemy,
   chargeFundedEnemy,
-  repeatEntryFee,
-  monsterUpkeep,
   receiveFarmItem,
   awardKillGrowth,
   finishFarming,
@@ -44,6 +43,32 @@ import {
   growthBonuses,
   growthUnlocked,
 } from "./growth.js";
+import {
+  newRunBoons,
+  cleanRunBoons,
+  drawOffer,
+  noteKill,
+  noteStage,
+  pickBoon,
+  boonEffects,
+  boonInfo,
+} from "./boons.js";
+import {
+  BURST_MAX,
+  BURST_GAIN,
+  BURST_HIT_THROTTLE,
+  BURST_DURATION,
+  BURST_BUFF,
+  PARRY_INVINCIBLE,
+  PARRY_COOLDOWN,
+  UNLEASH_RADIUS,
+  UNLEASH_DAMAGE,
+  newBurstState,
+  cleanBurstState,
+  burstActive,
+  gainBurst,
+  parryThreat,
+} from "./burst.js";
 import {
   updateGrowthCombat,
   castArtifact,
@@ -114,6 +139,7 @@ export class Game {
     this.farmRun = null;
     this.autoCastGap = 0;
     this.autoHuntClock = 0;
+    this.allowAutoHunt = true;
     this.manualMoveGrace = 0;
     if (this.profile) this.refreshStats();
   }
@@ -129,7 +155,9 @@ export class Game {
     return REGIONS[this.stage.region];
   }
   get active() {
-    return this.mode === "playing" && !this.paused && !this.uiPaused;
+    return (
+      this.mode === "playing" && !this.paused && !this.uiPaused && !this.boonOffer
+    );
   }
   emit(type, data = {}) {
     this.events.push({ type, ...data });
@@ -323,20 +351,6 @@ export class Game {
         return false;
       }
     }
-    const paid =
-      !camp &&
-      !farming &&
-      !freeEntry &&
-      this.profile.completed.includes(stageId);
-    if (paid && !checkpoint && !freeEntry) {
-      const fee = repeatEntryFee(STAGES[stageId]);
-      if (this.profile.coins < fee + monsterUpkeep(STAGES[stageId])) {
-        this.notify("灵石不足以支付重游入境与斩妖消耗，可先领取首通或主线补给");
-        return false;
-      }
-      this.profile.coins -= fee;
-      this.notify(`重游入境消耗${fee}灵石 · 斩妖另计`);
-    }
     const retryCache =
       !camp &&
       !checkpoint &&
@@ -417,7 +431,6 @@ export class Game {
     this.lastAttackKind = "";
     this.mission = {
       farm: farming,
-      paid,
       huntTarget: this.stage.type === "hunt" ? this.stage.target : null,
       kills: 0,
       elites: 0,
@@ -427,6 +440,12 @@ export class Game {
       claimed: false,
       rewarded: false,
     };
+    this.runBoons = !camp && !farming ? newRunBoons() : null;
+    this.burstState = !camp && !farming ? newBurstState() : null;
+    this.boonFx = boonEffects(this.runBoons);
+    this.boonOffer = null;
+    this.fusionBanner = null;
+    this.meteorCd = 0;
     if (farming) this.world.objects = [];
     if (challenge) {
       this.world.objects = [];
@@ -529,12 +548,20 @@ export class Game {
     this.mission.finished = cp.mission?.finished === true;
     this.mission.claimed = cp.mission?.claimed === true;
     this.mission.firstClear = cp.mission?.firstClear === true;
-    // A continuation inherits the price accepted on entry; old saves were
-    // sponsored. Loading/migrating a save is never a new paid entry.
-    this.mission.paid =
-      cp.mission?.paid === true &&
-      this.profile.completed.includes(this.stageId);
     this.mission.farm = cp.mission?.farm === true || !!this.farmRun;
+    if (this.inCamp || this.mission.farm) {
+      this.runBoons = null;
+      this.burstState = null;
+    } else {
+      this.runBoons = cleanRunBoons(cp.mission?.boons, this.profile.classId);
+      if (cp.mission?.boonOfferPending) this.runBoons.queue++;
+      this.burstState = cleanBurstState(cp.mission?.burst);
+    }
+    this.boonFx = boonEffects(this.runBoons);
+    this.boonOffer = null;
+    this.fusionBanner = this.runBoons?.fusion
+      ? { name: this.runBoons.fusion.name, life: 0 }
+      : null;
     if (cp.mission?.challenge) {
       const c = cleanChallenge(cp.mission.challenge, this.profile);
       if (!c) {
@@ -542,7 +569,6 @@ export class Game {
         this.world = makeWorld(this.stageId, true);
         this.mission.finished = false;
         this.mission.claimed = true;
-        this.mission.paid = false;
         this.enemies = [];
         this.drops = [];
         return;
@@ -551,7 +577,6 @@ export class Game {
       this.world.objects = [];
       this.world.props = [];
       this.mission.farm = false;
-      this.mission.paid = false;
       this.mission.finished = c.finished;
       this.mission.claimed = c.claimed;
       if (c.finished) this.mode = "victory";
@@ -570,7 +595,7 @@ export class Game {
       obj.done = !!saved.done;
       obj.activated = !!saved.activated;
       obj.progress = clamp(finite(saved.progress), 0, obj.type === "altar" ? altarHoldTime(this.stage) : 24);
-      obj.waves = clamp(Math.floor(finite(saved.waves)), 0, 4);
+      obj.waves = clamp(Math.floor(finite(saved.waves)), 0, CACHE_WAVES);
       obj.waveClock = clamp(finite(saved.waveClock, 6), 0, 6);
       obj.channelClock = clamp(finite(saved.channelClock, 6), 0, 6);
       if (obj.type === "escort") {
@@ -701,7 +726,18 @@ export class Game {
         hp: this.player.hp,
         stamina: this.player.stamina,
       },
-      mission: { ...this.mission },
+      mission: {
+        ...this.mission,
+        boons: this.runBoons
+          ? {
+              ...this.runBoons,
+              ranks: { ...this.runBoons.ranks },
+              fusion: this.runBoons.fusion ? { ...this.runBoons.fusion } : null,
+            }
+          : null,
+        boonOfferPending: !!this.boonOffer,
+        burst: this.burstState ? { gauge: this.burstState.gauge } : null,
+      },
       objects: this.world.objects.map((o) => ({ ...o })),
       enemies: this.enemies.filter((e) => e.hp > 0).map((e) => ({ ...e })),
       drops: this.drops.map((d) => ({ ...d })),
@@ -827,10 +863,16 @@ export class Game {
       vanguardLeader: !!options.vanguardLeader,
       trial: !!this.mission.challenge,
     };
-    if (
-      !canStand(this.world, e.x, e.y) ||
-      (peaceful && range(e, this.player) < safeRadius)
-    ) {
+    const clearSpawn = (x, y) => {
+      if (!canStand(this.world, x, y)) return false;
+      if (!peaceful) return true;
+      if (Math.hypot(x - this.player.x, y - this.player.y) < safeRadius) return false;
+      if (region !== 0) return true;
+      const { width, height } = this.world.layout;
+      return Math.abs(x) <= width / 2 - 56 && Math.abs(y) <= height / 2 - 70 &&
+        !this.enemies.some(other => other.hp > 0 && Math.hypot(x - other.x, (y - other.y) * .78) < 54);
+    };
+    if (!clearSpawn(e.x, e.y)) {
       const desired = { x: e.x, y: e.y };
       let found = false;
       for (let i = 0; i < 40; i++) {
@@ -838,10 +880,7 @@ export class Game {
           d = 30 + i * 12;
         const x = desired.x + Math.cos(a) * d,
           y = desired.y + Math.sin(a) * d;
-        if (
-          canStand(this.world, x, y) &&
-          (!peaceful || range({ x, y }, this.player) >= safeRadius)
-        ) {
+        if (clearSpawn(x, y)) {
           e.x = x;
           e.y = y;
           found = true;
@@ -866,7 +905,10 @@ export class Game {
   spawnPack(count) {
     const bearing = this.random() * TAU;
     for (let i = 0; i < count; i++) {
-      const angle = bearing + (this.random() - 0.5) * 0.9;
+      const jitter = this.random() - 0.5;
+      const angle = this.stage.region === 0
+        ? bearing + ((i + .5 + jitter * .45) / count - .5) * Math.min(TAU, count * .24)
+        : bearing + jitter * .9;
       const radius = 230 + this.random() * 85;
       this.spawn({
         x: this.player.x + Math.cos(angle) * radius,
@@ -962,7 +1004,7 @@ export class Game {
     if (f) {
       const large = f.count > 1 || f.crit;
       this.floating(`${f.crit ? "暴 " : ""}${f.damage}`, f.x / f.count, f.y / f.count,
-        large ? "#ffdb8f" : "#f8f0d2", large);
+        large ? "#ffdb8f" : "#f8f0d2", large, "damage");
       if (f.count === 1) this.texts.at(-1).enemyId = f.enemyId;
       this.frameDamage = null;
     }
@@ -1022,6 +1064,15 @@ export class Game {
           damage: this.stats.atk * 0.55,
           width: 27,
         });
+      if (this.boonFx.pierceShot)
+        this.shoot(angle, {
+          kind: "wave",
+          pierce: 8,
+          life: 0.8,
+          speed: 700,
+          damage: this.stats.atk * this.boonFx.pierceShot,
+          width: 22,
+        });
     } else
       this.shoot(angle, {
         damage: this.stats.atk * 0.7,
@@ -1052,7 +1103,9 @@ export class Game {
     }
     this.emit("swing", { style: this.profile.classId });
   }
-  lineDamage(origin, angle, length, width, damage, mark = false) {
+  lineDamage(origin, angle, length, width, damage, options = {}, back = 25) {
+    const { mark = false, forceCrit = false } =
+      typeof options === "boolean" ? { mark: options } : options;
     const dx = Math.cos(angle),
       dy = Math.sin(angle);
     for (const e of this.enemies) {
@@ -1060,8 +1113,8 @@ export class Game {
         y = e.y - origin.y,
         forward = x * dx + y * dy,
         side = Math.abs(x * dy - y * dx);
-      if (forward > -25 && forward < length && side < width + e.radius)
-        this.hitEnemy(e, damage, { angle, mark });
+      if (forward > -back && forward < length && side < width + e.radius)
+        this.hitEnemy(e, damage, { angle, mark, forceCrit });
     }
   }
   radialDamage(x, y, r, damage, slow = 0, secondary = false, mark = false) {
@@ -1070,6 +1123,34 @@ export class Game {
         this.hitEnemy(e, damage, { secondary, mark });
         e.slow = Math.max(e.slow, slow);
       }
+  }
+  chooseBoon(index) {
+    const offer = this.boonOffer;
+    if (!offer || !this.runBoons) return false;
+    const choice = offer.choices[index];
+    if (!choice) return false;
+    const info = boonInfo(choice.id);
+    const { fusion } = pickBoon(
+      this.runBoons,
+      choice.id,
+      this.profile.classId,
+    );
+    this.boonFx = boonEffects(this.runBoons);
+    this.boonOffer = null;
+    if (info)
+      this.floating(
+        `玉简 · ${info.name}`,
+        this.player.x,
+        this.player.y,
+        info.cls ? "#ffe9b0" : "#f2c96b",
+        true,
+      );
+    if (fusion) {
+      this.notify(`合道 · ${fusion.name}`, "#ffd98a");
+      this.emit("fusion", { id: fusion.id });
+      this.fusionBanner = { name: fusion.name, life: 2.2 };
+    }
+    return true;
   }
   cast(index, { automatic = false } = {}) {
     if (!this.active || ![0, 1, 2].includes(index)) return false;
@@ -1092,8 +1173,13 @@ export class Game {
         y: p.y + Math.sin(angle) * 160,
       };
     this.player.stamina -= skill.cost;
+    if (this.boonFx.staminaRefund)
+      this.player.stamina += skill.cost * this.boonFx.staminaRefund;
     this.cooldowns[index] =
-      skill.cd * (1 - this.stats.haste * 0.3) * (1 - this.stats.skillHaste);
+      skill.cd *
+      (1 - this.stats.haste * 0.3) *
+      (1 - this.stats.skillHaste) *
+      this.boonFx.skillCdMult;
     this.attackAnim = 0.55;
     this.facing = angle;
     this.lastAttackKind = "skill";
@@ -1103,64 +1189,116 @@ export class Game {
     const seals = this.profile.skillSeals[this.profile.classId][index];
     const payload = {
       id: skill.id, index, level, angle, damage,
-      target: { x: target.x, y: target.y },
+      target: { x: target.x, y: target.y, id: target.id },
       spread: 1 + this.swordIntent * 0.2 + (seals.includes("reach") ? 0.26 : 0),
       split: seals.includes("split"), relay: seals.includes("relay"), mark: seals.includes("shatter"),
     };
     this.fireSkill(payload, automatic);
-    if (seals.includes("echo"))
-      this.pendingEchoes.push({ ...payload, damage: damage * 0.5, delay: 0.46 });
+    const echoMult = Math.max(
+      seals.includes("echo") ? 0.5 : 0,
+      this.boonFx.echo,
+    );
+    if (echoMult > 0)
+      this.pendingEchoes.push({ ...payload, damage: damage * echoMult, delay: 0.46 });
     return true;
   }
   fireSkill({id, index, level, angle, damage, target, spread, split, relay, mark}, automatic, echo = false) {
     const p = this.player;
     const effectCounts = [this.projectiles.length, this.areas.length, this.effects.length];
-    if (id === "cleave")
-      for (const a of split ? [-0.48, -0.16, 0.16, 0.48] : [-0.33, 0, 0.33])
+    if (id === "cleave") {
+      const angles = split ? [-0.68, -0.41, -0.14, 0.14, 0.41, 0.68] : [-0.56, -0.28, 0, 0.28, 0.56];
+      const outer = Math.max(...angles.map(Math.abs)) + 0.33;
+      for (let k = 0; k < this.boonFx.cleaveExtra; k++)
+        angles.push((k % 2 ? -1 : 1) * (outer + 0.33 * Math.floor(k / 2)));
+      for (const a of angles)
         this.shoot(angle + a, {
           damage,
           width: 29 * spread,
+          skill: id,
+          redirects: 1,
           mark,
-          speed: 780,
+          shard: true,
+          speed: 920,
           life: 0.85,
           pierce: 18,
           boosted: true,
         });
+      if (this.boonFx.fusion === "wanjian" && !echo) {
+        const targets = this.enemies
+          .filter((e) => e.hp > 0 && e.aggro !== "return")
+          .sort((a, b) => range(a, p) - range(b, p))
+          .slice(0, 6);
+        for (let i = 0; i < 6; i++) {
+          const t = targets[i];
+          const a = t
+            ? Math.atan2(t.y - p.y, t.x - p.x)
+            : angle + (i - 2.5) * 0.28;
+          this.shoot(a, {
+            damage: damage * 0.6,
+            width: 20,
+            kind: "sword",
+            skill: id,
+            speed: 820,
+            life: 0.9,
+            pierce: 3,
+            boosted: true,
+            targetId: t?.id,
+          });
+        }
+      }
+    }
     if (id === "orbit")
       this.areas.push({
         kind: "orbit",
         x: p.x,
         y: p.y,
-        r: 140 * spread,
-        life: echo ? 2 : 7,
-        max: echo ? 2 : 7,
+        r: 140 * spread * this.boonFx.orbitScale,
+        life: (echo ? 2 : 7) + (this.boonFx.fusion === "wanjian" ? 3 : 0),
+        max: (echo ? 2 : 7) + (this.boonFx.fusion === "wanjian" ? 3 : 0),
         clock: 0,
-        damage,
+        damage: damage * this.boonFx.orbitDamage,
         mark,
         follow: true,
       });
-    if (id === "meteor")
-      for (let i = 0; i < 3; i++)
+    if (id === "meteor") {
+      const viewX = W / (2 * GROUND.sx), viewY = (this.viewportHeight || H) / (2 * GROUND.sy);
+      const { width, height } = this.world.layout;
+      const cx = clamp(target.x, this.camera.x - viewX * .18, this.camera.x + viewX * .18);
+      const cy = clamp(target.y, this.camera.y - viewY * .26, this.camera.y + viewY * .26);
+      const landings = [{ x: target.x, y: target.y }];
+      for (let row = -1; row <= 1; row++)
+        for (let col = -1; col <= 1; col++) {
+          if (!row && !col) continue;
+          const x = cx + col * viewX * .70, y = cy + row * viewY * .62 + col * 37;
+          if (Math.abs(x) < width / 2 && Math.abs(y) < height / 2)
+            landings.push({ x, y });
+        }
+      for (const [i, landing] of landings.entries())
         this.areas.push({
           kind: "meteor",
-          x: target.x + (i - 1) * 87,
-          y: target.y + (i % 2) * 60,
-          r: 105 * spread,
-          life: 1.1 + i * 0.3,
-          max: 1.1 + i * 0.3,
-          clock: 0.65 + i * 0.3,
-          damage,
+          ...landing,
+          r: 152 * spread,
+          life: 1.1 + i * 0.13,
+          max: 1.1 + i * 0.13,
+          clock: 0.49 + i * 0.13,
+          damage: damage * (i ? .62 : 1),
           mark,
           once: true,
         });
+    }
     if (id === "chain") {
       let from = p;
       const hit = new Set();
-      for (let i = 0; i < 8 + Number(relay); i++) {
+      const jumps = 8 + Number(relay) + this.boonFx.chainExtra;
+      for (let i = 0; i < jumps; i++) {
         const next = this.enemies
           .filter(
             (e) =>
-              e.hp > 0 && e.aggro !== "return" && !hit.has(e.id) && range(e, from) < (i ? 250 : 440) * spread,
+              e.hp > 0 &&
+              e.aggro !== "return" &&
+              e.id !== from.id &&
+              (!hit.has(e.id) || (this.boonFx.chainBossRepeat && e.boss)) &&
+              range(e, from) < (i ? 250 : 440) * spread,
           )
           .sort((a, b) => range(a, from) - range(b, from))[0];
         if (!next) break;
@@ -1172,24 +1310,24 @@ export class Game {
         });
         this.hitEnemy(next, damage, { mark });
         next.slow = 2;
-        hit.add(next.id);
+        if (!next.boss) hit.add(next.id);
         from = next;
       }
     }
     if (id === "storm")
       this.areas.push({
         kind: "storm",
-        x: target.x,
-        y: target.y,
-        r: 170 * spread,
+        x: clamp(target.x, this.camera.x - 110, this.camera.x + 110),
+        y: clamp(target.y, this.camera.y - 210, this.camera.y + 210),
+        r: 465 * spread * this.boonFx.stormScale,
         life: echo ? 2 : 6,
         max: echo ? 2 : 6,
         clock: 0,
-        damage,
+        damage: damage * .73,
         mark,
       });
     if (id === "judgment")
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 9 + this.boonFx.judgeExtra; i++) {
         const next =
           this.enemies[
             Math.floor(this.random() * Math.max(1, this.enemies.length))
@@ -1198,7 +1336,7 @@ export class Game {
           kind: "judgment",
           x: next.x,
           y: next.y,
-          r: 85 * spread,
+          r: 85 * spread * this.boonFx.judgeScale,
           life: 0.6 + i * 0.14,
           max: 0.6 + i * 0.14,
           clock: 0.22 + i * 0.14,
@@ -1209,29 +1347,78 @@ export class Game {
       }
     if (id === "thrust") {
       const start = { x: p.x, y: p.y };
-      this.lineDamage(start, angle, 360 * spread, 58 * spread, damage, mark);
-      this.effect("thrust", p.x, p.y, { angle, r: 350 * spread, life: 0.4, max: 0.4 });
+      const r = 360 * spread * this.boonFx.thrustScale, width = 58 * spread, back = 25;
+      this.lineDamage(start, angle, r, width, damage * this.boonFx.thrustDamage, mark, back);
+      this.effect("thrust", start.x, start.y, { angle, r, width, back, life: 0.4, max: 0.4 });
       if (!automatic) for (let i = 0; i < 9; i++)
         moveBody(this.world, p, Math.cos(angle) * 20, Math.sin(angle) * 20);
       if (!echo) p.invincible = 0.45;
     }
     if (id === "spin") {
-      this.radialDamage(p.x, p.y, 205 * spread, damage, 1.5, false, mark);
-      this.effect("spin", p.x, p.y, { r: 210 * spread, life: 0.65, max: 0.65 });
-      if (!echo) p.shield = Math.max(p.shield, this.stats.hp * 0.17);
+      const r = 360 * spread;
+      this.radialDamage(p.x, p.y, r, damage, 1.5, false, mark);
+      this.effect("spin", p.x, p.y, { r, skill: id, life: 0.8, max: 0.8 });
+      if (!echo) p.shield = Math.max(p.shield, this.stats.hp * 0.17 * this.boonFx.spinShield);
+      if (this.boonFx.spinPull) {
+        const pullR = r * 1.4;
+        for (const e of this.enemies) {
+          if (e.hp <= 0 || e.aggro === "return") continue;
+          const d = range(e, p);
+          if (d > pullR || d < 1) continue;
+          const step = Math.min(60, d);
+          moveBody(
+            this.world,
+            e,
+            ((p.x - e.x) / d) * step,
+            ((p.y - e.y) / d) * step,
+          );
+        }
+      }
+      if (this.boonFx.fusion === "fentian" && !echo) {
+        for (let i = 0; i < 3; i++)
+          this.shoot(angle + (i * TAU) / 3, {
+            damage,
+            kind: "dragon",
+            skill: id,
+            width: 48 * spread,
+            mark,
+            life: 1.05,
+            speed: 780,
+            pierce: 40,
+            boosted: true,
+          });
+        this.areas.push({
+          kind: "orbit",
+          x: p.x,
+          y: p.y,
+          r: 120 * spread,
+          life: 4,
+          max: 4,
+          clock: 0,
+          damage: damage * 0.4,
+          mark,
+          follow: true,
+        });
+      }
     }
-    if (id === "dragon")
-      for (const a of split ? [-0.3, -0.1, 0.1, 0.3] : [-0.2, 0, 0.2])
+    if (id === "dragon") {
+      const angles = split ? [-0.55, -0.33, -0.11, 0.11, 0.33, 0.55] : [-0.44, -0.22, 0, 0.22, 0.44];
+      for (let k = 0; k < this.boonFx.dragonExtra; k++)
+        angles.push((k % 2 ? -1 : 1) * (0.42 + 0.22 * Math.floor(k / 2)));
+      for (const a of angles)
         this.shoot(angle + a, {
           damage,
           kind: "dragon",
+          skill: id,
+          targetId: a === 0 ? target.id : undefined,
           width: 48 * spread,
           mark,
           life: 1.05,
-          speed: 780,
+          speed: 870,
           pierce: 40,
           boosted: true,
         });
+    }
     if (!echo && (!this.castVisual || this.visualTime-this.castVisual.at>.18 || index>=this.castVisual.index)) {
       for(const f of this.effects)if(f.type==="castEcho")f.life=0;
       this.effect("castEcho", p.x, p.y, { style:this.profile.classId, hero:this.cls.hero,
@@ -1282,6 +1469,7 @@ export class Game {
       this.inCamp ||
       this.farmRun ||
       this.mission?.finished ||
+      !this.allowAutoHunt ||
       !this.profile?.settings?.autoHunt
     )
       return;
@@ -1433,6 +1621,104 @@ export class Game {
       max: 0.4,
     });
     this.emit("dodge");
+    this.tryParry();
+    return true;
+  }
+  // 凌波破招: a dodge inside a threat window refunds burst gauge, extends
+  // invincibility, and counterattacks the nearest enemy with a forced crit.
+  tryParry() {
+    const b = this.burstState;
+    if (!b || b.parryClock > 0) return false;
+    if (!parryThreat(this.player, this.hazards, this.projectiles, this.enemies))
+      return false;
+    b.parryClock = PARRY_COOLDOWN;
+    this.player.invincible = Math.max(
+      this.player.invincible,
+      PARRY_INVINCIBLE,
+    );
+    gainBurst(b, BURST_GAIN.parry * this.boonFx.burstGain);
+    this.floating("凌波破招", this.player.x, this.player.y, "#f2ecff", true);
+    this.emit("parry");
+    const cls = this.profile.classId;
+    if (cls === "thunder") {
+      for (const t of this.enemies
+        .filter((e) => e.hp > 0 && e.aggro !== "return")
+        .sort((a, b) => range(a, this.player) - range(b, this.player))
+        .slice(0, 3)) {
+        this.effect("lightning", this.player.x, this.player.y, {
+          tx: t.x,
+          ty: t.y,
+          life: 0.22,
+          max: 0.22,
+        });
+        this.hitEnemy(t, this.stats.atk * 1.8, { forceCrit: true });
+      }
+    } else {
+      const t = this.nearest(420);
+      if (!t) return true;
+      const angle = Math.atan2(
+        t.y - this.player.y,
+        t.x - this.player.x,
+      );
+      if (cls === "spear") {
+        this.effect("thrust", this.player.x, this.player.y, {
+          angle,
+          r: 260,
+          width: 30,
+          back: 25,
+          life: 0.3,
+          max: 0.3,
+        });
+        this.lineDamage(this.player, angle, 260, 30, this.stats.atk * 2.4, {
+          forceCrit: true,
+        });
+      } else
+        this.shoot(angle, {
+          kind: "sword",
+          damage: this.stats.atk * 2.2,
+          pierce: 6,
+          speed: 760,
+          life: 0.8,
+          forceCrit: true,
+        });
+    }
+    return true;
+  }
+  unleash() {
+    const b = this.burstState;
+    if (
+      !b ||
+      !this.active ||
+      this.inCamp ||
+      this.farmRun ||
+      b.active > 0 ||
+      b.gauge < BURST_MAX
+    )
+      return false;
+    b.gauge = 0;
+    b.active = BURST_DURATION + this.boonFx.burstExtra;
+    this.hitstop = Math.max(this.hitstop, 0.25);
+    this.shake = Math.max(this.shake, 0.35);
+    this.effect("unleash", this.player.x, this.player.y, {
+      r: UNLEASH_RADIUS,
+      life: 0.4,
+      max: 0.4,
+    });
+    this.radialDamage(
+      this.player.x,
+      this.player.y,
+      UNLEASH_RADIUS,
+      this.stats.atk * UNLEASH_DAMAGE,
+    );
+    for (const s of this.projectiles)
+      if (s.owner === "enemy" && range(s, this.player) < UNLEASH_RADIUS)
+        s.life = 0;
+    this.hazards = this.hazards.filter(
+      (h) => !(h.delay > 0 && range(h, this.player) < UNLEASH_RADIUS),
+    );
+    this.collectNearby(true);
+    this.floating("剑意无双", this.player.x, this.player.y, "#ffd98a", true);
+    this.emit("unleash");
     return true;
   }
   usePotion() {
@@ -1481,7 +1767,7 @@ export class Game {
           alarm.push(other);
         }
   }
-  hitEnemy(e, raw, { angle = null, secondary = false, mark = false } = {}) {
+  hitEnemy(e, raw, { angle = null, secondary = false, mark = false, shard = false, forceCrit = false } = {}) {
     if (e.hp <= 0) return;
     if (e.aggro === "return") return;
     const idle = e.aggro === "idle";
@@ -1498,10 +1784,20 @@ export class Game {
       }
       return;
     }
-    const crit = this.random() < this.stats.crit;
+    const burstOn = burstActive(this.burstState);
+    const crit =
+      forceCrit ||
+      this.random() <
+        this.stats.crit + this.boonFx.critBonus + (burstOn ? BURST_BUFF.crit : 0);
     let damage = Math.max(
       1,
-      Math.round(raw * (crit ? 1.75 : 1) * (0.94 + this.random() * 0.12)),
+      Math.round(
+        raw *
+          (crit ? this.boonFx.critMult : 1) *
+          (burstOn ? BURST_BUFF.damage : 1) *
+          (this.player.shield > 0 ? this.boonFx.furyDamage : 1) *
+          (0.94 + this.random() * 0.12),
+      ),
     );
     if (e.boss && e.phase === 1)
       damage = Math.min(damage, Math.max(0, e.hp - e.maxHP * 0.48));
@@ -1519,6 +1815,10 @@ export class Game {
       }
     }
     this.recordDamage(e, damage, crit);
+    if (this.burstState && this.burstState.hitClock <= 0) {
+      gainBurst(this.burstState, BURST_GAIN.hit * this.boonFx.burstGain);
+      this.burstState.hitClock = BURST_HIT_THROTTLE;
+    }
     this.burst(e.x, e.y, crit ? "#ffd791" : this.cls.color, crit ? 7 : 4);
     if (this.stats.leech)
       this.player.hp = Math.min(
@@ -1531,6 +1831,37 @@ export class Game {
       this.shake = Math.max(this.shake, 0.055);
     }
     this.emit("impact", { crit });
+    if (shard && this.random() < this.boonFx.shardChance) {
+      const t = this.enemies
+        .filter((n) => n.hp > 0 && n.id !== e.id && n.aggro !== "return")
+        .sort((a, b) => range(a, e) - range(b, e))[0];
+      if (t)
+        this.shoot(Math.atan2(t.y - e.y, t.x - e.x), {
+          x: e.x,
+          y: e.y,
+          kind: "sword",
+          skill: "cleave",
+          damage: this.stats.atk * 0.35,
+          speed: 720,
+          life: 0.8,
+          pierce: 1,
+          width: 18,
+        });
+    }
+    if (crit && this.random() < this.boonFx.meteorChance && this.meteorCd <= 0) {
+      this.meteorCd = 1.5;
+      this.areas.push({
+        kind: "meteor",
+        x: e.x,
+        y: e.y,
+        r: 105,
+        life: 1.1,
+        max: 1.1,
+        clock: 0.65,
+        damage: this.stats.atk * 1.2,
+        once: true,
+      });
+    }
     growthHit(this, e, damage, crit, secondary);
     if (e.hp <= 0 && !e.defeated) this.kill(e);
   }
@@ -1576,15 +1907,6 @@ export class Game {
         this.farmStopReason = "预算不足，已停止";
         return;
       }
-    } else if (this.mission.paid) {
-      const fee = monsterUpkeep(this.stage, e);
-      if (this.profile.coins < fee) {
-        e.hp = 1;
-        this.paused = true;
-        this.notify("灵石不足，已暂停重游 · 可归宗整装");
-        return;
-      }
-      this.profile.coins -= fee;
     }
     e.defeated = true;
     e.hp = 0;
@@ -1605,6 +1927,24 @@ export class Game {
     this.comboClock = 2;
     this.maxCombo = Math.max(this.combo, this.maxCombo);
     growthKill(this, e);
+    if (this.runBoons) noteKill(this.runBoons, e);
+    if (this.burstState)
+      gainBurst(
+        this.burstState,
+        (e.elite || e.boss ? BURST_GAIN.elite : BURST_GAIN.kill) *
+          this.boonFx.burstGain,
+      );
+    if (this.boonFx.killBlast) {
+      const kb = this.boonFx.killBlast;
+      this.effect("seal", e.x, e.y, {
+        r: kb.r,
+        life: 0.5,
+        max: 0.5,
+        color: kb.color,
+      });
+      this.burst(e.x, e.y, kb.color, 10, 1.2);
+      this.radialDamage(e.x, e.y, kb.r, this.stats.atk * kb.damage, 0, true);
+    }
     this.profile.stats.kills++;
     if (this.mission.challenge)
       recordProgressionKill(this.profile, e, this.stageId, false);
@@ -1706,11 +2046,19 @@ export class Game {
         item: makeStarterWeapon(this.profile, this.random),
         starterWeapon,
       });
-    } else if (roll < equipmentDropChance(e)) {
-      const item = makeItem(this.profile, this.random, this.stageId, {
-        boss: e.boss || e.elite,
-      });
-      this.drop(e.x, e.y, "item", { item });
+    } else {
+      const farming = this.mission.farm || this.farmRun;
+      const chance = farming ? farmingDropChance(e) : equipmentDropChance(e);
+      if (roll < chance) {
+        const item = makeItem(this.profile, this.random, this.stageId, {
+          boss: e.boss || e.elite,
+        });
+        this.drop(e.x, e.y, "item", { item });
+        if (e.boss && !farming && BOSS_EQUIPMENT_DROPS > 1)
+          this.drop(e.x + 24, e.y - 12, "item", {
+            item: makeItem(this.profile, this.random, this.stageId, { boss: true }),
+          });
+      }
     }
     if (e.elite || this.random() < 0.17)
       this.drop(e.x + 16, e.y + 10, "ore", { amount: e.elite ? 3 : 1 });
@@ -1773,7 +2121,8 @@ export class Game {
         const ore = 2 + item.tier * 3;
         p.ore += ore;
         p.coins += 7 + item.level * 2;
-        this.floating("自动分解 · 玄铁+" + ore, drop.x, drop.y, "#bad1a6");
+        this.floating(`+玄铁${ore} +灵石${7 + item.level * 2}`, drop.x, drop.y, "#f2c96b");
+        this.emit("salvage", { x: drop.x, y: drop.y });
       } else {
         const vault = p.inventory.length >= 120,
           destination = vault ? p.vault : p.inventory;
@@ -2166,10 +2515,10 @@ export class Game {
     const guards = this.enemies.filter((e) => e.hp > 0 && e.goalId === o.id);
     if (o.done) return { text: "已开启 · 已计入历练", ratio: 1, guards };
     if (!o.activated) return { text: "靠近引出守卫", ratio: 0, guards };
-    if (o.waves < 4)
+    if (o.waves < CACHE_WAVES)
       return {
-        text: `守卫${o.waves || 1}/4波 · 余${guards.length}名`,
-        ratio: ((o.waves || 1) / 4) * 0.85,
+        text: `守卫${o.waves || 1}/${CACHE_WAVES}波 · 余${guards.length}名`,
+        ratio: ((o.waves || 1) / CACHE_WAVES) * 0.85,
         guards,
       };
     if (guards.length)
@@ -2307,7 +2656,7 @@ export class Game {
         : [],
       waypoint =
         target?.activated &&
-        (s.type === "rift" || target.waves >= 4) &&
+        (s.type === "rift" || target.waves >= CACHE_WAVES) &&
         guards.length
           ? guards[0]
           : target,
@@ -2416,7 +2765,7 @@ export class Game {
     if (
       s.type === "hunt" &&
       (m.captainsSpawned || 0) < 1 + Math.floor(s.region / 2) &&
-      m.kills >= 28 + (m.captainsSpawned || 0) * 30
+      m.kills >= 20 + (m.captainsSpawned || 0) * 20
     ) {
       const captain = this.spawn({ elite: true, pack: true });
       if (captain) {
@@ -2443,7 +2792,7 @@ export class Game {
       ) {
         o.activated = true;
         o.waves = 1;
-        o.waveClock = 6;
+        o.waveClock = CACHE_WAVE_INTERVAL;
         o.channelClock = 6;
         if (o.type === "elite")
           this.spawn({ elite: true, x: o.x, y: o.y - 50, goalId: o.id });
@@ -2456,17 +2805,17 @@ export class Game {
               goalId: o.id,
             });
       }
-      if (o.type === "cache" && o.activated && o.waves < 4) {
+      if (o.type === "cache" && o.activated && o.waves < CACHE_WAVES) {
         o.waveClock -= dt;
         if (o.waveClock <= 0) {
-          o.waveClock = 6;
+          o.waveClock = CACHE_WAVE_INTERVAL;
           o.waves++;
           for (let i = 0; i < 3; i++)
             this.spawn({
               x: o.x + (i - 1) * 80,
               y: o.y - 110,
               goalId: o.id,
-              elite: o.waves === 4 && i === 1,
+              elite: o.waves === CACHE_WAVES && i === 1,
             });
         }
       }
@@ -2477,6 +2826,7 @@ export class Game {
         o.progress = Math.min(hold, o.progress + dt * (blocked ? 0.45 : 1));
         if (o.progress >= hold) {
           o.done = true;
+          if (this.runBoons) noteStage(this.runBoons);
           this.effect("seal", o.x, o.y, { r: 130, life: 1.5, max: 1.5 });
           this.notify("灵灯已净化，寻找下一盏");
           this.profile.cultivation += 25;
@@ -2485,7 +2835,7 @@ export class Game {
       if (
         ["cache", "rift"].includes(o.type) &&
         o.activated &&
-        (o.type !== "cache" || o.waves >= 4) &&
+        (o.type !== "cache" || o.waves >= CACHE_WAVES) &&
         d < 88 &&
         !this.enemies.some((e) => e.hp > 0 && e.goalId === o.id)
       ) {
@@ -2504,6 +2854,7 @@ export class Game {
         }
         if (o.progress > (o.type === "rift" ? 16 : 1.5)) {
           o.done = true;
+          if (this.runBoons) noteStage(this.runBoons);
           this.profile.coins += 45 + this.stageId * 3;
           this.drop(o.x, o.y, "item", {
             item: makeItem(this.profile, this.random, this.stageId, {
@@ -2925,6 +3276,7 @@ export class Game {
         );
       }
       // A light separation keeps a crowd readable without expensive world physics.
+      if (this.stage.region === 0) continue;
       for (const other of this.enemies)
         if (
           other.id < e.id &&
@@ -2944,6 +3296,7 @@ export class Game {
           }
         }
     }
+    if (this.stage.region === 0) this.separateCourtyardEnemies(dt);
     this.enemies = this.enemies.filter(
       (e) =>
         e.hp > 0 &&
@@ -2954,6 +3307,27 @@ export class Game {
           e.guardFor ||
           range(e, this.player) < 1050),
     );
+  }
+  separateCourtyardEnemies(dt) {
+    const enemies = this.enemies;
+    for (let i = 0; i < enemies.length; i++) {
+      const a = enemies[i];
+      if (a.hp <= 0) continue;
+      for (let j = i + 1; j < enemies.length; j++) {
+        const b = enemies[j];
+        if (b.hp <= 0 || (a.aggro !== "chase" && b.aggro !== "chase")) continue;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const gap = 17 + (a.radius ?? 18) + (b.radius ?? 18);
+        if (Math.abs(dx) >= gap || Math.abs(dy) * .78 >= gap) continue;
+        const distance = Math.hypot(dx, dy * .78);
+        if (distance >= gap) continue;
+        const step = Math.min(98, (gap - distance) * 5) * dt * .5;
+        const x = distance > .01 ? dx / distance * step : step;
+        const y = distance > .01 ? dy / distance * step : 0;
+        if (!a.boss && a.windup <= 0) moveBody(this.world, a, -x, -y);
+        if (!b.boss && b.windup <= 0) moveBody(this.world, b, x, y);
+      }
+    }
   }
   updateProjectiles(dt) {
     for (const shot of this.projectiles) {
@@ -2993,8 +3367,27 @@ export class Game {
           Math.hypot(e.x - from.x - vx * t, e.y - from.y - vy * t) <
           e.radius + shot.width
         ) {
-          this.hitEnemy(e, shot.damage, { angle: shot.angle, mark: shot.mark });
+          const { x, y, hp } = e;
+          this.hitEnemy(e, shot.damage, { angle: shot.angle, mark: shot.mark, shard: shot.shard, forceCrit: shot.forceCrit });
+          if (shot.skill && e.hp < hp)
+            this.effect("skillContact", x, y, {
+              angle: shot.angle, r: shot.width, tier: shot.tier,
+              color: shot.kind === "dragon" ? "#ffb26b" : "#9af0c4", life: 0.24, max: 0.24,
+            });
           shot.hits.push(e.id);
+          if (shot.redirects > 0 && shot.hits.length < shot.pierce) {
+            const next = this.enemies
+              .filter(n => n.hp > 0 && !shot.hits.includes(n.id) && n.aggro !== "return" &&
+                range(n, e) > 55 && range(n, e) < 270)
+              .sort((a, b) => range(a, e) - range(b, e))[0];
+            if (next) {
+              shot.redirects--;
+              shot.x = from.x + vx * t;
+              shot.y = from.y + vy * t;
+              shot.angle = Math.atan2(next.y - shot.y, next.x - shot.x);
+              break;
+            }
+          }
           if (shot.kind === "orb" && shot.boosted) {
             const next = this.enemies.find(
               (n) => n.hp > 0 && n.id !== e.id && range(n, e) < 160,
@@ -3026,9 +3419,57 @@ export class Game {
         a.x = this.player.x;
         a.y = this.player.y;
       }
+      if (a.kind === "storm" && this.boonFx.fusion === "leiyu") {
+        a.fusionClock = (a.fusionClock ?? 0.2) - dt;
+        if (a.fusionClock <= 0) {
+          a.fusionClock = 0.45;
+          const inside = this.enemies
+            .filter((e) => e.hp > 0 && e.aggro !== "return" && range(e, a) < a.r * 1.3)
+            .sort((x, y) => range(x, a) - range(y, a));
+          const t = inside[Math.floor(this.random() * inside.length)];
+          if (t) {
+            this.areas.push({
+              kind: "judgment",
+              x: t.x,
+              y: t.y,
+              r: 85,
+              life: 0.6,
+              max: 0.6,
+              clock: 0.22,
+              damage: a.damage * 0.8,
+              mark: a.mark,
+              once: true,
+            });
+            for (const n of inside.filter((e) => e !== t).slice(0, 2)) {
+              this.effect("lightning", t.x, t.y, {
+                tx: n.x,
+                ty: n.y,
+                life: 0.4,
+                max: 0.4,
+              });
+              this.hitEnemy(n, a.damage * 0.5, { mark: a.mark });
+            }
+          }
+        }
+      }
       if (a.clock <= 0 && !a.done) {
         this.radialDamage(a.x, a.y, a.r, a.damage, a.kind === "storm" ? 1 : 0, false, a.mark);
         a.clock = a.kind === "orbit" ? 0.52 : 0.65;
+        if (a.kind === "storm" && this.boonFx.stormBolts > 0) {
+          const inside = this.enemies
+            .filter((e) => e.hp > 0 && e.aggro !== "return" && range(e, a) < a.r)
+            .sort((x, y) => range(x, a) - range(y, a))
+            .slice(0, this.boonFx.stormBolts);
+          for (const e of inside) {
+            this.effect("lightning", e.x, e.y - 220, {
+              tx: e.x,
+              ty: e.y,
+              life: 0.35,
+              max: 0.35,
+            });
+            this.hitEnemy(e, a.damage * 0.6, { mark: a.mark });
+          }
+        }
         if (a.once) {
           a.done = true;
           this.effect(a.kind, a.x, a.y, { r: a.r, life: 0.55, max: 0.55 });
@@ -3073,6 +3514,26 @@ export class Game {
     this.visualTime += dt;
     for (const n of this.notices) n.life -= dt;
     this.notices = this.notices.filter((n) => n.life > 0);
+    if (this.fusionBanner) {
+      this.fusionBanner.life -= dt;
+      if (this.fusionBanner.life <= 0 && this.fusionBanner.name !== this.runBoons?.fusion?.name)
+        this.fusionBanner = null;
+      else if (this.fusionBanner.life <= 0) this.fusionBanner.life = 0;
+    }
+    if (
+      !this.boonOffer &&
+      this.runBoons?.queue > 0 &&
+      !this.inCamp &&
+      !this.farmRun &&
+      this.mode === "playing"
+    ) {
+      this.runBoons.queue--;
+      const choices = drawOffer(this.runBoons, this.profile, this.random);
+      if (choices.length) {
+        this.boonOffer = { choices };
+        this.emit("boonOffer");
+      }
+    }
     const pending = this.profile?.farming.pending;
     if (
       this.mode !== "home" &&
@@ -3098,7 +3559,31 @@ export class Game {
     updateGrowthCombat(this, dt);
     p.invincible = Math.max(0, p.invincible - dt);
     p.dodge = Math.max(0, p.dodge - dt);
-    p.stamina = Math.min(this.stats.stamina, p.stamina + dt * this.stats.regen);
+    const burstOn = burstActive(this.burstState);
+    if (this.burstState) {
+      const b = this.burstState;
+      b.hitClock = Math.max(0, b.hitClock - dt);
+      b.parryClock = Math.max(0, b.parryClock - dt);
+      if (b.active > 0) {
+        b.active -= dt;
+        if (b.active <= 0) {
+          b.active = 0;
+          this.emit("unleashEnd");
+        }
+      }
+      if (
+        b.active <= 0 &&
+        b.gauge >= BURST_MAX &&
+        this.allowAutoHunt &&
+        this.profile?.settings?.autoHunt &&
+        this.nearest(300)
+      )
+        this.unleash();
+    }
+    p.stamina = Math.min(
+      this.stats.stamina,
+      p.stamina + dt * this.stats.regen * (burstOn ? BURST_BUFF.regen : 1),
+    );
     this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
     this.traitClock = Math.max(0, this.traitClock - dt);
     if (this.dodgeCharges < 2) {
@@ -3109,7 +3594,10 @@ export class Game {
       }
     } else this.dodgeRecharge = 0;
     this.potionCooldown = Math.max(0, this.potionCooldown - dt);
-    this.cooldowns = this.cooldowns.map((c) => Math.max(0, c - dt));
+    this.cooldowns = this.cooldowns.map((c) =>
+      Math.max(0, c - dt * (burstOn ? BURST_BUFF.cdRate : 1)),
+    );
+    this.meteorCd = Math.max(0, (this.meteorCd || 0) - dt);
     this.autoCastGap = Math.max(0, (this.autoCastGap || 0) - dt);
     this.autoHunt(dt);
     let mx = this.move.x,
@@ -3172,7 +3660,11 @@ export class Game {
     this.updateSkillEchoes(dt);
     this.attackClock -= dt;
     if (this.attackClock <= 0) {
-      this.attackClock = 0.78 * (1 - this.stats.haste) / (1 + this.swordIntent * 0.32);
+      this.attackClock =
+        (0.78 * (1 - this.stats.haste)) /
+        (1 + this.swordIntent * 0.32) /
+        (1 + (this.player.shield > 0 ? this.boonFx.furyHaste : 0)) /
+        (1 + (burstOn ? BURST_BUFF.haste : 0));
       this.autoAttack();
     }
     this.spawnClock -= dt;

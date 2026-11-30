@@ -1,7 +1,13 @@
-// The rules, balance, save migrations and approved layout have one source.
-// Platform entry points are deliberately excluded from the Creator runtime.
+// Bundled into cocos/assets/scripts/generated/GameRuntime.ts by
+// scripts/sync-cocos.mjs. Only cc-free shared modules live here; all drawing
+// is native retained-mode under cocos/assets/scripts/game/.
 export { Game, W, H, REALMS } from '../src/engine.js';
-export { View } from '../src/render.js';
 export { AudioMixer } from '../src/audio.js';
 export { cleanProfile } from '../src/profile.js';
-export { portraitPoint } from '../src/portrait-motion.js';
+export { project, unproject, GROUND } from '../src/space.js';
+export { enemyActorIndex, castLift, swordSpriteRotation, mountedFlight, portraitPoint } from '../src/visual-data.js';
+export { QUALITY, GEM_TYPES } from '../src/equipment.js';
+export { MAP_OPENERS } from '../src/content.js';
+export { TITLES } from '../src/late-content.js';
+export { altarHoldTime } from '../src/combat-balance.js';
+export { range, clamp } from '../src/world.js';

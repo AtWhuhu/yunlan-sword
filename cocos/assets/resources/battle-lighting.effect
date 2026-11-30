@@ -17,15 +17,148 @@ CCEffect %{
       blendState:
         targets:
         - { blend: true, blendSrc: src_alpha, blendDst: one_minus_src_alpha, blendDstAlpha: one_minus_src_alpha }
-  - name: light
+  - name: plaza
     passes:
     - vert: battle-vs:vert
-      frag: light-fs:frag
+      frag: plaza-fs:frag
+      depthStencilState: { depthTest: false, depthWrite: false }
+      rasterizerState: { cullMode: none }
+      properties:
+        plazaUv: { value: [0, 0, 1, 1] }
+        plazaView: { value: [0, 0, 432, 935] }
+  - name: prop
+    passes:
+    - vert: battle-vs:vert
+      frag: prop-fs:frag
       depthStencilState: { depthTest: false, depthWrite: false }
       rasterizerState: { cullMode: none }
       blendState:
         targets:
-        - { blend: true, blendSrc: src_alpha, blendDst: one, blendSrcAlpha: zero, blendDstAlpha: one }
+        - { blend: true, blendSrc: src_alpha, blendDst: one_minus_src_alpha, blendDstAlpha: one_minus_src_alpha }
+      properties:
+        propParams: { value: [0.0039, 0.0039, 0, 0] }
+  - name: jade-arena
+    passes:
+    - vert: battle-vs:vert
+      frag: arena-fs:frag
+      depthStencilState: { depthTest: false, depthWrite: false }
+      rasterizerState: { cullMode: none }
+      blendState:
+        targets:
+        - { blend: true, blendSrc: src_alpha, blendDst: one_minus_src_alpha, blendDstAlpha: one_minus_src_alpha }
+      properties:
+        arenaUv: { value: [0, 0, 1, 1] }
+        arenaView: { value: [0, 0, 0, 0] }
+        arenaBounds: { value: [1280, 1280, 0, 0] }
+}%
+
+CCProgram arena-fs %{
+  precision highp float;
+  in highp vec2 uv0;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+  uniform JadeArena { vec4 arenaUv; vec4 arenaView; vec4 arenaBounds; };
+
+  vec3 sampleStone(vec2 tileUv) {
+    // Clamp slightly inside the sub-rect so bilinear filtering never bleeds across tile edges.
+    vec2 u = clamp(tileUv, vec2(0.002), vec2(0.998));
+    return texture(cc_spriteTexture, arenaUv.xy + u * arenaUv.zw).rgb;
+  }
+
+  vec4 frag () {
+    vec2 p = (uv0 - arenaUv.xy) / arenaUv.zw;
+    vec2 world = arenaView.xy + (p - .5) * arenaView.zw;
+
+    // Seamless full-screen infinite-canvas hand-painted celadon-jade flagstones.
+    // Cross-fade tile edges into a half-tile offset sample so tile seams disappear completely.
+    vec2 tileSize = vec2(440., 440.);
+    vec2 st = world / tileSize;
+    vec2 tileUv = fract(st);
+    vec2 offsetUv = fract(st + vec2(0.5, 0.5));
+    vec2 edgeW = smoothstep(0.0, 0.16, tileUv) * smoothstep(1.0, 0.84, tileUv);
+    float blend = edgeW.x * edgeW.y;
+    vec3 stoneA = sampleStone(tileUv);
+    vec3 stoneB = sampleStone(offsetUv);
+    vec3 stone = mix(stoneB, stoneA, blend);
+    vec3 col = stone;
+
+    // Subtle directional sunlit relief from the painted stone's own luminance gradient.
+    float h0 = dot(stone, vec3(0.28, 0.58, 0.14));
+    vec2 dUvA = fract(st - vec2(0.004, 0.004));
+    vec2 dUvB = fract(st + vec2(0.5 - 0.004, 0.5 - 0.004));
+    float hL = dot(mix(sampleStone(dUvB), sampleStone(dUvA), blend), vec3(0.28, 0.58, 0.14));
+    float bevel = clamp((h0 - hL) * 1.4, -0.08, 0.08);
+    col += vec3(bevel * 1.05, bevel * 1.0, bevel * 0.85);
+
+    // Soft organic morning-sunlight dappling across the open battlefield (no sharp shapes).
+    float sunWave = sin(world.x * 0.0032 + sin(world.y * 0.0026) * 1.3)
+                  * cos(world.y * 0.0029 - world.x * 0.0018);
+    float warmth = smoothstep(-0.6, 0.7, sunWave);
+    col *= mix(vec3(0.94, 0.98, 0.99), vec3(1.05, 1.04, 0.97), warmth);
+
+    // Gentle airy brightness lift so purple enemies and vivid opaque skill VFX read cleanly everywhere.
+    col = mix(col, vec3(0.95, 0.97, 0.93), 0.12);
+
+    // Very soft edge framing vignette (top/bottom depth without any walls or box borders).
+    float edgeDist = length((p - vec2(0.5, 0.48)) * vec2(0.85, 1.05));
+    col *= 1.0 - smoothstep(0.55, 1.05, edgeDist) * 0.09;
+
+    return vec4(col, 1.);
+  }
+}%
+
+CCProgram plaza-fs %{
+  precision highp float;
+  in highp vec2 uv0;
+  uniform Plaza { vec4 plazaUv; vec4 plazaView; };
+
+  vec4 frag () {
+    vec2 screen = (uv0 - plazaUv.xy) / plazaUv.zw;
+    vec2 p = (screen - vec2(.5, .46)) * plazaView.zw;
+    float depth = 1.0 + p.y / plazaView.w * 1.03;
+    vec2 stone = p / depth / vec2(101., 65.) + plazaView.xy;
+    float row = floor(stone.y);
+    stone.x += mod(row, 2.) * .5;
+    vec2 cell = floor(stone);
+    vec2 f = fract(stone);
+    vec2 side = min(f, 1.0 - f);
+    float seam = min(side.x, side.y);
+    float cut = min(seam, (side.x + side.y - .012) * .72);
+    float seed = fract(sin(dot(mod(cell, 127.), vec2(41.7, 113.2))) * 13758.54);
+    vec3 sun = seed < .41 ? vec3(.96, .76, .48) :
+      seed < .79 ? vec3(1., .83, .55) : vec3(.98, .72, .46);
+    vec3 color = sun;
+    if (f.x > .93 || f.y > .88) color = sun * vec3(.85, .74, .72);
+    if (f.x < .04 || f.y < .064) color = mix(sun, vec3(1., .94, .70), .72);
+    color = mix(vec3(.48, .32, .30), color, smoothstep(.008, .019, cut));
+    float edge = length((screen - vec2(.5, .55)) * vec2(1.43, 1.));
+    float shade = smoothstep(.58, .59, edge) * .10 + smoothstep(.68, .91, edge) * .21;
+    color = mix(color, vec3(.52, .33, .50), shade);
+    return vec4(color, 1.0);
+  }
+}%
+
+CCProgram prop-fs %{
+  precision mediump float;
+  in highp vec2 uv0;
+  in mediump vec4 color;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+  uniform Prop { vec4 propParams; };
+
+  vec4 frag () {
+    vec4 art = texture(cc_spriteTexture, uv0);
+    vec2 sx = vec2(propParams.x, 0.), sy = vec2(0., propParams.y);
+    float near = min(min(texture(cc_spriteTexture, uv0 + sx).a, texture(cc_spriteTexture, uv0 - sx).a),
+      min(texture(cc_spriteTexture, uv0 + sy).a, texture(cc_spriteTexture, uv0 - sy).a));
+    float value = dot(art.rgb, vec3(.27, .62, .11));
+    vec3 dark = vec3(.28, .36, .33), mid = vec3(.39, .55, .38), light = vec3(.65, .74, .45);
+    vec2 cell = floor(uv0 * 4.);
+    float foliage = (1. - step(1., cell.y)) * (1. - step(2., cell.x));
+    vec3 stone = mix(vec3(.43, .39, .40), vec3(.72, .65, .59), step(.39, value));
+    vec3 tones = mix(stone, value < .27 ? dark : value < .49 ? mid : light, foliage);
+    return vec4(mix(vec3(.20, .18, .26), tones, smoothstep(.18, .69, near)), art.a) * color;
+  }
 }%
 
 CCProgram battle-vs %{
@@ -63,17 +196,15 @@ CCProgram terrain-fs %{
     vec2 end = start + tile - texel;
     vec2 uv = clamp(uv0, start, end);
     vec3 albedo = texture(cc_spriteTexture, uv).rgb;
-    float hx = heightAt(min(uv + vec2(texel.x * 1.6, 0.0), end))
-      - heightAt(max(uv - vec2(texel.x * 1.6, 0.0), start));
-    float hy = heightAt(min(uv + vec2(0.0, texel.y * 1.6), end))
-      - heightAt(max(uv - vec2(0.0, texel.y * 1.6), start));
-    vec2 grain = (uv - start) / tile * 6.2831853;
-    float detail = sin(dot(grain, vec2(41.0, 17.0))) * sin(dot(grain, vec2(-13.0, 53.0)));
-    vec3 normal = normalize(vec3(-hx * 7.5 + detail * 0.11, -hy * 7.5 - detail * 0.07, 1.0));
-    float lambert = max(0.0, dot(normal, normalize(vec3(terrainParams.zw, 0.78))));
-    vec3 ambient = vec3(0.54, 0.61, 0.68);
-    vec3 sun = vec3(0.65, 0.53, 0.35);
-    return vec4(albedo * (ambient + sun * lambert) * (1.0 + detail * 0.045), 1.0) * color;
+    vec2 towardLight = texel * terrainParams.zw * 2.6;
+    float bevel = heightAt(clamp(uv - towardLight, start, end)) - heightAt(clamp(uv + towardLight, start, end));
+    float value = dot(albedo, vec3(0.28, 0.57, 0.15));
+    float chroma = clamp((albedo.g - albedo.r) * 1.3 + .23, 0.0, 1.0);
+    float lit = .79 + step(-.05, bevel) * .15 + step(.065, bevel) * .16;
+    vec3 stone = mix(vec3(.72, .65, .46), vec3(.51, .66, .43), chroma);
+    vec3 surface = stone * (0.75 + floor(value * 7.0) / 7.0 * .49) * lit;
+    float ink = step(.13, abs(bevel)) * (1.0 - step(.43, value));
+    return vec4(mix(surface, vec3(.23, .25, .30), ink * .58), 1.0) * color;
   }
 }%
 
@@ -85,21 +216,7 @@ CCProgram shadow-fs %{
   layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
 
   vec4 frag () {
-    float silhouette = texture(cc_spriteTexture, uv0).a;
-    return vec4(0.027, 0.046, 0.086, silhouette * color.a);
-  }
-}%
-
-CCProgram light-fs %{
-  precision mediump float;
-  in highp vec2 uv0;
-  in mediump vec4 color;
-
-  vec4 frag () {
-    vec2 p = uv0 * 2.0 - 1.0;
-    float r2 = dot(p, p);
-    float falloff = (0.63 * exp(-r2 * 3.6) + 0.37 * exp(-r2 * 18.0))
-      * (1.0 - smoothstep(0.55, 1.0, r2));
-    return vec4(mix(color.rgb, vec3(1.0, 0.98, 0.91), 0.25 * exp(-r2 * 12.0)), falloff * color.a);
+    float silhouette = step(.56, texture(cc_spriteTexture, uv0).a);
+    return vec4(.16, .15, .25, silhouette * color.a);
   }
 }%

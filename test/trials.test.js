@@ -12,7 +12,6 @@ import {
 import { cleanProfile } from "../src/profile.js";
 import { makeItem, SLOTS } from "../src/equipment.js";
 import { seeded } from "../src/world.js";
-import { View } from "../src/render.js";
 function fixture(level = 24) {
   const g = new Game(null, seeded(9791));
   g.start();
@@ -69,8 +68,7 @@ test("daily gating is per theme and Beijing date, survives reloads and blocks ba
   const snapshot = JSON.stringify(restored);
   assert.ok(claimChallenge(restored, next, t + 2000).error);
   assert.equal(JSON.stringify(restored), snapshot);
-});
-test("thirty tower floors are sequential, reward once, and old floors stay rewardless even without receipts", () => {
+});test("thirty tower floors are sequential, reward once, and old floors stay rewardless even without receipts", () => {
   const p = fixture().profile;
   assert.ok(newChallenge(p, "tower", 2).error);
   for (let floor = 1; floor <= 30; floor++) {
@@ -87,8 +85,7 @@ test("thirty tower floors are sequential, reward once, and old floors stay rewar
   assert.equal(result.practice, true);
   assert.deepEqual(result.rewards, {});
   assert.equal(JSON.stringify(p), before);
-});
-test("three real arena waves exclude normal campaign, coin, core and equipment rewards across save and victory", () => {
+});test("three real arena waves exclude normal campaign, coin, core and equipment rewards across save and victory", () => {
   const g = fixture(),
     p = g.profile,
     oldCompleted = [...p.completed],
@@ -132,8 +129,7 @@ test("three real arena waves exclude normal campaign, coin, core and equipment r
   assert.ok(resumed.returnCamp());
   assert.equal(resumed.stageId, 23);
   assert.ok(resumed.inCamp);
-});
-test("arena enemies beyond normal cleanup distance persist and cannot be skipped by running to a corner", () => {
+});test("arena enemies beyond normal cleanup distance persist and cannot be skipped by running to a corner", () => {
   const g = fixture();
   g.beginTrial("daily", "flight");
   g.updateMission(3);
@@ -159,8 +155,7 @@ test("arena enemies beyond normal cleanup distance persist and cannot be skipped
   resumed.start();
   assert.equal(resumed.enemies.length, 12);
   assert.ok(resumed.enemies.every((e) => e.trial));
-});
-test("fifth tower floor uses real boss half-health guard mechanics and surviving actors persist", () => {
+});test("fifth tower floor uses real boss half-health guard mechanics and surviving actors persist", () => {
   const g = fixture();
   g.profile.progression.tower.best = 4;
   assert.ok(g.beginTrial("tower", 5).ok);
@@ -194,8 +189,7 @@ test("fifth tower floor uses real boss half-health guard mechanics and surviving
   saved.updateMission(0.1);
   assert.equal(saved.profile.progression.tower.best, 5);
   assert.equal(saved.drops.length, 0);
-});
-test("challenge deaths and reloads never manufacture first-clear or material rewards", () => {
+});test("challenge deaths and reloads never manufacture first-clear or material rewards", () => {
   const g = fixture(),
     p = g.profile,
     q = structuredClone(p.progression);
@@ -218,8 +212,7 @@ test("challenge deaths and reloads never manufacture first-clear or material rew
   assert.equal(resumed.profile.progression.ink, q.ink);
   assert.equal(resumed.profile.completed.length, 23);
   assert.ok(resumed.beginTrial("daily", "meridian").ok);
-});
-test("locked or malformed challenge checkpoints do not turn into paid campaign victories", () => {
+});test("locked or malformed challenge checkpoints do not turn into paid campaign victories", () => {
   const g = fixture(3),
     raw = g.toSave();
   raw.checkpoint.mission.challenge = {
@@ -237,31 +230,4 @@ test("locked or malformed challenge checkpoints do not turn into paid campaign v
   assert.equal(resumed.profile.completed.length, 2);
   assert.ok(resumed.beginTrial("daily", "flight").error);
 });
-test("daily and tower UI give actual start, result, replay and safe-return actions", () => {
-  const g = fixture(),
-    noop = () => {},
-    gradient = { addColorStop() {} };
-  const ctx = new Proxy(
-      {
-        measureText: (t) => ({ width: String(t).length * 7 }),
-        createLinearGradient: () => gradient,
-        createRadialGradient: () => gradient,
-      },
-      { get: (o, k) => (k in o ? o[k] : noop) },
-    ),
-    v = new View({ getContext: () => ctx }, g);
-  v.open("progression");
-  v.lateTab = "trials";
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "dailyflight"));
-  v.trialTab = "tower";
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "towerStart"));
-  assert.ok(g.beginTrial("tower", 1).ok);
-  v.close();
-  clearWaves(g);
-  v.draw();
-  assert.ok(v.buttons.some((b) => b.id === "trialAgain"));
-  assert.ok(v.buttons.some((b) => b.id === "trialBook"));
-  assert.ok(v.buttons.some((b) => b.id === "trialCamp"));
-});
+

@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const root = path.resolve(__dirname, "../..");
-const projectPath = path.join(root, "wechat");
+const projectPath = path.join(root, "cocos", "build", "wechatgame");
 const config = JSON.parse(fs.readFileSync(path.join(projectPath, "project.config.json")));
 const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"))).version;
 const action = process.argv[2] || "check";
@@ -28,7 +28,7 @@ function inspect(directory) {
 (async () => {
   if (!["check", "upload", "preview"].includes(action)) throw Error("Use check, upload or preview");
   if (config.compileType !== "game" || !/^wx[0-9a-f]{16}$/.test(config.appid))
-    throw Error("Configure a registered mini game AppID in wechat/project.config.json");
+    throw Error("Configure a registered mini game AppID in cocos/build/wechatgame/project.config.json");
   fs.accessSync(path.join(projectPath, "game.js"));
   const total = inspect(projectPath);
   const game = JSON.parse(fs.readFileSync(path.join(projectPath, "game.json")));

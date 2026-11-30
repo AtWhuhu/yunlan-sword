@@ -107,6 +107,11 @@ function go(target, radius = 48, force = false) {
   g.setMove(Math.cos(a), Math.sin(a));
 }
 for (let frame = 0; frame < 20 * 60 * minutes; frame++) {
+  if (g.boonOffer) {
+    g.chooseBoon(0);
+    continue;
+  }
+  g.unleash();
   if (g.mode === "dead") {
     attempts++;
     console.error(

@@ -307,9 +307,9 @@ export const STAGES = REGIONS.flatMap((r, region) =>
         [300, 450, 650, 850, 1050, 1200, 1400, 1700][index],
       target:
         type === "hunt"
-          ? 160 + region * 44
+          ? 48 + region * 12
           : type === "survive"
-            ? 110 + region * 8
+            ? 65 + region * 5
             : type === "boss"
               ? 1
               : type === "altar"

@@ -17,6 +17,8 @@ async function copy(from,to) {
 await rm('cocos/assets/bundles',{recursive:true,force:true});
 const mappings={
   world:{props:'assets/wechat/cloudwake-props.png',terrain:'assets/wechat/cloudwake-ground.jpg',
+    sunriseCamp:'assets/wechat/cloudwake-sunrise-camp.jpg',sunriseForge:'assets/wechat/cloudwake-sunrise-forge.jpg',
+    sunriseStone:'assets/wechat/cloudwake-sunrise-stone.jpg',xianxiaRoute:'assets/wechat/cloudwake-xianxia-route.jpg',
     cloudwakeRooms:'assets/wechat/cloudwake-rooms.jpg',cloudwakeSpells:'assets/wechat/cloudwake-spells.png',
     cloudwakeSkills:'assets/wechat/cloudwake-skills.png',cloudwakeSkillOutlines:'assets/wechat/cloudwake-skill-outlines.png',
     cloudwakeHub:'assets/wechat/cloudwake-hub.jpg',cloudwakeIcons:'assets/wechat/cloudwake-icons.png',cloudwakeIconOutlines:'assets/wechat/cloudwake-icon-outlines.png'},
@@ -44,7 +46,7 @@ for(const name of ['world','characters','sound']) {
       compressionType:{wechatgame:'subpackage'},isRemoteBundle:false}},null,2)+'\n');
 }
 await mkdir('cocos/assets/scripts/generated',{recursive:true});
-await build({entryPoints:['scripts/cocos-runtime.mjs'],bundle:true,format:'esm',target:'es2020',
+await build({entryPoints:['scripts/cocos-runtime.mjs'],bundle:true,format:'esm',target:'es2020',minifySyntax:true,minifyWhitespace:true,
   outfile:'cocos/assets/scripts/generated/GameRuntime.ts',metafile:true,
   banner:{js:'// @ts-nocheck\n// Generated from src/: npm run cocos:sync. Do not edit.'}}).then(async result=>{
   const inputs={};
