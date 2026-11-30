@@ -239,10 +239,15 @@ export function movementHintModel(g, ui) {
 }
 export function noticesModel(g, ui) {
   const battle = g.mode === "playing" && !ui.panel && !ui.itemId;
-  const top = battle ? dockY(ui) - 42 : 188;
-  return g.notices.slice(battle ? -1 : 0, battle ? undefined : 2).map((n, i) => ({
+  const stageBanner = g.region && g.stage ? `${g.region.name} · ${g.stage.name}` : "";
+  const source = battle
+    ? g.notices.slice(-1)
+    : g.notices.filter((n) => !stageBanner || n.text !== stageBanner).slice(-2);
+  const menuBottom = (ui.viewportHeight || 800) - (ui.topPad || 0) - (ui.bottomPad || 0) - 68;
+  const top = battle ? dockY(ui) - 42 : Math.max(720, menuBottom);
+  return source.map((n, i) => ({
     text: n.text, color: n.color, alpha: Math.min(1, n.life * 2),
-    w: Math.min(394, measure(n.text, 11) + 38), y: top + i * 32,
+    w: Math.min(394, measure(n.text, 11) + 38), y: battle ? top + i * 32 : top - i * 32,
   }));
 }
 export function dialogModel(g, ui) {

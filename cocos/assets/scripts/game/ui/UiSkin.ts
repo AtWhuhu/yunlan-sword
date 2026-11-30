@@ -125,9 +125,10 @@ export function createUiSkin(): UiSkin {
   const texture = new Texture2D();
   texture.reset({ width: W, height: H, format: Texture2D.PixelFormat.RGBA8888 });
   let x = 0, y = 0, shelf = 0;
+  const pad = 2;
   const sorted = [...SHAPES].sort((a, b) => b[2] - a[2]);
   for (const [name, w, h, fill] of sorted) {
-    if (x + w > W) { x = 0; y += shelf; shelf = 0; }
+    if (x + w + pad > W) { x = 0; y += shelf; shelf = 0; }
     for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
       const [r, g, b, a] = fill(px / (w - 1), py / (h - 1));
       const i = ((y + py) * W + x + px) * 4;
@@ -135,15 +136,17 @@ export function createUiSkin(): UiSkin {
     }
     const frame = new SpriteFrame();
     frame.texture = texture;
-    frame.rect = new Rect(x, y, w, h);
+    // Inset 1px inside solid's 4x4 white texels so bilinear filtering never
+    // samples transparent/dark atlas padding when stretched full-screen.
+    frame.rect = name === 'solid' ? new Rect(x + 1, y + 1, w - 2, h - 2) : new Rect(x, y, w, h);
     frame.packable = false;
     // 9-slice insets: keep the rounded corner / border region fixed.
-    const inset = name === 'circleBtn' || name === 'circleSelected' ? 0 :
+    const inset = name === 'circleBtn' || name === 'circleSelected' || name === 'solid' ? 0 :
       Math.min(name === 'plate' ? 20 : 14, Math.floor(Math.min(w, h) * 0.3));
     frame.insetTop = inset; frame.insetBottom = inset;
     frame.insetLeft = inset; frame.insetRight = inset;
     out[name] = { frame };
-    x += w; shelf = Math.max(shelf, h);
+    x += w + pad; shelf = Math.max(shelf, h + pad);
   }
   texture.uploadData(pixels);
   (out as any).atlas = texture;
