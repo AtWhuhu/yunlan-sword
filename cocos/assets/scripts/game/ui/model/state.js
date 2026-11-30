@@ -42,7 +42,7 @@ export class UiState {
     this.battleGearOpen = false; this.battleSkillsOpen = false;
     this.battleMoreOpen = false;
     this.worldTouch = null; this.drawerTouch = null;
-    this.bagTouch = null;
+    this.bagTouch = null; this.boonTouch = null;
     this.worldPointer = null; this.joystick = null;
     this.recovery = null; this.upgrades = null;
   }
@@ -116,7 +116,7 @@ export class UiState {
   }
   releaseInputs() {
     this.joystick = null; this.worldPointer = null; this.worldTouch = null;
-    this.drawerTouch = null; this.bagTouch = null; this.keys.clear();
+    this.drawerTouch = null; this.bagTouch = null; this.boonTouch = null; this.keys.clear();
     this.game.setMove(0, 0); this.game.moveTarget = null;
   }
   // battle-view.js closeBattleDrawer + toggle()

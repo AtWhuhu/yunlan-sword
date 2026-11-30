@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Game } from "../src/engine.js";
 import { UiState, createMirror } from "../cocos/assets/scripts/game/ui/model/state.js";
-import { pointerDown, pointerMove, pointerUp } from "../cocos/assets/scripts/game/ui/model/input.js";
+import { pointerDown, pointerMove, pointerUp, pointerCancel } from "../cocos/assets/scripts/game/ui/model/input.js";
 import { BAG_COLUMNS, BAG_PAGE_SIZE, bagModel, navModel } from "../cocos/assets/scripts/game/ui/model/menus.js";
 import {
   hudModel, objectiveModel, dockModel, gearDrawerModel, skillsModel, moreModel,
@@ -76,6 +76,33 @@ test("tap above open drawer closes it without hitting a hotspot", () => {
   ui.toggleDrawer("more");
   pointerDown(ui, 3, 216, 100);
   assert.equal(ui.battleMoreOpen, false);
+});
+test("draft gestures tilt without selecting or steering, while a released tap selects once", () => {
+  const { g, ui } = setup();
+  g.enter(0);
+  g.boonOffer = { choices: [] };
+  let picks = 0;
+  ui.registerHotspot({ id: "boon1", x: 150, y: 240, w: 132, h: 350, action: () => picks++ });
+  pointerDown(ui, 1, 170, 280);
+  pointerMove(ui, 1, 244, 375);
+  assert.equal(ui.boonTouch.x, 244);
+  assert.equal(ui.boonTouch.y, 375);
+  assert.equal(ui.worldTouch, null);
+  pointerUp(ui, 1);
+  assert.equal(picks, 0);
+  pointerDown(ui, 2, 218, 400);
+  pointerCancel(ui, 2);
+  pointerUp(ui, 2);
+  assert.equal(picks, 0);
+  pointerDown(ui, 3, 220, 410);
+  assert.equal(picks, 0);
+  pointerUp(ui, 3);
+  pointerUp(ui, 3);
+  assert.equal(picks, 1);
+  pointerDown(ui, 4, 222, 412);
+  g.boonOffer = { choices: [] };
+  pointerUp(ui, 4);
+  assert.equal(picks, 1);
 });
 test("modal routing blocks background hotspots and keeps an item detail paused", () => {
   const { g, ui } = setup();

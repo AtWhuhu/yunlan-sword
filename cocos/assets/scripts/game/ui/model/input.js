@@ -3,12 +3,18 @@
 // `screenToWorld` is injected (scene.js pos/unproject equivalent).
 import { battleDockY } from "./layout.js";
 import { bagPages, BAG_GRID_TOP, BAG_GRID_BOTTOM } from "./menus.js";
+import { boonDraftActive } from "./hud.js";
 
 const DRAG_START_RADIUS = 4, DRAG_STEER_RADIUS = 6;
 
 export function pointerDown(v, id, x, y) {
   y -= v.contentOffset();
   const hit = v.hit(x, y);
+  if (boonDraftActive(v.game, v)) {
+    if (!v.boonTouch && /^boon[0-2]$/.test(hit?.id || ""))
+      v.boonTouch = { id, card: hit.id, offer: v.game.boonOffer, startX: x, startY: y, x, y, dragged: false };
+    return;
+  }
   if (v.panel === "bag" && !v.dialog && !v.itemId && y >= BAG_GRID_TOP && y < BAG_GRID_BOTTOM && (!hit || /^item\d+$/.test(hit.id))) {
     if (!v.bagTouch) v.bagTouch = { id, x, y, dx: 0, dy: 0, action: hit?.action };
     return;
@@ -27,6 +33,14 @@ export function pointerDown(v, id, x, y) {
 }
 export function pointerMove(v, id, x, y) {
   y -= v.contentOffset();
+  if (boonDraftActive(v.game, v)) {
+    const t = v.boonTouch;
+    if (t?.id === id && t.offer === v.game.boonOffer) {
+      t.x = x; t.y = y;
+      t.dragged ||= Math.hypot(x - t.startX, y - t.startY) > DRAG_START_RADIUS;
+    }
+    return;
+  }
   if (v.bagTouch?.id === id) {
     v.bagTouch.dx = x - v.bagTouch.x;
     v.bagTouch.dy = y - v.bagTouch.y;
@@ -57,6 +71,15 @@ export function pointerMove(v, id, x, y) {
   v.hover = v.hit(x, y)?.id || "";
 }
 export function pointerUp(v, id) {
+  if (v.boonTouch?.id === id) {
+    const t = v.boonTouch;
+    v.boonTouch = null;
+    if (boonDraftActive(v.game, v) && t.offer === v.game.boonOffer && !t.dragged) {
+      const hit = v.hit(t.x, t.y);
+      if (hit?.id === t.card) hit.action?.();
+    }
+    return;
+  }
   if (v.bagTouch?.id === id) {
     const { dx, dy, action } = v.bagTouch;
     v.bagTouch = null;
@@ -77,6 +100,7 @@ export function pointerUp(v, id) {
   if (v.worldPointer === id) v.worldPointer = null;
 }
 export function pointerCancel(v, id) {
+  if (v.boonTouch?.id === id) v.boonTouch = null;
   if (v.bagTouch?.id === id) v.bagTouch = null;
   if (v.worldTouch?.id === id) {
     v.worldTouch = null; v.game.setMove(0, 0); v.game.moveTarget = null;

@@ -91,6 +91,24 @@ const lacquer: Fill = (u, v) => {
   c[3] *= 1 - smooth(-.01, .006, d);
   return c;
 };
+const holoFace = (top: string, bottom: string, bevelLight: string, bevelDark: string): Fill => {
+  const a = hex(top), b = hex(bottom), light = hex(bevelLight), dark = hex(bevelDark);
+  return (u, v) => {
+    const edge = -chamfer(u, v, .075, .012);
+    const marble = .5 + .5 * Math.sin(34 * (u + v) + 2.4 * Math.cos(25 * (u - v)));
+    const reflection = Math.max(0, 1 - Math.hypot(u - .5, (v - .10) * 1.25) / .7);
+    let fill = mix(a, b, (v < .60 ? v / .60 : (1 - v) / .40) * .8 + marble * .14);
+    fill = mix(fill, light, reflection * .20);
+    if (edge < .048) fill = [...gold(edge, u, v, .048)];
+    const inner = Math.min(u - .042, 1 - u - .042, v - .034, 1 - v - .034);
+    if (inner > -.012 && inner < .016) {
+      const lit = (u + v < 1) !== (inner > 0);
+      fill = mix(fill, lit ? light : dark, .85);
+    }
+    fill[3] *= smooth(-.005, .008, edge);
+    return fill;
+  };
+};
 const recess: Fill = (u, v) => {
   const d = -chamfer(u, v, .105, .015);
   const glow = Math.max(0, 1 - Math.hypot((u - .5) * 1.8, (v - .52) * 1.55));
@@ -132,8 +150,9 @@ const SHAPES: [string, number, number, Fill][] = [
   ['lacquer', 96, 96, lacquer],
   ['recess', 64, 64, recess],
   ['draftRays', 96, 96, rays],
-  ['draftSheen', 32, 64, (u, v) => [255, 236, 174,
-    106 * (1 - smooth(.025, .15, Math.abs(u - .2 - v * .6)))]],
+  ['holoJade', 96, 128, holoFace('#235f56', '#112e38', '#a4d3a4', '#1a2b28')],
+  ['holoAmber', 96, 128, holoFace('#694421', '#2f2424', '#e8b978', '#382117')],
+  ['holoViolet', 96, 128, holoFace('#5c4779', '#231c3e', '#d4aadf', '#291a35')],
   ['circleBtn', 64, 64, circleBtn],
   ['circle', 64, 64, (u, v) => [255, 255, 255, Math.round(255 * (1 - smooth(0.94, 1.0, Math.hypot(u - 0.5, v - 0.5) * 2)))]],
   ['circleLine', 64, 64, (u, v) => {
@@ -194,7 +213,7 @@ export function createUiSkin(): UiSkin {
     frame.rect = new Rect(x, y, w, h);
     frame.packable = false;
     // 9-slice insets: keep the rounded corner / border region fixed.
-    const inset = ['recess', 'draftRays', 'draftSheen'].includes(name) ? 0 :
+    const inset = name.startsWith('holo') || name === 'recess' || name === 'draftRays' ? 0 :
       Math.min(name === 'lacquer' || name === 'foil' ? 28 : 14, Math.floor(Math.min(w, h) * 0.3));
     frame.insetTop = inset; frame.insetBottom = inset;
     frame.insetLeft = inset; frame.insetRight = inset;

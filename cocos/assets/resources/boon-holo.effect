@@ -1,0 +1,91 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: holo-vs:vert
+      frag: holo-fs:frag
+      depthStencilState: { depthTest: false, depthWrite: false }
+      rasterizerState: { cullMode: none }
+      blendState:
+        targets:
+        - { blend: true, blendSrc: src_alpha, blendDst: one_minus_src_alpha, blendDstAlpha: one_minus_src_alpha }
+      properties:
+        atlasRect: { value: [0, 0, 1, 1] }
+        optics: { value: [0.5, 0.5, 0.75, 0.55] }
+}%
+
+CCProgram holo-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out highp vec2 uv0;
+  out mediump vec4 color;
+
+  vec4 vert () {
+    uv0 = a_texCoord;
+    color = a_color;
+    return cc_matViewProj * vec4(a_position, 1.0);
+  }
+}%
+
+CCProgram holo-fs %{
+  precision highp float;
+  in highp vec2 uv0;
+  in mediump vec4 color;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+  uniform Holo { vec4 atlasRect; vec4 optics; };
+
+  vec3 spectrum (float t) {
+    vec3 a = vec3(255., 23., 68.) / 255.;
+    vec3 b = vec3(255., 145., 0.) / 255.;
+    vec3 c = vec3(255., 234., 0.) / 255.;
+    vec3 d = vec3(0., 230., 118.) / 255.;
+    vec3 e = vec3(0., 176., 255.) / 255.;
+    vec3 f = vec3(213., 0., 249.) / 255.;
+    t = fract(t) * 6.;
+    if (t < 1.) return mix(a, b, t);
+    if (t < 2.) return mix(b, c, t - 1.);
+    if (t < 3.) return mix(c, d, t - 2.);
+    if (t < 4.) return mix(d, e, t - 3.);
+    if (t < 5.) return mix(e, f, t - 4.);
+    return mix(f, a, t - 5.);
+  }
+
+  float fleck (vec2 p, vec2 center, float tile) {
+    float r = length(mod(p, tile) - tile * center);
+    return .8 * (1. - smoothstep(2., 3., r));
+  }
+
+  vec3 hardLight (vec3 base, vec3 layer) {
+    return mix(2. * base * layer, 1. - 2. * (1. - base) * (1. - layer), step(.5, layer));
+  }
+
+  vec4 frag () {
+    vec4 base = texture(cc_spriteTexture, uv0);
+    vec2 uv = (uv0 - atlasRect.xy) / atlasRect.zw;
+    vec2 px = uv * vec2(390., 568.475);
+    vec2 lens = optics.xy;
+    vec2 direction = vec2(.965926, .258819);
+    float span = dot(direction, vec2(390., 568.475) * 4.);
+    float t = .5 + dot((uv - lens) * vec2(390., 568.475), direction) / span;
+    t += (lens.x - .5) * .88 + (lens.y - .5) * .42;
+    vec3 foil = spectrum(t);
+    float streakA = 1. - smoothstep(.45, 1.35, mod(dot(px, vec2(.707107, -.707107)), 11.));
+    float streakB = 1. - smoothstep(.45, 1.35, mod(dot(px, vec2(.707107, .707107)), 11.));
+    foil = mix(foil, vec3(1.), fleck(px, vec2(.7, .65), 58.));
+    foil = mix(foil, vec3(1.), fleck(px + (lens - .5) * 48., vec2(.3, .4), 42.));
+    foil = mix(foil, vec3(1.), streakB * .3);
+    foil = mix(foil, vec3(1.), streakA * .65);
+    vec3 lit = mix(base.rgb, hardLight(base.rgb, foil), optics.z);
+
+    vec2 farCorner = max(lens, 1. - lens) * vec2(390., 568.475);
+    float r = length(px - lens * vec2(390., 568.475)) / length(farCorner);
+    float middle = optics.w * .52;
+    float glare = r < middle ? mix(.88, .22, r / middle) : .22 * (1. - clamp((r - middle) / (optics.w - middle), 0., 1.));
+    vec3 softWhite = mix(((16. * lit - 12.) * lit + 4.) * lit, sqrt(lit), step(.25, lit));
+    lit = mix(lit, softWhite, glare * .9);
+    return vec4(lit, base.a) * color;
+  }
+}%

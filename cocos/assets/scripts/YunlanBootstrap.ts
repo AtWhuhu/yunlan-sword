@@ -8,6 +8,7 @@ import { UiState } from './game/ui/model/state.js';
 import { BattleHud } from './game/ui/BattleHud';
 import { MenuLayer } from './game/ui/MenuLayer';
 import { pointerDown, pointerMove, pointerUp, pointerCancel } from './game/ui/model/input.js';
+import { boonDraftActive } from './game/ui/model/hud.js';
 import { readSave, writeSave } from './native/SaveBridge.js';
 import { BattleLayer } from './game/battle/BattleLayer';
 const { ccclass } = _decorator;
@@ -33,11 +34,18 @@ export class YunlanBootstrap extends Component {
   private menuLayer:MenuLayer|null=null;
   private uiRoot:Node|null=null;
   private camera:Camera|null=null;
+  private fitDraftPerspective() {
+    if(this.camera)this.camera.fov=2*Math.atan(this.viewportHeight/2000)*180/Math.PI;
+  }
   private clips=new Map<string,AudioClip>();
   private audioNodes:Node[]=[];
   private assets:any={error:false,headingFont:'Cloudwake Serif'};
   private loading:Label|null=null;
   private touchLocation=new Vec2();
+  private motionListening=false;
+  private motionHidden=false;
+  private motionOrigin: { beta:number; gamma:number } | null=null;
+  private motionTilt: { x:number; y:number } | null=null;
   private frameMs:number[]=[];
   private fullMs:number[]=[];
   private frameStart=0;
@@ -50,10 +58,11 @@ export class YunlanBootstrap extends Component {
         const image=await load<ImageAsset>(bundles[res.bundle],res.path,ImageAsset),texture=new Texture2D();texture.image=image;
         this.assets[key]={texture,width:image.width,height:image.height};
       }));
-      const [sans,serif,lighting,sway]=await Promise.all([
+      const [sans,serif,lighting,sway,holo]=await Promise.all([
         load<Font>(bundles.characters,'sans',Font),load<Font>(bundles.characters,'serif',Font),
         load<EffectAsset>(nativeResources,'battle-lighting',EffectAsset).catch(()=>undefined),
         load<EffectAsset>(nativeResources,'actor-sway',EffectAsset).catch(()=>undefined),
+        load<EffectAsset>(nativeResources,'boon-holo',EffectAsset).catch(()=>undefined),
       ]);
       await new Promise<void>((resolve,reject)=>bundles.sound.loadDir('',AudioClip,(error:any,clips:AudioClip[])=>{
         if(error){reject(error);return;}for(const clip of clips)this.clips.set(clip.name,clip);resolve();
@@ -71,7 +80,7 @@ export class YunlanBootstrap extends Component {
       // Design-surface origin: top-left, y-down, 0..432 x 0..viewportHeight.
       this.uiRoot=new Node('native-ui');this.uiRoot.layer=Layers.Enum.UI_2D;
       this.uiRoot.addComponent(UITransform);this.uiRoot.parent=canvasNode;
-      this.uiLayer=new BattleHud(this.uiRoot,this.assets,{sans,serif},this.uiVm,this.battle.textures,null as any);
+      this.uiLayer=new BattleHud(this.uiRoot,this.assets,{sans,serif},this.uiVm,this.battle.textures,undefined,holo);
       this.menuLayer=new MenuLayer(this.uiRoot,this.assets,{sans,serif},this.uiVm,this.battle.textures,(this.uiLayer as any).skin);
       
       this.resize();this.ready=true;this.loading?.node.destroy();this.loading=null;
@@ -105,6 +114,7 @@ export class YunlanBootstrap extends Component {
     this.viewportHeight=Math.max(H,size.height/Math.max(1,size.width)*W);
     view.setDesignResolutionSize(W,this.viewportHeight,ResolutionPolicy.SHOW_ALL);
     if(this.camera)this.camera.orthoHeight=this.viewportHeight/2;
+    this.fitDraftPerspective();
     this.uiRoot?.setPosition(-W/2,this.viewportHeight/2,0);
     if(this.uiVm){
       const wx=wxPlatform(),info=wx?.getWindowInfo?.()??wx?.getSystemInfoSync?.(),windowHeight=info?.windowHeight;
@@ -140,8 +150,32 @@ export class YunlanBootstrap extends Component {
   };
   private keyDown=(e:EventKeyboard)=>this.key(e,true);
   private keyUp=(e:EventKeyboard)=>this.key(e,false);
-  private hide=()=>{if(!this.ready)return;this.uiVm?.releaseInputs();if(this.simulation.mode==='playing'&&!this.simulation.paused)this.simulation.pause();this.persist();this.mixer.suspend();};
-  private show=()=>{if(this.ready){this.resumed=true;this.mixer.resume();}};
+  private deviceTilt=({beta,gamma}:{beta:number;gamma:number})=>{
+    if(!this.motionListening||!Number.isFinite(beta)||!Number.isFinite(gamma))return;
+    const origin=this.motionOrigin??={beta,gamma};
+    const clamp=(v:number)=>Math.max(0,Math.min(1,v));
+    const delta=(a:number,b:number)=>((a-b+540)%360)-180;
+    const tilt=this.motionTilt??={x:.5,y:.5};
+    tilt.x=clamp(.5+delta(gamma,origin.gamma)/45);tilt.y=clamp(.5+delta(beta,origin.beta)/45);
+  };
+  private resetMotion=()=>{this.motionOrigin=null;this.motionTilt=null;};
+  private syncBoonMotion(active:boolean) {
+    const wx=wxPlatform();
+    if(!wx?.startDeviceMotionListening||!wx?.stopDeviceMotionListening||!wx?.onDeviceMotionChange||!wx?.offDeviceMotionChange)return;
+    if(active===this.motionListening)return;
+    this.motionListening=active;this.resetMotion();
+    if(active){
+      wx.onDeviceMotionChange(this.deviceTilt);
+      if(wx.offDeviceOrientationChange)wx.onDeviceOrientationChange?.(this.resetMotion);
+      wx.startDeviceMotionListening({interval:'game'});
+    }else{
+      wx.offDeviceMotionChange(this.deviceTilt);
+      wx.offDeviceOrientationChange?.(this.resetMotion);
+      wx.stopDeviceMotionListening();
+    }
+  }
+  private hide=()=>{if(!this.ready)return;this.motionHidden=true;this.syncBoonMotion(false);this.uiVm?.releaseInputs();if(this.simulation.mode==='playing'&&!this.simulation.paused)this.simulation.pause();this.persist();this.mixer.suspend();};
+  private show=()=>{if(this.ready){this.motionHidden=false;this.resumed=true;this.mixer.resume();}};
   private bindInput() {
     input.on(Input.EventType.TOUCH_START,this.touchStart,this);input.on(Input.EventType.TOUCH_MOVE,this.touchMove,this);
     input.on(Input.EventType.TOUCH_END,this.touchEnd,this);input.on(Input.EventType.TOUCH_CANCEL,this.touchCancel,this);
@@ -231,7 +265,13 @@ export class YunlanBootstrap extends Component {
     if(battle){battle.clipNode.active=worldOn;if(worldOn)battle.sync(this.simulation,this.viewportHeight,dt,this.quality.lowQuality);}
     if(this.uiVm){
       this.uiVm.viewportHeight=this.viewportHeight;
-      if(this.uiLayer){this.uiLayer.enabled=this.gates.hud;this.uiLayer.update();}
+      const draft=this.gates.hud&&boonDraftActive(this.simulation,this.uiVm);
+      this.syncBoonMotion(!this.motionHidden&&draft);
+      if(this.camera){
+        const projection=draft&&!this.quality.lowQuality?Camera.ProjectionType.PERSPECTIVE:Camera.ProjectionType.ORTHO;
+        if(this.camera.projection!==projection)this.camera.projection=projection;
+      }
+      if(this.uiLayer){this.uiLayer.enabled=this.gates.hud;this.uiLayer.update(Math.min(.05,dt),this.quality.lowQuality,this.motionTilt);}
       if(this.menuLayer){this.menuLayer.enabled=this.gates.menu;this.menuLayer.update();}
     }
     this.events();
@@ -288,6 +328,7 @@ export class YunlanBootstrap extends Component {
       labels:counts.labels,perRoot,seq:leaves.map(l=>l.r+'/'+l.k+l.t+'m'+l.m)};
   }
   onDestroy() {
+    this.syncBoonMotion(false);this.uiLayer?.dispose();
     this.persist();
     input.off(Input.EventType.TOUCH_START,this.touchStart,this);input.off(Input.EventType.TOUCH_MOVE,this.touchMove,this);
     input.off(Input.EventType.TOUCH_END,this.touchEnd,this);input.off(Input.EventType.TOUCH_CANCEL,this.touchCancel,this);

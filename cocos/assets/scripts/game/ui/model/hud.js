@@ -384,6 +384,8 @@ const BOON_ART = {
 
 export const BOON_CARD = { centerY: 424, width: 134, height: 406, firstX: 76, stride: 140 };
 
+export const boonDraftActive = (g, ui) => g.mode === "playing" && !!g.boonOffer && !ui.panel && !ui.dialog && !ui.itemId;
+
 export function boonModel(g, ui) {
   const o = g.boonOffer;
   if (!o) return null;
