@@ -342,7 +342,9 @@ export class ForgeScreen {
   private gemRows: Row[] = [];
   private scene: ScnPic; private itemName: UiLabel; private itemSub: UiLabel;
   private forgePlate: UiSprite; private forgeEdge: UiSprite; private forgePedestal: UiSprite; private forgeIcon: UiIcon;
-  private forgeFlash: UiSprite; private forgePop: UiLabel; private lastForgeKey = ''; private lastForgeLv = -1;
+  private forgeFlash: UiSprite; private forgeSparks: UiSprite; private forgeFxStart = 0;
+  private forgePop: UiLabel; private lastForgeKey = ''; private lastForgeLv = -1;
+  private fxAssets: any;
   private statL: UiLabel[] = []; private cost1: UiLabel; private cost2: UiLabel;
   private forgeB: UiButton; private forgeNote: UiLabel; private pickB: UiButton;
   private sockItemBg: UiSprite; private sockItemIcon: UiIcon; private sockItemName: UiLabel; private sockItemSub: UiLabel;
@@ -351,6 +353,7 @@ export class ForgeScreen {
   private sockEmptyBg: UiSprite; private sockEmptyL: UiLabel;
   private sockHint: UiLabel; private sockNote: UiLabel; private sockB: UiButton; private sockBest: UiButton;
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
+    this.fxAssets = assets;
     this.g = grp(parent, 'forge');
     this.shell = new PanelShell(this.g.root, skin, fonts, assets, false);
     const { spr, ico, lab, hit } = this.g;
@@ -377,6 +380,8 @@ export class ForgeScreen {
     this.forgeFlash = new UiSprite(spr, skin.circle.frame, { color: '#ffd966' });
     this.forgeFlash.place(216, 374, 150, 150, .5, .5); this.forgeFlash.node.active = false;
     this.forgeIcon = new UiIcon(ico, skin, assets, 152); this.forgeIcon.node.setPosition(216, -374);
+    this.forgeSparks = new UiSprite(ico, skin.circle.frame, { color: '#ffffff' });
+    this.forgeSparks.place(216, 374, 290, 290, .5, .5); this.forgeSparks.node.active = false;
     this.forgePop = label(lab, fonts, 18, '#c86a12', 'center', true);
     this.forgePop.place(216, 316); this.forgePop.node.active = false;
     this.pickB = new UiButton(spr, skin, fonts, 'forgePick', { x: 285, y: 246, w: 122, h: 26 }, { labelParent: lab, hitParent: hit });
@@ -469,8 +474,24 @@ export class ForgeScreen {
       }
       this.lastForgeKey = itemKey;
       this.lastForgeLv = m.item.forge;
+      if (this.forgeFxStart > 0) {
+        const dt = (performance.now() - this.forgeFxStart) / 680;
+        const sheet = this.fxAssets?.vfxLevelUp || this.fxAssets?.vfxSparks;
+        if (dt >= 0 && dt < 1 && sheet?.width) {
+          const idx = Math.min(63, Math.floor(dt * 64));
+          const cell = sheet.width / 8;
+          this.forgeSparks.s.spriteFrame = frameFor(sheet, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+          this.forgeSparks.node.active = true;
+          this.forgeSparks.tint('#ffffff', Math.min(1, (1 - dt) * 1.55));
+        } else {
+          this.forgeSparks.node.active = false;
+          this.forgeFxStart = 0;
+        }
+      }
     } else {
       this.forgeFlash.node.active = false;
+      this.forgeSparks.node.active = false;
+      this.forgeFxStart = 0;
       this.forgePop.node.active = false;
       this.lastForgeKey = ''; this.lastForgeLv = -1;
     }
@@ -560,6 +581,7 @@ export class ForgeScreen {
     if (mm?.hint) this.hint.set(mm.hint); else if (m.gems?.hint) this.hint.set(m.gems.hint);
   }
   private playForgeFx(level: number) {
+    this.forgeFxStart = performance.now();
     const icon = this.forgeIcon.node;
     Tween.stopAllByTarget(icon);
     icon.setScale(new Vec3(1.26, 1.26, 1));

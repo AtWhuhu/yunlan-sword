@@ -1,0 +1,36 @@
+Sound effects and VFX flipbook sprite sheets by vinish.dev:
+- https://vinish.dev/free-sound-effects
+- https://vinish.dev/free-vfx
+
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+Included VFX flipbooks (512x512 8x8 RGBA PNG, assets/wechat/vfx/):
+- vfx-slash.png (sword_slash_arc)
+- vfx-cross.png (x_cross_slash)
+- vfx-spin.png (spin_slash)
+- vfx-thrust.png (thrust_stab)
+- vfx-lightning.png (lightning_bolt)
+- vfx-skystrike.png (sky_strike_impact)
+- vfx-fireburst.png (fire_burst)
+- vfx-crit.png (critical_hit)
+- vfx-impact.png (impact_ring)
+- vfx-lootbeam.png (loot_beam_loop)
+- vfx-levelup.png (level_up_burst)
+- vfx-sparks.png (spark_burst)
+
+Included SFX (MP3, assets/sfx-*.mp3):
+- sfx-swing.mp3 (sword_swing_light)
+- sfx-impact.mp3 (sword_hit_body)
+- sfx-crunch.mp3 (impact_heavy)
+- sfx-pack-clear.mp3 (sword_clash)
+- sfx-skill.mp3 (magic_cast)
+- sfx-combo.mp3 (spell_lightning)
+- sfx-upgrade.mp3 (levelup_chime)
+- sfx-evolve.mp3 (levelup_rank)
+- sfx-loot.mp3 (gem_pickup)
+- sfx-hurt.mp3 (punch_heavy)
+- sfx-craft.mp3 (hammer_smash)
+- sfx-victory.mp3 (victory_fanfare)
+- sfx-heal.mp3 (magic_heal)
+- sfx-dodge.mp3 (whoosh_fast)

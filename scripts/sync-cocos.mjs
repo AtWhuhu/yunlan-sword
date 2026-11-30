@@ -21,7 +21,13 @@ const mappings={
     sunriseStone:'assets/wechat/cloudwake-sunrise-stone.jpg',
     cloudwakeRooms:'assets/wechat/cloudwake-rooms.jpg',cloudwakeSpells:'assets/wechat/cloudwake-spells.png',
     cloudwakeSkills:'assets/wechat/cloudwake-skills.png',cloudwakeSkillOutlines:'assets/wechat/cloudwake-skill-outlines.png',
-    cloudwakeHub:'assets/wechat/cloudwake-hub.jpg',cloudwakeIcons:'assets/wechat/cloudwake-icons.png',cloudwakeIconOutlines:'assets/wechat/cloudwake-icon-outlines.png'},
+    cloudwakeHub:'assets/wechat/cloudwake-hub.jpg',cloudwakeIcons:'assets/wechat/cloudwake-icons.png',cloudwakeIconOutlines:'assets/wechat/cloudwake-icon-outlines.png',
+    vfxSlash:'assets/wechat/vfx/vfx-slash.png',vfxCross:'assets/wechat/vfx/vfx-cross.png',
+    vfxSpin:'assets/wechat/vfx/vfx-spin.png',vfxThrust:'assets/wechat/vfx/vfx-thrust.png',
+    vfxLightning:'assets/wechat/vfx/vfx-lightning.png',vfxSkyStrike:'assets/wechat/vfx/vfx-skystrike.png',
+    vfxFireBurst:'assets/wechat/vfx/vfx-fireburst.png',vfxCrit:'assets/wechat/vfx/vfx-crit.png',
+    vfxImpact:'assets/wechat/vfx/vfx-impact.png',vfxLootBeam:'assets/wechat/vfx/vfx-lootbeam.png',
+    vfxLevelUp:'assets/wechat/vfx/vfx-levelup.png',vfxSparks:'assets/wechat/vfx/vfx-sparks.png'},
   characters:{actors:'assets/wechat/cloudwake-actors.png',heroes:'assets/wechat/cloudwake-combat-heroes.png',bosses:'assets/wechat/bosses.png',
     cloudwakeGrowth:'assets/wechat/cloudwake-growth.png',cloudwakeGrowthOutlines:'assets/wechat/cloudwake-growth-outlines.png',
     cloudwakeGems:'assets/wechat/cloudwake-gems.png',cloudwakeGemOutlines:'assets/wechat/cloudwake-gem-outlines.png',cloudwakeHeroes:'assets/wechat/cloudwake-heroes.png'},
@@ -37,7 +43,7 @@ for(const name of (await readdir('assets')).filter(p=>p.endsWith('.mp3')))
   await copy('assets/'+name,'cocos/assets/bundles/sound/'+name);
 for(const [source,name] of [['assets/wechat/cloudwake-serif.ttf','serif.ttf'],['assets/wechat/yunlan-sans.ttf','sans.ttf']])
   await copy(source,'cocos/assets/bundles/characters/'+name);
-for(const [source,name] of [['assets/FONT-LICENSE.txt','FONT-LICENSE.txt'],['assets/CLOUDWAKE-FONT-LICENSE.txt','CLOUDWAKE-FONT-LICENSE.txt']])
+for(const [source,name] of [['assets/FONT-LICENSE.txt','FONT-LICENSE.txt'],['assets/CLOUDWAKE-FONT-LICENSE.txt','CLOUDWAKE-FONT-LICENSE.txt'],['assets/VINISH-ASSET-LICENSE.txt','VINISH-ASSET-LICENSE.txt']])
   await copy(source,'cocos/assets/bundles/characters/'+name);
 for(const name of ['world','characters','sound']) {
   await mkdir('cocos/assets/bundles/'+name,{recursive:true});
