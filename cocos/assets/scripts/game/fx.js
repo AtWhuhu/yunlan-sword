@@ -17,6 +17,13 @@ function solid(list, tex, x, y, w, h, rot, color, alpha, layer) {
   if (layer) p.layer = layer;
   list.push(p);
 }
+function flipbook(list, image, x, y, size, t, rot = 0, color = '#ffffff', alpha = 1, plain = true, height = size) {
+  if (alpha <= 0.01 || size <= 0 || height <= 0) return;
+  const index = clamp(Math.floor(clamp(t, 0, 0.9999) * 64), 0, 63);
+  const p = { tex: 'atlas', x, y, w: size, h: height, rot: rot || 0, color, alpha: Math.min(1, alpha), frame: { image, cols: 8, index } };
+  if (plain) p.plain = true;
+  list.push(p);
+}
 // rgba hex + alpha byte suffix, like legacy "color + 'aa'".
 function tint(color, a) {
   return { color, alpha: a };
@@ -201,23 +208,29 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       castEchoPrims(prims, f, t, pos, brightArena);
       continue;
     }
-    if (f.type === 'lightning')
+    if (f.type === 'lightning') {
       lightning(prims, pos(f.x, f.y, 34), pos(f.tx, f.ty, 32), g.visualTime, color, fade);
-    else if (f.type === 'thrust') {
+      const to = pos(f.tx, f.ty, 16);
+      flipbook(prims, 'vfxLightning', to.x, to.y - 42, 138, t, 0, '#ffffff', Math.min(1, fade * 1.25), true);
+      flipbook(prims, 'vfxImpact', to.x, to.y, 92, t, 0, '#d8b4ff', fade * 0.9, true);
+    } else if (f.type === 'thrust') {
       thrustPrims(prims, f, pos, color, fade);
+      const end = pos(f.tx, f.ty, 22), start = pos(f.x, f.y, 22);
+      const ang = Math.atan2(end.y - start.y, end.x - start.x);
+      flipbook(prims, 'vfxThrust', (start.x + end.x) * 0.5, (start.y + end.y) * 0.5, Math.max(120, Math.hypot(end.x - start.x, end.y - start.y) * 1.15), t, ang, '#ffffff', Math.min(1, fade * 1.25), true, 128);
     } else if (f.type === 'spin') {
       const rx = f.r * GROUND.sx, ry = f.r * GROUND.sy;
       if (brightArena && f.skill === 'spin') {
         const ringAlpha = Math.min(1, fade * 1.25);
-        // Double-layered flowing spirit-fire ring + sacred formation seal + orbiting ember sparks (no chunky hooks).
+        // Volumetric vinish fire bursts around the blazing ring + spinning slash + sacred formation seal.
         const pulse = 0.96 + 0.06 * Math.sin(t * 14);
-        solid(prims, 'flameRing', p.x, p.y, rx * 2.04 * pulse, ry * 2.04 * pulse, 0, '#ffffff', ringAlpha, 'ground');
-        solid(prims, 'flameRing', p.x, p.y, rx * (1.28 + t * 0.56), ry * (1.28 + t * 0.56), 0, '#ffe08a', fade * 0.72, 'ground');
+        solid(prims, 'flameRing', p.x, p.y, rx * 2.04 * pulse, ry * 2.04 * pulse, 0, '#ffffff', ringAlpha * 0.85, 'ground');
         solid(prims, 'runeSeal', p.x, p.y, rx * 1.18, ry * 1.18, 0, '#ffcf6e', fade * 0.62, 'ground');
-        for (let i = 0; i < 6; i++) {
-          const a = t * 6.5 + (i * TAU) / 6;
-          const ox = p.x + Math.cos(a) * rx * 0.88, oy = p.y - 6 + Math.sin(a) * ry * 0.88;
-          solid(prims, 'impactSlash', ox, oy, 28, 28, a, '#ffe284', fade * 0.92);
+        flipbook(prims, 'vfxSpin', p.x, p.y - 8, rx * 2.25, t, 0, '#ffbb66', ringAlpha, true, ry * 2.25);
+        for (let i = 0; i < 4; i++) {
+          const a = t * 4.2 + (i * TAU) / 4;
+          const ox = p.x + Math.cos(a) * rx * 0.78, oy = p.y - 12 + Math.sin(a) * ry * 0.78;
+          flipbook(prims, 'vfxFireBurst', ox, oy, Math.max(92, rx * 0.88), (t + i * 0.14) % 1, 0, '#ffffff', Math.min(1, fade * 1.3), true);
         }
       } else {
         if (f.skill === 'spin') {
@@ -228,36 +241,42 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
           prim(prims, 'poly4', p.x, p.y, rx * 1.41, ry * 1.41, 0, '#ffd57a', fade * .72);
         }
         shockRing(prims, p.x, p.y, rx, ry, color, '#fff0c4', 3.4, fade);
+        flipbook(prims, 'vfxSpin', p.x, p.y - 10, rx * 2.1, t, 0, '#ffffff', Math.min(1, fade * 1.2), true, ry * 2.1);
         spellStamp(prims, 1, p.x, p.y - 14, rx * 1.7, ry * 1.62, t * 6, fade * .68);
       }
     } else if (f.type === 'slash') {
       const rx = (f.r || 150) * (0.74 + t * 0.28) * GROUND.sx;
       const ry = rx * GROUND.sy / GROUND.sx;
       if (brightArena) {
-        solid(prims, 'swordArc', p.x, p.y - 22, rx * 2.35, ry * 2.35, 0, '#ffffff', fade);
+        flipbook(prims, 'vfxSlash', p.x, p.y - 24, rx * 2.55, t, 0, '#ffffff', Math.min(1, fade * 1.3), true);
+        flipbook(prims, 'vfxSlash', p.x, p.y - 24, rx * 2.35, t, 0, '#d8f6ff', fade * 0.45, false);
       } else {
         prim(prims, 'crescent', p.x, p.y - 22, rx * 2.3, ry * 2.3, 0, color + '88', fade * (26 * (1 - t) + 3) / 22);
         prim(prims, 'crescent', p.x, p.y - 22, rx * 2.05, ry * 2.05, 0, '#fff4cc', fade * (10 * (1 - t) + 2) / 10);
         prim(prims, 'crescent', p.x, p.y - 22, rx * 1.9, ry * 1.9, 0, '#ffffff', fade * (3 * (1 - t) + 1) / 3);
+        flipbook(prims, 'vfxSlash', p.x, p.y - 22, rx * 2.4, t, 0, '#ffffff', fade, true);
       }
     } else if (f.type === 'skillContact') {
       if (brightArena) {
-        const s = f.r * (1.28 + t * 0.55);
+        const s = f.r * (1.35 + t * 0.55);
         solid(prims, 'disc', p.x, p.y, f.r * 1.1, f.r * 0.55, 0, '#0a2b44', fade * 0.24, 'ground');
-        solid(prims, 'impactSlash', p.x, p.y - 24, s, s, f.angle || 0, '#ffffff', fade);
-        solid(prims, 'impactSlash', p.x, p.y - 24, s * 0.68, s * 0.68, (f.angle || 0) + 0.78, '#ffe696', fade * 0.85);
+        flipbook(prims, 'vfxImpact', p.x, p.y - 16, s * 1.15, t, 0, '#ffe8a8', Math.min(1, fade * 1.15), true);
+        flipbook(prims, 'vfxCross', p.x, p.y - 26, s * 1.32, t, f.angle || 0, '#ffffff', Math.min(1, fade * 1.3), true);
       } else {
         starFlare(prims, p.x, p.y - 26, f.r * (.65 + t * .32), f.angle, f.color, fade);
         spellStamp(prims, 3, p.x, p.y, f.r * 1.7, f.r * .9, 0, fade * .63);
+        flipbook(prims, 'vfxCross', p.x, p.y - 24, f.r * 1.8, t, f.angle || 0, '#ffffff', fade, true);
       }
     } else if (['meteor', 'judgment'].includes(f.type)) {
       const rx = f.r * GROUND.sx, ry = f.r * GROUND.sy;
       if (brightArena) {
         const burst = 1.65 + t * 0.48;
         solid(prims, 'runeSeal', p.x, p.y, rx * 1.92, ry * 1.92, 0, '#ffffff', fade * 0.72, 'ground');
-        solid(prims, 'craterBurst', p.x, p.y, rx * burst, ry * burst, 0, '#ffffff', fade, 'ground');
+        solid(prims, 'craterBurst', p.x, p.y, rx * burst, ry * burst, 0, '#ffffff', fade * 0.85, 'ground');
+        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 34, rx * 2.55, t, 0, '#ffffff', Math.min(1, fade * 1.35), true);
+        flipbook(prims, 'vfxImpact', p.x, p.y - 4, rx * 2.1, t, 0, f.type === 'judgment' ? '#d8b4ff' : '#ffd88a', fade, true, ry * 2.1);
         const bw = (f.type === 'judgment' ? 30 : 42) * (1 - t * 0.68);
-        solid(prims, 'skyPillar', p.x, p.y - 140, bw * 2.5, 290, 0, '#ffffff', fade * 0.95);
+        solid(prims, 'skyPillar', p.x, p.y - 140, bw * 2.5, 290, 0, '#ffffff', fade * 0.8);
         if (f.type === 'meteor') {
           solid(prims, 'disc', p.x, p.y + 4, 48, 22, 0, '#0b2236', fade * 0.36, 'ground');
           blade(prims, p.x, p.y - 38, 116, Math.PI / 2, fade);
@@ -267,6 +286,7 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       } else {
         shockRing(prims, p.x, p.y, rx, ry, color, '#ffffffcc', 4, fade);
         spellStamp(prims, 3, p.x, p.y, rx * 1.85, ry * 1.85, 0, fade);
+        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 30, rx * 2.35, t, 0, '#ffffff', fade, true);
         const bw = (f.type === 'judgment' ? 26 : 34) * (1 - t * 0.7);
         skyBeam(prims, p.x, p.y, bw * 2.4, 260, color + '77', '#fff8dc', fade);
         if (f.type === 'meteor') blade(prims, p.x, p.y - 36, 104, Math.PI / 2, fade);
@@ -276,6 +296,7 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       const rr = (f.r || 260) * t;
       ringPrim(prims, p.x, p.y, rr * GROUND.sx, rr * GROUND.sy, color, color + '22', 7 * (1 - t) + 2);
       ringPrim(prims, p.x, p.y, rr * 0.8 * GROUND.sx, rr * 0.8 * GROUND.sy, '#ffffffcc', null, 2.6 * (1 - t) + 0.8);
+      flipbook(prims, 'vfxLevelUp', p.x, p.y - 32, Math.max(220, (f.r || 260) * 1.1), t, 0, '#fff4cf', Math.min(1, fade * 1.35), true);
     } else {
       ringPrim(prims, p.x, p.y, (f.r || 60) * (0.5 + t) * GROUND.sx, (f.r || 60) * (0.5 + t) * GROUND.sy, color, color + '18', 3.4 * (1 - t) + 1);
     }
@@ -443,9 +464,27 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
     const p = pos(particle.x, particle.y, particle.z);
     prim(prims, 'soft', p.x, p.y, particle.size * 2.3, particle.size * 2.3, 0, particle.color, Math.min(1, particle.life * 3));
   }
+  // Rare/equipment/gem loot drop beams (looping 8x8 flipbook).
+  if (g.drops && g.drops.length) {
+    let beamCount = 0;
+    for (let i = 0; i < g.drops.length && beamCount < 8; i++) {
+      const d = g.drops[i];
+      if (!d || (d.kind !== 'equip' && d.kind !== 'gem' && d.kind !== 'core')) continue;
+      const dp = pos(d.x, d.y);
+      const col = d.kind === 'core' ? '#ffcf6e' : (QUALITY[d.item?.tier ?? d.gem?.rank ?? 1]?.color || '#ffe18a');
+      flipbook(prims, 'vfxLootBeam', dp.x, dp.y - 42, 74, (g.visualTime * 1.2 + i * 0.19) % 1, 0, col, 0.92, true, 124);
+      beamCount++;
+    }
+  }
   // texts — newest first priority via pool cap.
   for (const t of capList(g.texts, MAX_TEXTS)) {
     const p = pos(t.x, t.y, t.z);
+    if (t.channel === 'damage' && (t.large || String(t.text).startsWith('暴'))) {
+      const ct = clamp(1 - t.life / (t.max || 0.7), 0, 1);
+      if (ct < 0.75) {
+        flipbook(prims, 'vfxCrit', p.x, p.y - 12, 112, ct / 0.75, 0, '#ffffff', Math.min(1, (1 - ct / 0.75) * 1.4), true);
+      }
+    }
     if (t.channel === 'skill') {
       // Legacy: dark rounded pill pinned above the hero, clamped to viewport.
       const w = Math.min(224, String(t.text).length * 14 + 24);
