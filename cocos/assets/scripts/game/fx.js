@@ -17,10 +17,32 @@ function solid(list, tex, x, y, w, h, rot, color, alpha, layer) {
   if (layer) p.layer = layer;
   list.push(p);
 }
+// Active visible frame ranges measured from the 8x8 vinish flipbooks so
+// animations snap through peak frames instead of lingering on blank tail cells.
+const FLIPBOOK_RANGE = {
+  vfxSlash: [0, 36],
+  vfxCross: [1, 34],
+  vfxSpin: [0, 38],
+  vfxThrust: [0, 36],
+  vfxLightning: [0, 32],
+  vfxSkyStrike: [0, 26],
+  vfxFireBurst: [0, 34],
+  vfxCrit: [0, 36],
+  vfxImpact: [0, 32],
+  vfxLevelUp: [0, 44],
+  vfxSparks: [0, 34],
+  vfxLootBeam: [0, 63],
+};
 function flipbook(list, image, x, y, size, t, rot = 0, color = '#ffffff', alpha = 1, plain = true, height = size) {
   if (alpha <= 0.01 || size <= 0 || height <= 0) return;
-  const index = clamp(Math.floor(clamp(t, 0, 0.9999) * 64), 0, 63);
-  const p = { tex: 'atlas', x, y, w: size, h: height, rot: rot || 0, color, alpha: Math.min(1, alpha), frame: { image, cols: 8, index } };
+  const [start, end] = FLIPBOOK_RANGE[image] || [0, 63];
+  const u = clamp(t, 0, 0.9999);
+  const index = clamp(start + Math.floor(u * (end - start + 1)), start, end);
+  // Keep opacity vivid through peak frames; ease out only in the final 22%.
+  const env = u > 0.78 ? Math.max(0, (1 - u) / 0.22) : 1;
+  const a = Math.min(1, alpha * env);
+  if (a <= 0.01) return;
+  const p = { tex: 'atlas', x, y, w: size, h: height, rot: rot || 0, color, alpha: a, frame: { image, cols: 8, index } };
   if (plain) p.plain = true;
   list.push(p);
 }
@@ -185,8 +207,8 @@ export function ringPrim(list, x, y, rx, ry, stroke, fill, width) {
   if (stroke) list.push({ tex: 'ringW', x, y, w: rx * 2, h: ry * 2, rot: 0, color: stroke, alpha: 1, width: width || 2, plain: true });
 }
 
-export const MAX_PARTICLES = 140;
-export const MAX_TEXTS = 12;
+export const MAX_PARTICLES = 220;
+export const MAX_TEXTS = 28;
 // Keep the most recent entries when a list exceeds the pool cap.
 export function capList(arr, max) {
   return arr && arr.length > max ? arr.slice(arr.length - max) : (arr || []);
@@ -208,29 +230,65 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       castEchoPrims(prims, f, t, pos, brightArena);
       continue;
     }
+    if (f.type === 'hitSlash') {
+      const s = (f.r || 36) * (1.05 + t * 0.45);
+      const ang = f.angle || 0;
+      solid(prims, 'impactSlash', p.x, p.y - 22, s * 1.15, s * 1.15, ang, f.crit ? '#ffe282' : '#ffffff', Math.min(1, fade * 1.35));
+      flipbook(prims, 'vfxCross', p.x, p.y - 24, s * 1.45, t, ang, f.crit ? '#ffe074' : '#7ef4ff', 1, false);
+      if (f.crit)
+        flipbook(prims, 'vfxSparks', p.x, p.y - 20, s * 1.7, t, ang * 0.5, '#ffcf54', 1, false);
+      continue;
+    }
+    if (f.type === 'killBurst') {
+      const r = (f.r || 48) * (0.9 + t * 0.7);
+      const col = f.color || cls;
+      solid(prims, 'impactSlash', p.x, p.y - 18, r * 1.35, r * 1.35, t * 2.5, f.elite ? '#ffcf66' : col, fade * 0.95);
+      flipbook(prims, 'vfxImpact', p.x, p.y - 10, r * 1.9, t, 0, f.elite ? '#ffaa3b' : '#56e8ff', 0.95, true, r * 1.15);
+      flipbook(prims, 'vfxSparks', p.x, p.y - 22, r * 2.1, t, 0, f.elite ? '#ffe48a' : '#d8fffa', 1, false);
+      if (f.elite)
+        flipbook(prims, 'vfxFireBurst', p.x, p.y - 26, r * 1.9, t, 0, '#ffae42', 1, true);
+      continue;
+    }
     if (f.type === 'lightning') {
-      lightning(prims, pos(f.x, f.y, 34), pos(f.tx, f.ty, 32), g.visualTime, color, fade);
-      const to = pos(f.tx, f.ty, 16);
-      flipbook(prims, 'vfxLightning', to.x, to.y - 42, 138, t, 0, '#ffffff', Math.min(1, fade * 1.25), true);
-      flipbook(prims, 'vfxImpact', to.x, to.y, 92, t, 0, '#d8b4ff', fade * 0.9, true);
+      const from = pos(f.x, f.y, 34), to = pos(f.tx, f.ty, 32);
+      if (brightArena) {
+        const pts = lightningPoints(from.x, from.y, to.x, to.y, g.visualTime);
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const a = pts[i], b = pts[i + 1], len = Math.hypot(b.x - a.x, b.y - a.y);
+          if (len < 0.5) continue;
+          solid(prims, 'ray', (a.x + b.x) / 2, (a.y + b.y) / 2, len + 11, 11,
+            Math.atan2(b.y - a.y, b.x - a.x), '#2c1258', fade * 0.72);
+        }
+      }
+      lightning(prims, from, to, g.visualTime, color, fade);
+      const hitP = pos(f.tx, f.ty, 16);
+      solid(prims, 'impactSlash', hitP.x, hitP.y - 18, 86, 86, g.visualTime * 3, '#c88aff', fade * 0.9);
+      flipbook(prims, 'vfxLightning', hitP.x, hitP.y - 46, 168, t, 0, '#c68eff', 1, true);
+      flipbook(prims, 'vfxLightning', hitP.x, hitP.y - 46, 152, t, 0, '#ffffff', 0.85, false);
+      flipbook(prims, 'vfxImpact', hitP.x, hitP.y, 118, t, 0, '#b97aff', 0.95, true, 76);
     } else if (f.type === 'thrust') {
       thrustPrims(prims, f, pos, color, fade);
-      const end = pos(f.tx, f.ty, 22), start = pos(f.x, f.y, 22);
-      const ang = Math.atan2(end.y - start.y, end.x - start.x);
-      flipbook(prims, 'vfxThrust', (start.x + end.x) * 0.5, (start.y + end.y) * 0.5, Math.max(120, Math.hypot(end.x - start.x, end.y - start.y) * 1.15), t, ang, '#ffffff', Math.min(1, fade * 1.25), true, 128);
+      const dx = Math.cos(f.angle || 0), dy = Math.sin(f.angle || 0);
+      const front = pos(f.x + (f.r || 260) * dx, f.y + (f.r || 260) * dy, 24);
+      const rear = pos(f.x - (f.back || 25) * dx, f.y - (f.back || 25) * dy, 24);
+      const ang = Math.atan2(front.y - rear.y, front.x - rear.x);
+      const len = Math.max(150, Math.hypot(front.x - rear.x, front.y - rear.y) * 1.18);
+      flipbook(prims, 'vfxThrust', (rear.x + front.x) * 0.5, (rear.y + front.y) * 0.5, len, t, ang, '#ff9d3b', 1, true, 168);
+      flipbook(prims, 'vfxThrust', (rear.x + front.x) * 0.5, (rear.y + front.y) * 0.5, len * 0.96, t, ang, '#fff3c4', 0.85, false, 148);
     } else if (f.type === 'spin') {
       const rx = f.r * GROUND.sx, ry = f.r * GROUND.sy;
       if (brightArena && f.skill === 'spin') {
-        const ringAlpha = Math.min(1, fade * 1.25);
-        // Volumetric vinish fire bursts around the blazing ring + spinning slash + sacred formation seal.
-        const pulse = 0.96 + 0.06 * Math.sin(t * 14);
-        solid(prims, 'flameRing', p.x, p.y, rx * 2.04 * pulse, ry * 2.04 * pulse, 0, '#ffffff', ringAlpha * 0.85, 'ground');
-        solid(prims, 'runeSeal', p.x, p.y, rx * 1.18, ry * 1.18, 0, '#ffcf6e', fade * 0.62, 'ground');
-        flipbook(prims, 'vfxSpin', p.x, p.y - 8, rx * 2.25, t, 0, '#ffbb66', ringAlpha, true, ry * 2.25);
-        for (let i = 0; i < 4; i++) {
-          const a = t * 4.2 + (i * TAU) / 4;
-          const ox = p.x + Math.cos(a) * rx * 0.78, oy = p.y - 12 + Math.sin(a) * ry * 0.78;
-          flipbook(prims, 'vfxFireBurst', ox, oy, Math.max(92, rx * 0.88), (t + i * 0.14) % 1, 0, '#ffffff', Math.min(1, fade * 1.3), true);
+        const ringAlpha = Math.min(1, fade * 1.35);
+        const pulse = 0.97 + 0.07 * Math.sin(t * 16);
+        solid(prims, 'flameRing', p.x, p.y, rx * 2.16 * pulse, ry * 2.16 * pulse, 0, '#ffffff', ringAlpha, 'ground');
+        solid(prims, 'flameRing', p.x, p.y, rx * (1.35 + t * 0.62), ry * (1.35 + t * 0.62), 0, '#ffcf6e', fade * 0.82, 'ground');
+        solid(prims, 'runeSeal', p.x, p.y, rx * 1.32, ry * 1.32, 0, '#ffbe48', fade * 0.78, 'ground');
+        flipbook(prims, 'vfxSpin', p.x, p.y - 8, rx * 2.45, t, 0, '#ff7b24', 1, true, ry * 2.45);
+        flipbook(prims, 'vfxSpin', p.x, p.y - 8, rx * 2.3, t, 0, '#ffe49c', 0.75, false, ry * 2.3);
+        for (let i = 0; i < 6; i++) {
+          const a = t * 5.2 + (i * TAU) / 6;
+          const ox = p.x + Math.cos(a) * rx * 0.82, oy = p.y - 12 + Math.sin(a) * ry * 0.82;
+          flipbook(prims, 'vfxFireBurst', ox, oy, Math.max(108, rx * 0.96), (t * 1.15 + i * 0.12) % 1, 0, '#ffffff', 1, true);
         }
       } else {
         if (f.skill === 'spin') {
@@ -241,62 +299,73 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
           prim(prims, 'poly4', p.x, p.y, rx * 1.41, ry * 1.41, 0, '#ffd57a', fade * .72);
         }
         shockRing(prims, p.x, p.y, rx, ry, color, '#fff0c4', 3.4, fade);
-        flipbook(prims, 'vfxSpin', p.x, p.y - 10, rx * 2.1, t, 0, '#ffffff', Math.min(1, fade * 1.2), true, ry * 2.1);
+        flipbook(prims, 'vfxSpin', p.x, p.y - 10, rx * 2.3, t, 0, '#ff9842', 1, true, ry * 2.3);
+        flipbook(prims, 'vfxSpin', p.x, p.y - 10, rx * 2.15, t, 0, '#fff2c2', 0.7, false, ry * 2.15);
         spellStamp(prims, 1, p.x, p.y - 14, rx * 1.7, ry * 1.62, t * 6, fade * .68);
       }
     } else if (f.type === 'slash') {
-      const rx = (f.r || 150) * (0.74 + t * 0.28) * GROUND.sx;
+      const rx = (f.r || 150) * (0.82 + t * 0.34) * GROUND.sx;
       const ry = rx * GROUND.sy / GROUND.sx;
+      const ang = f.angle || 0;
       if (brightArena) {
-        flipbook(prims, 'vfxSlash', p.x, p.y - 24, rx * 2.55, t, 0, '#ffffff', Math.min(1, fade * 1.3), true);
-        flipbook(prims, 'vfxSlash', p.x, p.y - 24, rx * 2.35, t, 0, '#d8f6ff', fade * 0.45, false);
+        solid(prims, 'swordArc', p.x, p.y - 22, rx * 2.55, ry * 2.55, ang, '#ffffff', Math.min(1, fade * 1.25));
+        flipbook(prims, 'vfxSlash', p.x, p.y - 24, rx * 2.85, t, ang, '#18c8ff', 1, true);
+        flipbook(prims, 'vfxSlash', p.x, p.y - 24, rx * 2.65, t, ang, '#e8ffff', 0.8, false);
       } else {
-        prim(prims, 'crescent', p.x, p.y - 22, rx * 2.3, ry * 2.3, 0, color + '88', fade * (26 * (1 - t) + 3) / 22);
-        prim(prims, 'crescent', p.x, p.y - 22, rx * 2.05, ry * 2.05, 0, '#fff4cc', fade * (10 * (1 - t) + 2) / 10);
-        prim(prims, 'crescent', p.x, p.y - 22, rx * 1.9, ry * 1.9, 0, '#ffffff', fade * (3 * (1 - t) + 1) / 3);
-        flipbook(prims, 'vfxSlash', p.x, p.y - 22, rx * 2.4, t, 0, '#ffffff', fade, true);
+        prim(prims, 'crescent', p.x, p.y - 22, rx * 2.3, ry * 2.3, ang, color + '88', fade * (26 * (1 - t) + 3) / 22);
+        prim(prims, 'crescent', p.x, p.y - 22, rx * 2.05, ry * 2.05, ang, '#fff4cc', fade * (10 * (1 - t) + 2) / 10);
+        prim(prims, 'crescent', p.x, p.y - 22, rx * 1.9, ry * 1.9, ang, '#ffffff', fade * (3 * (1 - t) + 1) / 3);
+        flipbook(prims, 'vfxSlash', p.x, p.y - 22, rx * 2.6, t, ang, '#56e8ff', 0.95, false);
       }
     } else if (f.type === 'skillContact') {
       if (brightArena) {
-        const s = f.r * (1.35 + t * 0.55);
-        solid(prims, 'disc', p.x, p.y, f.r * 1.1, f.r * 0.55, 0, '#0a2b44', fade * 0.24, 'ground');
-        flipbook(prims, 'vfxImpact', p.x, p.y - 16, s * 1.15, t, 0, '#ffe8a8', Math.min(1, fade * 1.15), true);
-        flipbook(prims, 'vfxCross', p.x, p.y - 26, s * 1.32, t, f.angle || 0, '#ffffff', Math.min(1, fade * 1.3), true);
+        const s = f.r * (1.6 + t * 0.65);
+        solid(prims, 'disc', p.x, p.y, f.r * 1.25, f.r * 0.62, 0, '#0a2b44', fade * 0.28, 'ground');
+        solid(prims, 'impactSlash', p.x, p.y - 24, s * 1.15, s * 1.15, f.angle || 0, '#ffffff', Math.min(1, fade * 1.3));
+        flipbook(prims, 'vfxImpact', p.x, p.y - 14, s * 1.45, t, 0, '#ffae3b', 1, true, s * 0.95);
+        flipbook(prims, 'vfxCross', p.x, p.y - 26, s * 1.6, t, f.angle || 0, '#fff4b8', 1, false);
+        flipbook(prims, 'vfxSparks', p.x, p.y - 24, s * 1.75, t, (f.angle || 0) + 0.5, '#7cf4ff', 0.9, false);
       } else {
-        starFlare(prims, p.x, p.y - 26, f.r * (.65 + t * .32), f.angle, f.color, fade);
+        starFlare(prims, p.x, p.y - 26, f.r * (.78 + t * .38), f.angle, f.color, fade);
         spellStamp(prims, 3, p.x, p.y, f.r * 1.7, f.r * .9, 0, fade * .63);
-        flipbook(prims, 'vfxCross', p.x, p.y - 24, f.r * 1.8, t, f.angle || 0, '#ffffff', fade, true);
+        flipbook(prims, 'vfxCross', p.x, p.y - 24, f.r * 2.2, t, f.angle || 0, '#fff6cc', 1, false);
+        flipbook(prims, 'vfxSparks', p.x, p.y - 22, f.r * 2.1, t, 0, f.color || '#ffffff', 0.85, false);
       }
     } else if (['meteor', 'judgment'].includes(f.type)) {
       const rx = f.r * GROUND.sx, ry = f.r * GROUND.sy;
       if (brightArena) {
-        const burst = 1.65 + t * 0.48;
-        solid(prims, 'runeSeal', p.x, p.y, rx * 1.92, ry * 1.92, 0, '#ffffff', fade * 0.72, 'ground');
-        solid(prims, 'craterBurst', p.x, p.y, rx * burst, ry * burst, 0, '#ffffff', fade * 0.85, 'ground');
-        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 34, rx * 2.55, t, 0, '#ffffff', Math.min(1, fade * 1.35), true);
-        flipbook(prims, 'vfxImpact', p.x, p.y - 4, rx * 2.1, t, 0, f.type === 'judgment' ? '#d8b4ff' : '#ffd88a', fade, true, ry * 2.1);
-        const bw = (f.type === 'judgment' ? 30 : 42) * (1 - t * 0.68);
-        solid(prims, 'skyPillar', p.x, p.y - 140, bw * 2.5, 290, 0, '#ffffff', fade * 0.8);
+        const burst = 1.82 + t * 0.55;
+        solid(prims, 'runeSeal', p.x, p.y, rx * 2.08, ry * 2.08, 0, '#ffffff', fade * 0.84, 'ground');
+        solid(prims, 'craterBurst', p.x, p.y, rx * burst, ry * burst, 0, '#ffffff', Math.min(1, fade * 1.1), 'ground');
+        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 42, rx * 2.85, t, 0, f.type === 'judgment' ? '#b97aff' : '#35dcff', 1, true);
+        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 42, rx * 2.65, t, 0, '#ffffff', 0.85, false);
+        flipbook(prims, 'vfxImpact', p.x, p.y - 4, rx * 2.35, t, 0, f.type === 'judgment' ? '#b06cff' : '#ffbf47', 1, true, ry * 2.35);
+        flipbook(prims, 'vfxSparks', p.x, p.y - 22, rx * 2.2, t, 0, '#ffe89c', 0.95, false);
+        const bw = (f.type === 'judgment' ? 36 : 48) * (1 - t * 0.65);
+        solid(prims, 'skyPillar', p.x, p.y - 148, bw * 2.7, 320, 0, '#ffffff', Math.min(1, fade * 1.05));
         if (f.type === 'meteor') {
-          solid(prims, 'disc', p.x, p.y + 4, 48, 22, 0, '#0b2236', fade * 0.36, 'ground');
-          blade(prims, p.x, p.y - 38, 116, Math.PI / 2, fade);
+          solid(prims, 'disc', p.x, p.y + 4, 54, 24, 0, '#0b2236', fade * 0.42, 'ground');
+          blade(prims, p.x, p.y - 40, 128, Math.PI / 2, fade);
         } else {
-          forkArc(prims, p.x - 16, p.y - 265, p.x, p.y, g.visualTime, color, '#ffffff', fade);
+          forkArc(prims, p.x - 16, p.y - 280, p.x, p.y, g.visualTime, color, '#ffffff', fade);
+          forkArc(prims, p.x + 22, p.y - 260, p.x + 8, p.y - 6, g.visualTime + 3.1, '#d49eff', '#ffffff', fade * 0.85);
         }
       } else {
         shockRing(prims, p.x, p.y, rx, ry, color, '#ffffffcc', 4, fade);
         spellStamp(prims, 3, p.x, p.y, rx * 1.85, ry * 1.85, 0, fade);
-        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 30, rx * 2.35, t, 0, '#ffffff', fade, true);
-        const bw = (f.type === 'judgment' ? 26 : 34) * (1 - t * 0.7);
-        skyBeam(prims, p.x, p.y, bw * 2.4, 260, color + '77', '#fff8dc', fade);
-        if (f.type === 'meteor') blade(prims, p.x, p.y - 36, 104, Math.PI / 2, fade);
+        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 36, rx * 2.6, t, 0, f.type === 'judgment' ? '#c89eff' : '#7ef4ff', 1, false);
+        const bw = (f.type === 'judgment' ? 30 : 38) * (1 - t * 0.7);
+        skyBeam(prims, p.x, p.y, bw * 2.6, 280, color + '88', '#fff8dc', fade);
+        if (f.type === 'meteor') blade(prims, p.x, p.y - 36, 114, Math.PI / 2, fade);
         else forkArc(prims, p.x - 16, p.y - 265, p.x, p.y, g.visualTime, color, '#ffffff', fade);
       }
     } else if (f.type === 'unleash') {
       const rr = (f.r || 260) * t;
-      ringPrim(prims, p.x, p.y, rr * GROUND.sx, rr * GROUND.sy, color, color + '22', 7 * (1 - t) + 2);
-      ringPrim(prims, p.x, p.y, rr * 0.8 * GROUND.sx, rr * 0.8 * GROUND.sy, '#ffffffcc', null, 2.6 * (1 - t) + 0.8);
-      flipbook(prims, 'vfxLevelUp', p.x, p.y - 32, Math.max(220, (f.r || 260) * 1.1), t, 0, '#fff4cf', Math.min(1, fade * 1.35), true);
+      ringPrim(prims, p.x, p.y, rr * GROUND.sx, rr * GROUND.sy, color, color + '28', 8 * (1 - t) + 2.5);
+      ringPrim(prims, p.x, p.y, rr * 0.8 * GROUND.sx, rr * 0.8 * GROUND.sy, '#ffffffdd', null, 3.2 * (1 - t) + 1);
+      solid(prims, 'craterBurst', p.x, p.y, rr * 1.4 * GROUND.sx, rr * 1.4 * GROUND.sy, 0, '#ffe394', fade * 0.85, 'ground');
+      flipbook(prims, 'vfxLevelUp', p.x, p.y - 32, Math.max(260, (f.r || 260) * 1.35), t, 0, '#ffcf5c', 1, true);
+      flipbook(prims, 'vfxLevelUp', p.x, p.y - 32, Math.max(240, (f.r || 260) * 1.25), t, 0, '#ffffff', 0.8, false);
     } else {
       ringPrim(prims, p.x, p.y, (f.r || 60) * (0.5 + t) * GROUND.sx, (f.r || 60) * (0.5 + t) * GROUND.sy, color, color + '18', 3.4 * (1 - t) + 1);
     }
@@ -425,15 +494,15 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       const accent = s.kind === 'dragon' ? '#ff983c' : '#26e8ea';
       if (brightArena && s.shard) {
         const radius = Math.hypot(Math.sin(angle) * rx, Math.cos(angle) * ry);
-        solid(prims, 'disc', ground.x, ground.y, rx * 1.35, ry * 0.95, 0, '#0a2b3d', 0.20, 'ground');
-        solid(prims, 'swordTrail', p.x - Math.cos(angle) * 34, p.y - Math.sin(angle) * 34, 86, 26, angle, '#ffffff', 0.92);
-        solid(prims, 'swordArc', p.x, p.y, radius * 2.65, radius * 2.65, angle, '#ffffff', 1);
+        solid(prims, 'disc', ground.x, ground.y, rx * 1.45, ry * 1.0, 0, '#0a2b3d', 0.24, 'ground');
+        solid(prims, 'swordTrail', p.x - Math.cos(angle) * 38, p.y - Math.sin(angle) * 38, 108, 34, angle, '#ffffff', 0.96);
+        solid(prims, 'swordArc', p.x, p.y, radius * 3.0, radius * 3.0, angle, '#ffffff', 1);
         prim(prims, 'flare', p.x + Math.cos(angle) * radius * 0.78, p.y + Math.sin(angle) * radius * 0.78,
-          radius * 0.85, radius * 0.85, angle, '#e4ffff', 0.5);
+          radius * 1.1, radius * 1.1, angle, '#e4ffff', 0.75);
         continue;
       }
-      prim(prims, 'soft', ground.x, ground.y, rx * 2, ry * 2, 0, accent, brightArena ? .36 : .72);
-      trail(prims, p.x, p.y, angle, s.kind === 'dragon' ? 100 : 65, accent);
+      prim(prims, 'soft', ground.x, ground.y, rx * 2, ry * 2, 0, accent, brightArena ? .42 : .72);
+      trail(prims, p.x, p.y, angle, s.kind === 'dragon' ? 120 : 78, accent);
       if (s.shard) {
         const radius = Math.hypot(Math.sin(angle) * rx, Math.cos(angle) * ry);
         crescent(prims, p.x, p.y, radius, angle, .92, accent, '#dcfcff', 1);
@@ -442,47 +511,57 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       }
     }
     if (s.owner !== 'enemy' && !brightArena) prim(prims, 'soft', p.x, p.y, 70, 70, 0, color, 0.55);
+    if (s.owner !== 'enemy' && brightArena && s.kind !== 'orb' && s.kind !== 'dragon') {
+      solid(prims, 'swordTrail', p.x - Math.cos(angle) * 28, p.y - Math.sin(angle) * 28, 72, 22, angle, '#ffffff', 0.9);
+    }
     prim(prims, 'bolt', p.x + Math.cos(angle) * (28 - s.width * 5.4) / 2, p.y + Math.sin(angle) * (28 - s.width * 5.4) / 2,
       28 + s.width * 5.4, s.width * 0.9, angle, color, 1);
     if (s.kind === 'orb') {
-      prim(prims, 'disc', p.x + Math.cos(angle) * 6, p.y + Math.sin(angle) * 6, (s.owner === 'hero' ? 11 : 7) * 2, (s.owner === 'hero' ? 11 : 7) * 2, 0, color + '66', 1);
-      prim(prims, 'disc', p.x + Math.cos(angle) * 6, p.y + Math.sin(angle) * 6, (s.owner === 'hero' ? 7.5 : 5.5) * 2, (s.owner === 'hero' ? 7.5 : 5.5) * 2, 0, '#ffffff', 0.9);
-      prim(prims, 'ring', p.x + Math.cos(angle) * 6, p.y + Math.sin(angle) * 6, (s.owner === 'hero' ? 15 : 11) * 2, (s.owner === 'hero' ? 15 : 11) * 2, 0, color, 0.9);
+      if (brightArena && s.owner === 'hero')
+        solid(prims, 'disc', p.x + Math.cos(angle) * 6, p.y + Math.sin(angle) * 6, 30, 30, 0, '#4a1d88', 0.55);
+      prim(prims, 'disc', p.x + Math.cos(angle) * 6, p.y + Math.sin(angle) * 6, (s.owner === 'hero' ? 13 : 7) * 2, (s.owner === 'hero' ? 13 : 7) * 2, 0, color + '88', 1);
+      prim(prims, 'disc', p.x + Math.cos(angle) * 6, p.y + Math.sin(angle) * 6, (s.owner === 'hero' ? 8.5 : 5.5) * 2, (s.owner === 'hero' ? 8.5 : 5.5) * 2, 0, '#ffffff', 0.95);
+      prim(prims, 'ring', p.x + Math.cos(angle) * 6, p.y + Math.sin(angle) * 6, (s.owner === 'hero' ? 18 : 11) * 2, (s.owner === 'hero' ? 18 : 11) * 2, 0, color, 0.95);
     } else if (s.kind === 'dragon') {
       const pts = [];
       for (let i = 0; i <= 11; i++)
         pts.push({ x: p.x + Math.cos(angle) * ((i - 11) * 9) - Math.sin(angle) * Math.sin(i * 0.85 + g.visualTime * 14) * (11 - i) * 1.5,
           y: p.y + Math.sin(angle) * ((i - 11) * 9) + Math.cos(angle) * Math.sin(i * 0.85 + g.visualTime * 14) * (11 - i) * 1.5 });
-      strokePolyline(prims, pts, [18, 7.5, 2.4], ['#ff8f3f99', '#ffe8aa', '#ffffff'], 1);
-      spellStamp(prims, 1, p.x, p.y, s.width * 1.55, s.width * 1.15, angle, .75);
-      starFlare(prims, p.x, p.y, s.width * .45, angle, '#ffae55', 1);
+      if (brightArena)
+        strokePolyline(prims, pts, [24], ['#a82808'], 0.65);
+      strokePolyline(prims, pts, [20, 9, 3], ['#ff8f3fcc', '#ffe8aa', '#ffffff'], 1);
+      spellStamp(prims, 1, p.x, p.y, s.width * 1.75, s.width * 1.28, angle, .85);
+      starFlare(prims, p.x, p.y, s.width * .55, angle, '#ffae55', 1);
     } else
-      blade(prims, p.x, p.y, (s.boosted ? 1.4 : 0.82) * 43, angle, 1);
+      blade(prims, p.x, p.y, (s.boosted ? 1.5 : 1.06) * 43, angle, 1);
   }
   // particles — capped so burst floods cannot flood the sprite pool.
   for (const particle of capList(g.particles, MAX_PARTICLES)) {
     const p = pos(particle.x, particle.y, particle.z);
-    prim(prims, 'soft', p.x, p.y, particle.size * 2.3, particle.size * 2.3, 0, particle.color, Math.min(1, particle.life * 3));
+    prim(prims, 'soft', p.x, p.y, particle.size * 2.7, particle.size * 2.7, 0, particle.color, Math.min(1, particle.life * 3));
   }
-  // Rare/equipment/gem loot drop beams (looping 8x8 flipbook).
+  // Rare/equipment/gem/essence loot drop beams (looping 8x8 flipbook).
   if (g.drops && g.drops.length) {
     let beamCount = 0;
     for (let i = 0; i < g.drops.length && beamCount < 8; i++) {
       const d = g.drops[i];
-      if (!d || (d.kind !== 'equip' && d.kind !== 'gem' && d.kind !== 'core')) continue;
+      if (!d || (d.kind !== 'item' && d.kind !== 'equip' && d.kind !== 'gem' && d.kind !== 'essence' && d.kind !== 'core')) continue;
       const dp = pos(d.x, d.y);
-      const col = d.kind === 'core' ? '#ffcf6e' : (QUALITY[d.item?.tier ?? d.gem?.rank ?? 1]?.color || '#ffe18a');
-      flipbook(prims, 'vfxLootBeam', dp.x, dp.y - 42, 74, (g.visualTime * 1.2 + i * 0.19) % 1, 0, col, 0.92, true, 124);
+      const col = (d.kind === 'essence' || d.kind === 'core') ? '#ffcf6e' : (QUALITY[d.item?.tier ?? d.gem?.rank ?? 1]?.color || '#ffe18a');
+      flipbook(prims, 'vfxLootBeam', dp.x, dp.y - 46, 84, (g.visualTime * 1.15 + i * 0.19) % 1, 0, col, 0.95, true, 146);
       beamCount++;
     }
   }
   // texts — newest first priority via pool cap.
   for (const t of capList(g.texts, MAX_TEXTS)) {
     const p = pos(t.x, t.y, t.z);
+    const maxLife = t.max || 0.9;
+    const age = clamp(1 - t.life / maxLife, 0, 1);
     if (t.channel === 'damage' && (t.large || String(t.text).startsWith('暴'))) {
       const ct = clamp(1 - t.life / (t.max || 0.7), 0, 1);
-      if (ct < 0.75) {
-        flipbook(prims, 'vfxCrit', p.x, p.y - 12, 112, ct / 0.75, 0, '#ffffff', Math.min(1, (1 - ct / 0.75) * 1.4), true);
+      if (ct < 0.72) {
+        flipbook(prims, 'vfxCrit', p.x, p.y - 12, 134, ct / 0.72, 0, '#ffcf54', 1, true);
+        flipbook(prims, 'vfxCrit', p.x, p.y - 12, 122, ct / 0.72, 0, '#ffffff', 0.85, false);
       }
     }
     if (t.channel === 'skill') {
@@ -491,12 +570,20 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       texts.push({ text: String(t.text),
         x: Math.max(w / 2 + 12, Math.min(W - w / 2 - 12, p.x)),
         y: Math.max(184, p.y - 112), size: 14, color: '#fff4e3', bold: true,
-        alpha: Math.min(1, t.life * 3), channel: 'skill',
+        alpha: Math.min(1, t.life * 3), channel: 'skill', scale: 1,
         pill: { w, h: 26, fill: '#172338ed', border: t.color + '8a' } });
     } else {
+      const isCrit = String(t.text).startsWith('暴');
+      const peak = isCrit ? 1.62 : t.large ? 1.42 : 1.24;
+      const settle = isCrit ? 1.14 : t.large ? 1.05 : 1.0;
+      const scale = t.channel === 'damage'
+        ? (age < 0.14 ? 0.65 + (peak - 0.65) * (age / 0.14)
+          : age < 0.34 ? peak - (peak - settle) * ((age - 0.14) / 0.20)
+          : settle)
+        : 1;
       texts.push({ text: String(t.text), x: p.x, y: p.y, size: t.large ? 19 : 13,
         color: brightArena && t.channel === 'damage' ? (t.large ? '#ff653d' : '#ff452f') : t.color,
-        bold: true, alpha: Math.min(1, t.life * 3), channel: t.channel });
+        bold: true, alpha: Math.min(1, t.life * 3), channel: t.channel, scale });
     }
   }
   return { prims, texts };
@@ -505,7 +592,7 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
 // --- Event-driven ParticleSystem2D burst triggers (state diffs only) ---
 // burstTriggers is pure: feed it the previous snapshot and current game,
 // it returns burst requests and the next snapshot. Never mutates game state.
-export const BURST_MAX = 5;
+export const BURST_MAX = 8;
 export function burstTriggers(prev, g, pos) {
   const next = { effects: new Set(), enemies: new Map(), drops: new Map(), bossHp: new Map() };
   const out = [];

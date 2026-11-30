@@ -270,3 +270,30 @@ for (const cls of CLASSES) for (const [index, skill] of cls.skills.entries()) {
     }
   });
 }
+
+test('thrust flipbook resolves finite coords, item/essence drops emit loot beams, and hitSlash/killBurst/pop scale work', () => {
+  const g = game({
+    effects: [
+      { type: 'thrust', x: 100, y: 100, angle: 0.4, r: 260, width: 48, back: 25, life: 0.2, max: 0.4 },
+      { type: 'hitSlash', x: 120, y: 110, angle: 0.2, r: 44, crit: true, life: 0.14, max: 0.24 },
+      { type: 'killBurst', x: 140, y: 120, r: 52, elite: true, life: 0.2, max: 0.28 },
+    ],
+    drops: [
+      { id: 1, kind: 'item', x: 80, y: 90, item: { tier: 3 } },
+      { id: 2, kind: 'essence', x: 95, y: 90 },
+    ],
+    texts: [
+      { text: '暴 240', channel: 'damage', color: '#ffdb8f', large: true, x: 120, y: 110, z: 40, life: 0.78, max: 0.9 },
+    ],
+  });
+  const { prims, texts } = describeFx(g, pos, GROUND, QUALITY, () => 1, 432, true);
+  const thrustFb = prims.find(p => p.frame?.image === 'vfxThrust');
+  assert.ok(thrustFb && Number.isFinite(thrustFb.x) && Number.isFinite(thrustFb.y) && thrustFb.w > 100);
+  const beams = prims.filter(p => p.frame?.image === 'vfxLootBeam');
+  assert.equal(beams.length, 2);
+  assert.ok(prims.some(p => p.frame?.image === 'vfxCross'));
+  assert.ok(prims.some(p => p.frame?.image === 'vfxSparks'));
+  assert.ok(prims.some(p => p.frame?.image === 'vfxFireBurst'));
+  assert.ok(texts[0].scale > 1.2);
+});
+

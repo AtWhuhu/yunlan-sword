@@ -151,3 +151,23 @@ test("equipped seals change actual projectiles, coverage, echo, links and marked
   processDeathBursts(lightning);
   assert.ok(nearby.hp < hp, "marked target explodes even before breakthrough");
 });
+
+test("engaged combat triggers dense rushing waves, anti-drought top-ups, and corpse launch knockback", () => {
+  const g = battle();
+  g.spawnClock = 5;
+  const target = mob(g, 0, -60, 1);
+  g.hitEnemy(target, 100, { angle: -Math.PI / 2 });
+  assert.equal(g.hasEngaged, true);
+  assert.ok(g.corpses.length >= 1);
+  const corpse = g.corpses[0];
+  assert.ok(Math.hypot(corpse.vx, corpse.vy) > 100 && corpse.vz > 0);
+  assert.ok(g.effects.some(f => f.type === "hitSlash"));
+  assert.ok(g.effects.some(f => f.type === "killBurst"));
+  // Anti-drought pulls spawnClock down to <= 0.65s when nearby enemies < 12.
+  g.update(0.05);
+  assert.ok(g.spawnClock <= 0.65);
+  for (let i = 0; i < 14; i++) g.update(0.05);
+  assert.ok(g.enemies.length >= 16);
+  assert.ok(g.enemies.some(e => e.aggro === "chase"));
+});
+

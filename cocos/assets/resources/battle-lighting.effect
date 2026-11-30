@@ -96,12 +96,13 @@ CCProgram arena-fs %{
     float warmth = smoothstep(-0.6, 0.7, sunWave);
     col *= mix(vec3(0.94, 0.98, 0.99), vec3(1.05, 1.04, 0.97), warmth);
 
-    // Gentle airy brightness lift so purple enemies and vivid opaque skill VFX read cleanly everywhere.
-    col = mix(col, vec3(0.95, 0.97, 0.93), 0.12);
+    // Ground value sits in mid-low celadon-slate range so luminous sword qi, fire rings,
+    // lightning arcs, and floating crit numbers pop dramatically off the battlefield.
+    col *= vec3(0.80, 0.83, 0.85);
 
-    // Very soft edge framing vignette (top/bottom depth without any walls or box borders).
+    // Soft edge framing vignette for depth without hard borders.
     float edgeDist = length((p - vec2(0.5, 0.48)) * vec2(0.85, 1.05));
-    col *= 1.0 - smoothstep(0.55, 1.05, edgeDist) * 0.09;
+    col *= 1.0 - smoothstep(0.52, 1.05, edgeDist) * 0.15;
 
     return vec4(col, 1.);
   }

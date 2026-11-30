@@ -180,10 +180,13 @@ export class FxLayer {
       v.shadow.node.active = false;
       v.main.enableOutline = true;
       const damage = brightArena && t.channel === 'damage';
-      v.main.outlineColor = toColor(damage ? '#451b24' : '#0b1520', damage ? 1 : .75);
-      v.main.outlineWidth = damage ? 2 : 1.5;
+      const isCrit = text.startsWith('暴');
+      v.main.outlineColor = toColor(isCrit ? '#3a0e06' : damage ? '#3b1218' : '#0b1520', damage || isCrit ? 1 : .82);
+      v.main.outlineWidth = isCrit ? 2.6 : damage ? 2.2 : 1.6;
       v.main.node.active = true;
       v.main.node.setPosition(t.x, -t.y, 0);
+      const sc = t.scale ?? 1;
+      v.main.node.setScale(sc, sc, 1);
       v.main.fontSize = t.size;
       v.main.lineHeight = t.size + 2;
       if (v.last !== text + t.size) v.main.string = text;
@@ -221,15 +224,15 @@ export class FxLayer {
     const { bursts, next } = burstTriggers(this.prev, g, pos);
     this.prev = next;
     const palette: Record<string, string[]> = {
-      sword: ['#eafff2', '#8fffd0', '#ffffff'],
+      sword: ['#40f4ff', '#8fffd0', '#ffffff'],
       thunder: ['#d9b5ff', '#a770ff', '#ffffff'],
-      spear: ['#ffe9b0', '#ff9142', '#ffffff'],
+      spear: ['#ffcf66', '#ff7b24', '#ffffff'],
     };
     const colors = palette[g.profile?.classId || 'sword'] || palette.sword;
     const sizes: Record<string, [number, number]> = {
-      land: [26, 5], kill: [22, 4], killElite: [34, 5.5], killBoss: [54, 7],
-      bossPhase: [60, 8], pickup: [16, 3], crit: [18, 3], salvage: [20, 3.5],
-      parry: [26, 4],
+      land: [34, 6], kill: [28, 4.8], killElite: [46, 6.5], killBoss: [72, 8.5],
+      bossPhase: [78, 9], pickup: [22, 3.8], crit: [26, 4.2], salvage: [24, 4],
+      parry: [36, 5.2],
     };
     for (const b of bursts) {
       let ps = this.bursts.find(p => !p.node.active) ?? null;
@@ -243,13 +246,13 @@ export class FxLayer {
           n.parent = this.node;
           ps = n.addComponent(ParticleSystem2D);
           ps.customMaterial = this.addMat;
-          ps.spriteFrame = this.textures.soft.frame;
+          ps.spriteFrame = this.textures.flare.frame;
           ps.playOnLoad = false;
-          ps.duration = 0.6;
+          ps.duration = 0.55;
           ps.emissionRate = 0;
-          ps.life = 0.45; ps.lifeVar = 0.2;
-          ps.speed = 130; ps.speedVar = 60;
-          ps.gravity = new (ps.gravity.constructor as any)(0, 60);
+          ps.life = 0.42; ps.lifeVar = 0.18;
+          ps.speed = 185; ps.speedVar = 90;
+          ps.gravity = new (ps.gravity.constructor as any)(0, 80);
           ps.angle = 90; ps.angleVar = 180;
           ps.startColor = new Color(255, 255, 255, 255);
           ps.endColor = new Color(255, 255, 255, 0);
@@ -257,10 +260,12 @@ export class FxLayer {
         }
       }
       const [total, size] = sizes[b.preset] || sizes.kill;
-      const c = toColor(b.preset === 'pickup' ? '#ffe9a8' : b.preset === 'salvage' ? '#f2c96b' : b.preset === 'parry' ? '#f2ecff' : colors[0]);
+      const c = toColor(b.preset === 'pickup' ? '#ffe9a8' : b.preset === 'salvage' ? '#f2c96b' : b.preset === 'parry' ? '#f2ecff' : b.preset === 'crit' ? '#ffd966' : colors[0]);
+      ps.spriteFrame = (b.preset === 'crit' || b.preset === 'parry' || b.preset === 'killElite' || b.preset === 'killBoss' || b.preset === 'land')
+        ? this.textures.flare.frame : this.textures.soft.frame;
       ps.totalParticles = total;
-      ps.startSize = size * 6; ps.startSizeVar = size * 2;
-      ps.endSize = size;
+      ps.startSize = size * 6.5; ps.startSizeVar = size * 2.4;
+      ps.endSize = size * 0.8;
       ps.startColor = new Color(c.r, c.g, c.b, 255);
       ps.endColor = new Color(c.r, c.g, c.b, 0);
       ps.node.setPosition(b.x, -b.y, 0);
