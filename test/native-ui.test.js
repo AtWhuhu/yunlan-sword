@@ -336,3 +336,25 @@ test("unleashModel exposes gauge ratio, ready/active state and hides off-battle"
   farm.g.enter(1, { farming: true });
   assert.equal(unleashModel(farm.g, farm.ui), null, "hidden while farming");
 });
+
+test("victory/dead overlays ignore topPad offset and cultivation class portraits use 0..2", async () => {
+  const { resultModel } = await import("../cocos/assets/scripts/game/ui/model/hud.js");
+  const { cultivationModel } = await import("../cocos/assets/scripts/game/ui/model/menus2.js");
+  const { g, ui } = setup();
+  ui.topPad = 64;
+  g.enter(0);
+  g.mission.finished = true;
+  g.mode = "victory";
+  assert.equal(ui.contentOffset(), 0, "victory overlay sits at y=0 without topPad shift");
+  const rm = resultModel(g, ui);
+  ui.registerHotspot({ id: "nextStage", x: 49, y: 471, w: 334, h: 45, action: rm.onNext });
+  pointerDown(ui, "t1", 216, 493.5);
+  assert.equal(g.stageId, 1, "tapping nextStage with topPad>0 advances to stage 1");
+  assert.equal(g.mode, "playing");
+  g.mode = "dead";
+  assert.equal(ui.contentOffset(), 0, "dead overlay sits at y=0 without topPad shift");
+  ui.open("cultivation");
+  assert.equal(ui.contentOffset(), 64, "menu panels keep topPad offset");
+  const cm = cultivationModel(g, ui);
+  assert.deepEqual(cm.realm.classes.map((c) => c.hero), [0, 1, 2], "three classes map to 1x3 hero atlas");
+});

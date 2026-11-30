@@ -66,21 +66,21 @@ export function inkBoard(parent: Node, x: number, y: number, w: number, h: numbe
   node.setPosition(x, -y);
   const face = new Node('ink-face'); face.layer = Layers.Enum.UI_2D; face.parent = node;
   const lip = raised ? node.addComponent(Graphics) : null;
-  const g = face.addComponent(Graphics), b = h - (raised ? 6 : 0);
+  const g = face.addComponent(Graphics), b = h - (raised ? 4 : 0);
   let current: InkPalette | null = null;
   const repaint = (next: InkPalette) => {
     if (current === next) return;
     current = next;
     if (lip) {
-      lip.clear(); lip.roundRect(2, 2 - h, w - 4, h - 9, 5);
-      inkFill(lip, next[1], 3);
+      lip.clear(); lip.roundRect(1.5, 1.5 - h, w - 3, h - 3, 5);
+      inkFill(lip, next[1], 2);
     }
-    g.clear(); g.roundRect(2, 2 - b, w - 4, b - 4, 5);
-    inkFill(g, next[0], 3);
+    g.clear(); g.roundRect(1.5, 1.5 - b, w - 3, b - 3, 5);
+    inkFill(g, next[0], 2);
     if (!raised) {
-      g.moveTo(3.5, 9 - b); g.lineTo(w - 3.5, 9 - b); g.lineTo(w - 3.5, 7 - b);
-      g.quadraticCurveTo(w - 3.5, 3.5 - b, w - 7, 3.5 - b);
-      g.lineTo(7, 3.5 - b); g.quadraticCurveTo(3.5, 3.5 - b, 3.5, 7 - b);
+      g.moveTo(3, 8 - b); g.lineTo(w - 3, 8 - b); g.lineTo(w - 3, 6 - b);
+      g.quadraticCurveTo(w - 3, 3 - b, w - 6, 3 - b);
+      g.lineTo(6, 3 - b); g.quadraticCurveTo(3, 3 - b, 3, 6 - b);
       g.close();
       inkFill(g, next[1]);
     }
@@ -138,7 +138,7 @@ export function text(p: Node, fonts: any, size: number, color: string, x: number
 export function heroFrame(assets: any, index: number): SpriteFrame | null {
   const img = assets?.cloudwakeHeroes;
   if (!img?.width) return null;
-  return frameFor(img, (index % 3) * 512, Math.floor(index / 3) * 1024, 512, 1024);
+  return frameFor(img, (index % 3) * 512, 0, 512, 1024);
 }
 
 // ---------------------------------------------------------------- tiles
@@ -165,7 +165,7 @@ export class ItemTile {
     this.compactL = label(l.lab, fonts, 8, '#6b513a'); this.compactL.place(x + 7, y + s - 10);
     this.wornL = label(l.lab, fonts, 8, '#a45a23', 'right'); this.wornL.place(x + s - 7, y + s - 10);
     this.dot = new UiSprite(l.spr, skin.circle.frame, { color: '#c84b27' }); this.dot.place(x + 3.5, y + 3.5, 9, 9); this.dot.node.active = false;
-    this.nameL = label(l.lab, fonts, 10, '#6b513a', 'center'); this.nameL.place(x + s / 2, y + s + 9);
+    this.nameL = label(l.lab, fonts, 10, '#6b513a', 'center'); this.nameL.place(x + s / 2, y + s + 8);
     this.nameL.node.active = false;
     this.hit = new HitArea(l.hit, ui, idBase, { x, y, w: s, h: s + 17 }, () => {});
   }
@@ -278,7 +278,7 @@ class NavBar {
 // ------------------------------------------------------------- panel shell
 export class PanelShell {
   readonly g: Grp; private offRoot: Node; private off: Grp;
-  private room: UiSprite | null = null; private title: UiLabel; private subs: UiLabel[];
+  private room: UiSprite | null = null; private veil: UiSprite; private title: UiLabel; private subs: UiLabel[];
   private coins: UiLabel; private ore: UiLabel; private essence: UiLabel;
   constructor(parent: Node, skin: UiSkin, fonts: any, private roomAssets: any, showRoom = true, plaqueWidth = 264) {
     this.g = grp(parent, 'shell');
@@ -287,8 +287,8 @@ export class PanelShell {
     this.offRoot.addComponent(UITransform); this.offRoot.parent = this.g.root;
     this.off = grp(this.offRoot, 'off');
     if (showRoom && roomAssets?.cloudwakeRooms?.width) this.room = new UiSprite(this.off.spr, frameFor(roomAssets.cloudwakeRooms, 0, 0, 1, 1));
-    const veil = new UiSprite(this.off.spr, skin.gradient('v', [[0, '#fff8e738'], [1, '#fff8e7f2']]));
-    veil.place(0, 0, W, 185);
+    this.veil = new UiSprite(this.off.spr, skin.gradient('v', [[0, '#fff8e738'], [1, '#fff8e7f2']]));
+    this.veil.place(0, 0, W, 185);
     plate(this.off.spr, skin, 70, 38, plaqueWidth, 48);
     text(this.off.lab, fonts, 10, '#72563d', 79, 25, '云 岚 仙 籍  /  山 海 行 记');
     this.title = label(this.off.lab, fonts, 26, '#423224', 'left', true); this.title.place(83, 62);
@@ -298,7 +298,9 @@ export class PanelShell {
     this.ore = label(this.off.lab, fonts, 12, '#72563d'); this.ore.place(161, 155);
     this.essence = label(this.off.lab, fonts, 12, '#72563d'); this.essence.place(300, 155);
   }
-  update(m: any, _contentOff: number) {
+  update(m: any, contentOff: number) {
+    const pad = Math.max(0, contentOff || 0);
+    this.veil.place(0, -pad, W, 185 + pad);
     this.title.set(m.title);
     const lines = wrapTokens(m.subtitle.split(""), 342, 11);
     this.subs[0].set(lines[0] || ''); this.subs[1].node.active = lines.length > 1;
@@ -306,13 +308,14 @@ export class PanelShell {
     this.coins.set(m.coins); this.ore.set(m.ore); this.essence.set(m.essence);
     const img = this.roomAssets?.cloudwakeRooms;
     if (this.room && img?.width) {
-      const sw = img.width / 2, sh = img.height / 2, ratio = W / 185;
+      const h = 185 + pad;
+      const sw = img.width / 2, sh = img.height / 2, ratio = W / h;
       let sx = (m.room % 2) * sw, sy = Math.floor(m.room / 2) * sh, cw = sw, ch = sh;
       if (sw / sh > ratio) { cw = sh * ratio; sx += (sw - cw) / 2; }
       else { ch = sw / ratio; sy += (sh - ch) * 0.45; }
       const f = frameFor(img, sx, sy, cw, ch);
       if (this.room.s.spriteFrame !== f) this.room.s.spriteFrame = f;
-      this.room.place(0, 0, W, 185);
+      this.room.place(0, -pad, W, h);
       this.room.s.color = col('#ffffff', 0.55);
     }
   }
@@ -536,7 +539,7 @@ class BagScreen {
       this.tabs.push({ sel, selL, l, hit: ha, dot });
     }
     for (let i = 0; i < M.BAG_PAGE_SIZE; i++)
-      this.cells.push(new ItemTile(this.g, skin, fonts, ui, assets, 26 + (i % M.BAG_COLUMNS) * 99, M.BAG_GRID_TOP + Math.floor(i / M.BAG_COLUMNS) * 73, 62, `item${i}`));
+      this.cells.push(new ItemTile(this.g, skin, fonts, ui, assets, 28 + (i % M.BAG_COLUMNS) * 99, M.BAG_GRID_TOP + Math.floor(i / M.BAG_COLUMNS) * 76, 58, `item${i}`));
     this.emptyL = text(lab, fonts, 13, '#72563d', 216, 584, '此处暂无灵器', 'center'); this.emptyL.node.active = false;
     this.equipBest = new UiButton(btn, skin, fonts, 'equipBest', { x: 22, y: 705, w: 111, h: 31 }, { labelParent: lab, hitParent: hit });
     this.merge = new UiButton(btn, skin, fonts, 'quickMerge', { x: 140, y: 705, w: 86, h: 31 }, { labelParent: lab, hitParent: hit });
@@ -1004,7 +1007,7 @@ export class MenuLayer {
     const off = ui.topPad || 0, vh = ui.viewportHeight || 800;
     this.node.setPosition(0, -off, 0);
     this.paper.node.active = homeMode || !!panel;
-    this.paper.place(0, -off, W, vh);
+    this.paper.place(0, -off - 24, W, vh + 48);
     const t = g.visualTime || 0;
     this.backdrop.update(vh, off, t, this.assets.sunriseCamp);
     this.backdrop.node.active = homeMode;

@@ -143,7 +143,7 @@ export class UiButton {
     this.lip.place(cx, cy, w, h, .5, .5);
     this.bg.place(cx, cy - lip / 2 + pressDrop, w, h - lip, .5, .5);
     this.bg.node.setScale(1, 1, 1);
-    this.label.place(this.layered ? cx : 0, (this.layered ? cy : 0) - lip / 2 + pressDrop);
+    this.label.place(this.layered ? cx : 0, (this.layered ? cy : 0) - lip / 2 - 1 + pressDrop);
   }
   setActive(v: boolean) {
     this.node.active = v; this.bg.node.active = v; this.label.node.active = v; if (this.dot) this.dot.node.active = v;
