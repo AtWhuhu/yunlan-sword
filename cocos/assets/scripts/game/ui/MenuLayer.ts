@@ -522,7 +522,7 @@ class VaultScreen {
       const name = label(lab, fonts, 12, '#f3eff8'); name.place(75, 279 + i * 54 + 17);
       const sub = label(lab, fonts, 10, '#b0b2cb'); sub.place(75, 279 + i * 54 + 36);
       const b = new UiButton(btn, skin, fonts, `vaultItem${i}`, { x: 328, y: 279 + i * 54 + 10, w: 65, h: 29 }, { labelParent: lab, hitParent: hit });
-      this.rows.push({ on: [r1.node, r2.node, icon.node, name.node, sub.node, b.node], icon, name, sub, btn: b, line: r2 });
+      this.rows.push({ on: [r1.node, r2.node, icon.node, name.node, sub.node], icon, name, sub, btn: b, line: r2 });
     }
     this.emptyL = text(lab, fonts, 13, '#b0b2cb', 216, 381, '宝库为空，行囊装满后拾取会自动寄存', 'center'); this.emptyL.node.active = false;
     this.prev = new UiButton(btn, skin, fonts, 'vaultPrev', { x: 157, y: 700, w: 40, h: 30 }, { labelParent: lab, hitParent: hit });
@@ -537,12 +537,16 @@ class VaultScreen {
     m.items.forEach((it: any, i: number) => {
       const r = this.rows[i];
       r.on.forEach((n) => (n.active = true));
+      r.btn.setActive(true);
       r.line.tint(it.color + '55');
       r.icon.set(it.slot, 30, '#ffffff', it.tier);
       r.name.set(it.name, it.color); r.sub.set(it.sub);
       r.btn.set({ label: '取出', kind: 'secondary', skin: this.skin }); (r.btn as any).handler = it.takeTap;
     });
-    for (let i = m.items.length; i < 7; i++) this.rows[i].on.forEach((n) => (n.active = false));
+    for (const r of this.rows.slice(m.items.length)) {
+      r.on.forEach((n) => (n.active = false));
+      r.btn.setActive(false);
+    }
     this.emptyL.node.active = m.empty;
     this.pageL.set(`${m.page + 1} / ${m.pages}`);
     this.prev.set({ label: '‹', kind: 'secondary', disabled: m.prevDisabled, skin: this.skin }); (this.prev as any).handler = m.prevTap;

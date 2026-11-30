@@ -68,14 +68,15 @@ class Row {
     if (this.icon) this.icon.node.active = on && !!m.icon;
     this.letter.node.active = on && !!m.letter;
     this.btn.setActive(on && !!m.btn);
+    this.hit.node.active = !!m?.tap;
     this.hit.action = m?.tap || (() => {});
     if (!m) return;
     this.bg.tint(m.fill || '#232b44'); (this.bg as any).edge?.(m.edge);
     if (m.color) this.title.set(m.title ?? '', m.color); else this.title.set(m.title ?? '');
-    if (m.sub != null) this.sub.set(m.sub);
-    if (m.sub2 != null) this.sub2.set(m.sub2);
+    this.sub.set(m.sub ?? '');
+    this.sub2.set(m.sub2 ?? '');
     if (m.letter) this.letter.set(m.letter);
-    if (this.icon && m.icon) this.icon.set(m.icon.slot || 'gem', m.iconSize || 30, '#ffffff', m.icon.tier ?? null);
+    if (this.icon && m.icon) this.icon.set(m.icon.slot || 'gem', m.iconSize || 30, m.icon.slot === 'gem' ? m.color : '#ffffff', m.icon.tier ?? null);
     if (m.btn) {
       this.btn.set({ label: m.btn, kind: m.kind || 'secondary', disabled: !!m.disabled, upgrade: !!m.dot, skin: this.skin });
       (this.btn as any).handler = m.btnTap || m.tap;
@@ -514,7 +515,7 @@ export class CultivationScreen {
   // journey
   private jr: Row[] = []; private pager: PagerB;
   // seals
-  private sealsG: Node[] = []; private seTitle: UiLabel; private seBack: UiButton;
+  private seTitle: UiLabel; private seBack: UiButton;
   private seSlots: UiButton[] = []; private seRes: UiLabel; private seRows: Row[] = []; private seRemove: UiButton;
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
     this.heroAssets = assets;
@@ -570,7 +571,6 @@ export class CultivationScreen {
     this.seRes = label(lab, fonts, 11, CM); this.seRes.place(29, 328);
     for (let i = 0; i < 5; i++) this.seRows.push(new Row(this.g, skin, fonts, ui, assets, 26, 348 + i * 59, 380, 53, `seal${i}`));
     this.seRemove = new UiButton(spr, skin, fonts, 'removeSkillSeal', { x: 276, y: 652, w: 126, h: 37 }, { labelParent: lab, hitParent: hit });
-    this.sealsG = [this.seTitle.node, this.seRes.node, ...this.seRows.map((r) => r.bg.node)];
   }
   update(m: any, ui: any) {
     this.shell.update(m.shell, ui.contentOffset());
@@ -578,6 +578,7 @@ export class CultivationScreen {
     this.tabs.set(m.tabs);
     const mode = m.seals ? 'seals' : m.skills ? 'skills' : m.journey ? 'journey' : 'realm';
     this.realmG.forEach((n) => (n.active = mode === 'realm'));
+    this.cls.forEach(({ hit }) => (hit.node.active = mode === 'realm'));
     this.rBtn.setActive(mode === 'realm'); this.campB.setActive(mode === 'realm' && !!m.realm?.campTap);
     this.sk.forEach((w, i) => {
       const s = mode === 'skills' ? m.skills[i] : null;
@@ -600,9 +601,13 @@ export class CultivationScreen {
     this.pager.set(m.page || 0, m.pages || 0, m.prevTap, m.nextTap, this.skin);
     // seals
     const se = m.seals;
-    this.sealsG.forEach((n) => (n.active = !!se));
+    this.seTitle.node.active = this.seRes.node.active = !!se;
     this.seBack.setActive(!!se); this.seRemove.setActive(!!se);
     this.seSlots.forEach((b) => b.setActive(!!se));
+    this.seRows.forEach((r, i) => {
+      const s = se?.seals[i];
+      r.set(s ? { title: s.name, color: s.color, sub: s.sub, btn: s.btn, disabled: s.disabled, dot: s.dot, tap: s.tap } : null);
+    });
     if (se) {
       this.seTitle.set(se.title);
       this.seBack.set({ label: '返回法诀', kind: 'secondary', skin: this.skin }); (this.seBack as any).handler = se.backTap;
@@ -611,10 +616,6 @@ export class CultivationScreen {
         (this.seSlots[i] as any).handler = s.tap;
       });
       this.seRes.set(se.res);
-      this.seRows.forEach((r, i) => {
-        const s = se.seals[i];
-        r.set(s ? { title: s.name, color: s.color, sub: s.sub, btn: s.btn, disabled: s.disabled, dot: s.dot, tap: s.tap } : null);
-      });
       this.seRemove.set({ label: '卸下当前印', kind: 'secondary', disabled: se.removeDisabled, skin: this.skin });
       (this.seRemove as any).handler = se.removeTap;
     }
