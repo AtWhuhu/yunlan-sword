@@ -483,11 +483,18 @@ export function burstTriggers(prev, g, pos) {
       const p = pos(at.x, at.y);
       out.push({ x: p.x, y: p.y - 12, preset: 'pickup', cls });
     }
-  for (const t of g.texts ?? [])
-    if (String(t.text).startsWith('暴') && t.life > t.max - 0.1) {
+  for (const t of g.texts ?? []) {
+    if (t.life <= t.max - 0.1) continue;
+    if (String(t.text).startsWith('+玄铁')) {
+      const p = pos(t.x, t.y);
+      out.push({ x: p.x, y: p.y, preset: 'salvage', cls });
+      continue;
+    }
+    if (String(t.text).startsWith('暴')) {
       const p = pos(t.x, t.y);
       out.push({ x: p.x, y: p.y - 30, preset: 'crit', cls });
       break;
     }
+  }
   return { bursts: out.slice(0, BURST_MAX), next };
 }

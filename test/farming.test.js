@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Game } from "../src/engine.js";
+import { CACHE_WAVES } from "../src/combat-balance.js";
 import { newProfile, cleanProfile } from "../src/profile.js";
 import { STAGES } from "../src/content.js";
 import { makeItem, forgeCost, forgeEquipment } from "../src/equipment.js";
@@ -11,7 +12,6 @@ import {
   settleOffline,
   farmingQuote,
   farmingRules,
-  repeatEntryFee,
   monsterUpkeep,
   canAutoSell,
   saleValue,
@@ -148,7 +148,7 @@ test("farming rejects locked, unsafe, unaffordable and duplicate requests withou
   const again = new Game(JSON.parse(JSON.stringify(restored.toSave())));
   again.start();
   assert.equal(again.profile.coins, restored.profile.coins);
-});test("legacy completed-field migration never charges unaccepted entry or strands a zero-balance character", () => {
+});test("legacy completed-field migration resumes cleanly and replayed stages never charge", () => {
   const original = game(),
     raw = JSON.parse(JSON.stringify(original.toSave()));
   raw.checkpoint.worldVersion = "legacy";
@@ -161,29 +161,29 @@ test("farming rejects locked, unsafe, unaffordable and duplicate requests withou
     assert.ok(resumed.world && resumed.player);
     assert.equal(resumed.mode, "playing");
     assert.equal(resumed.profile.coins, coins);
-    assert.equal(resumed.mission.paid, false);
+    assert.ok(!resumed.mission.paid);
     const enemy = resumed.spawn({
       x: resumed.player.x,
       y: resumed.player.y - 90,
     });
     resumed.kill(enemy);
     assert.ok(enemy.defeated);
-    assert.ok(resumed.profile.coins > coins);
+    assert.ok(resumed.profile.coins >= coins);
   }
-});test("current checkpoints retain the accepted per-kill price without a second entry fee", () => {
+});test("current checkpoints resume a replayed stage with no entry or per-kill charge", () => {
   const paid = game();
   paid.enter(0);
   const balance = paid.profile.coins,
     resumed = new Game(JSON.parse(JSON.stringify(paid.toSave())));
   resumed.start();
   assert.equal(resumed.profile.coins, balance);
-  assert.equal(resumed.mission.paid, true);
+  assert.ok(!resumed.mission.paid);
   const enemy = resumed.spawn({
     x: resumed.player.x,
     y: resumed.player.y - 90,
   });
   resumed.kill(enemy);
-  assert.ok(resumed.profile.coins < balance);
+  assert.ok(resumed.profile.coins >= balance);
   const sponsored = new Game();
   sponsored.start();
   sponsored.mission.finished = true;
@@ -191,7 +191,7 @@ test("farming rejects locked, unsafe, unaffordable and duplicate requests withou
   const free = new Game(JSON.parse(JSON.stringify(sponsored.toSave())));
   free.start();
   assert.equal(free.profile.coins, sponsored.profile.coins);
-  assert.equal(free.mission.paid, false);
+  assert.ok(!free.mission.paid);
 });test("offline settlement is bounded, snapshot-based, idempotent and adds no simulated time to manual play", () => {
   const g = game(),
     p = g.profile,
@@ -251,25 +251,25 @@ test("farming rejects locked, unsafe, unaffordable and duplicate requests withou
     p.inventory.map((i) => i.uid),
     ids,
   );
-});test("repeat fields visibly consume entry and creature coins; empty balances cannot earn an unpaid kill", () => {
+});test("replaying a cleared stage charges no entry fee, no per-kill fee and never pauses at zero coins", () => {
   const g = game(),
-    p = g.profile,
-    before = p.coins;
+    p = g.profile;
+  assert.ok(p.completed.includes(0));
+  const before = p.coins;
   assert.ok(g.enter(0));
-  assert.equal(p.coins, before - repeatEntryFee(STAGES[0]));
+  assert.equal(p.coins, before);
   const e = g.spawn({ x: g.player.x, y: g.player.y - 90 });
   const balance = p.coins;
   g.kill(e);
   assert.ok(e.defeated);
-  assert.ok(p.coins < balance);
-  const next = g.spawn({ x: g.player.x, y: g.player.y - 90 }),
-    kills = p.stats.kills;
+  assert.ok(p.coins >= balance);
+  const next = g.spawn({ x: g.player.x, y: g.player.y - 90 });
   p.coins = 0;
+  g.paused = false;
   g.hitEnemy(next, 99999);
-  assert.equal(p.coins, 0);
-  assert.equal(p.stats.kills, kills);
-  assert.equal(next.hp, 1);
-  assert.equal(g.paused, true);
+  assert.equal(p.coins >= 0, true);
+  assert.ok(next.defeated);
+  assert.equal(g.paused, false);
 });test("elite and boss upkeep cover guaranteed sale proceeds and all six fields are net sinks over seeded runs", () => {
   for (const stage of STAGES) {
     const rules = farmingRules(stage),
@@ -310,7 +310,7 @@ test("farming rejects locked, unsafe, unaffordable and duplicate requests withou
       `region${region}: spent${spent} versus earned${earned}`,
     );
   }
-});test("repeat cache and rift entry covers actual objective cash, item sales and repeat victory payouts", () => {
+});test("repeat cache and rift entry is free and objective rewards still pay out", () => {
   for (const stage of STAGES.filter((s) =>
     ["cache", "rift"].includes(s.type),
   )) {
@@ -320,10 +320,11 @@ test("farming rejects locked, unsafe, unaffordable and duplicate requests withou
     g.profile.coins = 100000;
     const before = g.profile.coins;
     assert.ok(g.enter(stage.id));
+    assert.equal(g.profile.coins, before, `stage${stage.id} replay charged coins`);
     g.enemies = [];
     for (const obj of g.world.objects) {
       obj.activated = true;
-      obj.waves = 4;
+      obj.waves = CACHE_WAVES;
       obj.waveClock = 6;
       obj.channelClock = 6;
       obj.progress = 21;
@@ -335,10 +336,9 @@ test("farming rejects locked, unsafe, unaffordable and duplicate requests withou
     const sales = g.drops
       .filter((d) => d.kind === "item")
       .reduce((sum, d) => sum + saleValue(d.item), 0);
-    // No combat upkeep was charged in this deliberately generous upper bound.
     assert.ok(
-      g.profile.coins + sales + Math.round(stage.coins * 0.45) < before,
-      `stage${stage.id} objective replay created money`,
+      g.profile.coins + sales > before,
+      `stage${stage.id} objective replay paid out`,
     );
   }
 });

@@ -27,6 +27,6 @@ test("the shipped Chinese font covers every character in current UI and content 
       if (!covered.has(c)) missing.add(c);
   assert.deepEqual([...missing], [], "Rebuild the font with scripts/subset_font.py after adding Chinese UI text");
   for (const path of [...srcPaths, ...(await tree("cocos/assets/scripts/", "cocos"))])
-    for (const c of (await readFile(new URL(path, root), "utf8")).replace(/\\u[0-9a-fA-F]{4}/g,"").replace(/\[[^\]\n]*[\u3400-\u9fff][^\]\n]*\]/g,"").match(/[\u3400-\u9fff]/gu) || [])
+    for (const c of (await readFile(new URL(path, root), "utf8")).replace(/\\u[0-9a-fA-F]{4}/g,"").replace(/\[(?![^\]\n]*")[^\]\n]*-[^\]\n]*\]/g,"").match(/[\u3400-\u9fff]/gu) || [])
       assert.ok(cocosCovered.has(c), `Creator TTF lacks ${c} in ${path}; rebuild it with scripts/subset_font.py`);
 });

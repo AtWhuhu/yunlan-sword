@@ -2,7 +2,6 @@
 // (panel/dialog/drawers) plus battle-view drawer toggling. Mixed into UiVm.
 import { upgradeAvailability } from "../../../../../../src/upgrade-availability.js";
 import { nextStoryNode } from "../../../../../../src/story.js";
-import { farmingRules, repeatEntryFee } from "../../../../../../src/farming.js";
 import { GROUND, unproject } from "../../../../../../src/space.js";
 import { battleGearY, battleDockY } from "./layout.js";
 
@@ -95,22 +94,16 @@ export class UiState {
     this.dialog = { title, message, action };
     this.game.uiPaused = true; this.releaseInputs();
   }
-  repeatEntryCosts(stage) {
-    const rules = farmingRules(stage);
-    return `入境${repeatEntryFee(stage)}灵石，斩妖另耗：普通${rules.normal}、精英${rules.elite}、首领${rules.boss}。`;
-  }
   confirmRetry(stage, action) {
     const progress = this.game.keepsCacheProgress(stage.id)
       ? "已开启的古匣和地上掉落保留，未开启的古匣需重新解封。"
       : "当前目标进度将重置。";
-    const cost = this.game.profile.completed.includes(stage.id)
-      ? this.repeatEntryCosts(stage) + "灵石不足会暂停。" : "";
-    this.confirm("重试本关", `已拾取物品保留。${progress}${cost}`, action);
+    this.confirm("重试本关", `已拾取物品保留。${progress}`, action);
   }
   confirmEntry(stage, action, force = false) {
     if (!force && !this.game.profile.completed.includes(stage.id)) { action(); return; }
-    this.confirm("重游消耗",
-      `${this.repeatEntryCosts(stage)}已拾取物品保留，当前目标进度重置；灵石不足会暂停。首通与主线补给只领一次。`, action);
+    this.confirm("再度入境",
+      "已拾取物品保留，当前目标进度重置；首通与主线补给只领一次。", action);
   }
   releaseInputs() {
     this.joystick = null; this.worldPointer = null; this.worldTouch = null;

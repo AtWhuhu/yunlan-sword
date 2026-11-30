@@ -403,7 +403,7 @@ test("NAV_TABS keep unported panels routable (map/cultivation/forge)", () => {
 // -------------------------------------------------------------- E2 batch
 import * as M2 from "../cocos/assets/scripts/game/ui/model/menus2.js";
 
-test("map: region tabs, stage states, fees and entry confirm", () => {
+test("map: region tabs, stage states and free replay entry confirm", () => {
   const { g, ui } = setup();
   ui.mapRegion = 0;
   const m = M2.mapModel(g, ui);
@@ -411,11 +411,11 @@ test("map: region tabs, stage states, fees and entry confirm", () => {
   assert.equal(m.stages.length, 8);
   assert.ok(["启程 ›", "当前"].includes(m.stages[0].state));
   assert.equal(m.stages[1].state, "锁");
-  // cleared stage shows replay + fee
+  // cleared stage shows replay with no entry fee
   g.profile.completed.push(0);
   const m2 = M2.mapModel(g, ui);
   assert.ok(["重游 ›", "当前"].includes(m2.stages[0].state));
-  assert.match(m2.stages[0].fee, /入境/);
+  assert.equal(m2.stages[0].fee, undefined);
   // tapping a cleared stage opens a confirm
   let opened = null;
   const ui2 = new UiState(g, { viewportHeight: 800 });

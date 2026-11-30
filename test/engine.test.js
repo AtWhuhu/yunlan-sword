@@ -158,7 +158,7 @@ test("probability loot remains on the ground until approached, then is consumed 
     for (const d of items) tiers.add(d.item.tier);
     g.drops = [];
   }
-  assert.ok(itemDrops >= 10 && itemDrops <= 45,`2.5% normal drop table: ${itemDrops}/1000`);
+  assert.ok(itemDrops >= 55 && itemDrops <= 120,`8.5% normal drop table: ${itemDrops}/1000`);
   assert.ok(tiers.size >= 2);
 });
 test("a full bag and full vault do not destroy a ground item", () => {
@@ -580,7 +580,7 @@ test("checkpoint restores player, loot and partial objective progress without du
   sterile(g);
   g.player.x = -370;
   g.player.y = 530;
-  g.world.objects[0].progress = 13;
+  g.world.objects[0].progress = 10;
   g.drop(-370, 535, "item", {
     item: makeItem(g.profile, seeded(39), 1, { tier: 3 }),
   });
@@ -589,7 +589,7 @@ test("checkpoint restores player, loot and partial objective progress without du
   restored.start();
   assert.equal(restored.profile.classId, "spear");
   assert.equal(restored.player.x, -370);
-  assert.equal(restored.world.objects[0].progress, 13);
+  assert.equal(restored.world.objects[0].progress, 10);
   assert.equal(restored.drops.length, 1);
   assert.equal(restored.drops[0].item.tier, 3);
   restored.world.objects.forEach((o) => (o.done = true));
@@ -757,4 +757,35 @@ test("one-touch socketing matches the best complete gem loadout", () => {
     g.socketBest();
     assert.equal(characterStats(p).power, best, `seed ${seed}`);
   }
+});
+test("below-floor loot auto-salvages into ore and coins with a gold float and salvage event", () => {
+  const g = game();
+  g.profile.settings.salvageFloor = 5;
+  const item = makeItem(g.profile, seeded(7), 0, { tier: 0, level: 1 });
+  g.drop(g.player.x, g.player.y, "item", { item });
+  const drop = g.drops.at(-1),
+    ore = g.profile.ore,
+    coins = g.profile.coins;
+  assert.ok(g.pickup(drop));
+  assert.ok(g.profile.ore > ore);
+  assert.ok(g.profile.coins > coins);
+  const float = g.texts.find((t) => String(t.text).startsWith("+玄铁"));
+  assert.ok(float, "salvage float emitted");
+  assert.match(float.text, /\+玄铁\d+ \+灵石\d+/);
+  assert.ok(
+    g.events.some((e) => e.type === "salvage" && e.x === drop.x && e.y === drop.y),
+  );
+});
+test("the treasure cache opens after two guard waves", () => {
+  const g = game("sword", 2);
+  const o = g.world.objects.find((o) => o.type === "cache");
+  Object.assign(g.player, { x: o.x, y: o.y });
+  g.updateMission(0.05);
+  assert.equal(o.activated, true);
+  assert.equal(o.waves, 1);
+  g.updateMission(3.6);
+  assert.equal(o.waves, 2);
+  for (const e of g.enemies.filter((e) => e.goalId === o.id)) g.kill(e);
+  for (let t = 0; t < 40 && !o.done; t++) g.updateMission(0.05);
+  assert.equal(o.done, true);
 });

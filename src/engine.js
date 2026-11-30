@@ -4,7 +4,8 @@ import { celebrateUpgrade } from "./upgrade-effects.js";
 import { placeSkillSeal } from "./skill-seals.js";
 import {
   COMBAT_BALANCE_VERSION, FIRST_ALTAR_STAGE, altarHoldTime, enemyVitality,
-  equipmentDropChance, normalEnemyDamage, BOSS_TECHNIQUES,
+  equipmentDropChance, farmingDropChance, normalEnemyDamage, BOSS_TECHNIQUES,
+  BOSS_EQUIPMENT_DROPS, CACHE_WAVES, CACHE_WAVE_INTERVAL,
 } from "./combat-balance.js";
 import { equipBestItems, socketBestGems } from "./recovery.js";
 import { initAwareness, awarenessIntent, awarenessRanges, provokeEnemy } from "./aggro.js";
@@ -14,8 +15,6 @@ import {
   beginFarming,
   fundEnemy,
   chargeFundedEnemy,
-  repeatEntryFee,
-  monsterUpkeep,
   receiveFarmItem,
   awardKillGrowth,
   finishFarming,
@@ -323,20 +322,6 @@ export class Game {
         return false;
       }
     }
-    const paid =
-      !camp &&
-      !farming &&
-      !freeEntry &&
-      this.profile.completed.includes(stageId);
-    if (paid && !checkpoint && !freeEntry) {
-      const fee = repeatEntryFee(STAGES[stageId]);
-      if (this.profile.coins < fee + monsterUpkeep(STAGES[stageId])) {
-        this.notify("灵石不足以支付重游入境与斩妖消耗，可先领取首通或主线补给");
-        return false;
-      }
-      this.profile.coins -= fee;
-      this.notify(`重游入境消耗${fee}灵石 · 斩妖另计`);
-    }
     const retryCache =
       !camp &&
       !checkpoint &&
@@ -417,7 +402,6 @@ export class Game {
     this.lastAttackKind = "";
     this.mission = {
       farm: farming,
-      paid,
       huntTarget: this.stage.type === "hunt" ? this.stage.target : null,
       kills: 0,
       elites: 0,
@@ -529,11 +513,6 @@ export class Game {
     this.mission.finished = cp.mission?.finished === true;
     this.mission.claimed = cp.mission?.claimed === true;
     this.mission.firstClear = cp.mission?.firstClear === true;
-    // A continuation inherits the price accepted on entry; old saves were
-    // sponsored. Loading/migrating a save is never a new paid entry.
-    this.mission.paid =
-      cp.mission?.paid === true &&
-      this.profile.completed.includes(this.stageId);
     this.mission.farm = cp.mission?.farm === true || !!this.farmRun;
     if (cp.mission?.challenge) {
       const c = cleanChallenge(cp.mission.challenge, this.profile);
@@ -542,7 +521,6 @@ export class Game {
         this.world = makeWorld(this.stageId, true);
         this.mission.finished = false;
         this.mission.claimed = true;
-        this.mission.paid = false;
         this.enemies = [];
         this.drops = [];
         return;
@@ -551,7 +529,6 @@ export class Game {
       this.world.objects = [];
       this.world.props = [];
       this.mission.farm = false;
-      this.mission.paid = false;
       this.mission.finished = c.finished;
       this.mission.claimed = c.claimed;
       if (c.finished) this.mode = "victory";
@@ -570,7 +547,7 @@ export class Game {
       obj.done = !!saved.done;
       obj.activated = !!saved.activated;
       obj.progress = clamp(finite(saved.progress), 0, obj.type === "altar" ? altarHoldTime(this.stage) : 24);
-      obj.waves = clamp(Math.floor(finite(saved.waves)), 0, 4);
+      obj.waves = clamp(Math.floor(finite(saved.waves)), 0, CACHE_WAVES);
       obj.waveClock = clamp(finite(saved.waveClock, 6), 0, 6);
       obj.channelClock = clamp(finite(saved.channelClock, 6), 0, 6);
       if (obj.type === "escort") {
@@ -1576,15 +1553,6 @@ export class Game {
         this.farmStopReason = "预算不足，已停止";
         return;
       }
-    } else if (this.mission.paid) {
-      const fee = monsterUpkeep(this.stage, e);
-      if (this.profile.coins < fee) {
-        e.hp = 1;
-        this.paused = true;
-        this.notify("灵石不足，已暂停重游 · 可归宗整装");
-        return;
-      }
-      this.profile.coins -= fee;
     }
     e.defeated = true;
     e.hp = 0;
@@ -1706,11 +1674,19 @@ export class Game {
         item: makeStarterWeapon(this.profile, this.random),
         starterWeapon,
       });
-    } else if (roll < equipmentDropChance(e)) {
-      const item = makeItem(this.profile, this.random, this.stageId, {
-        boss: e.boss || e.elite,
-      });
-      this.drop(e.x, e.y, "item", { item });
+    } else {
+      const farming = this.mission.farm || this.farmRun;
+      const chance = farming ? farmingDropChance(e) : equipmentDropChance(e);
+      if (roll < chance) {
+        const item = makeItem(this.profile, this.random, this.stageId, {
+          boss: e.boss || e.elite,
+        });
+        this.drop(e.x, e.y, "item", { item });
+        if (e.boss && !farming && BOSS_EQUIPMENT_DROPS > 1)
+          this.drop(e.x + 24, e.y - 12, "item", {
+            item: makeItem(this.profile, this.random, this.stageId, { boss: true }),
+          });
+      }
     }
     if (e.elite || this.random() < 0.17)
       this.drop(e.x + 16, e.y + 10, "ore", { amount: e.elite ? 3 : 1 });
@@ -1773,7 +1749,8 @@ export class Game {
         const ore = 2 + item.tier * 3;
         p.ore += ore;
         p.coins += 7 + item.level * 2;
-        this.floating("自动分解 · 玄铁+" + ore, drop.x, drop.y, "#bad1a6");
+        this.floating(`+玄铁${ore} +灵石${7 + item.level * 2}`, drop.x, drop.y, "#f2c96b");
+        this.emit("salvage", { x: drop.x, y: drop.y });
       } else {
         const vault = p.inventory.length >= 120,
           destination = vault ? p.vault : p.inventory;
@@ -2166,10 +2143,10 @@ export class Game {
     const guards = this.enemies.filter((e) => e.hp > 0 && e.goalId === o.id);
     if (o.done) return { text: "已开启 · 已计入历练", ratio: 1, guards };
     if (!o.activated) return { text: "靠近引出守卫", ratio: 0, guards };
-    if (o.waves < 4)
+    if (o.waves < CACHE_WAVES)
       return {
-        text: `守卫${o.waves || 1}/4波 · 余${guards.length}名`,
-        ratio: ((o.waves || 1) / 4) * 0.85,
+        text: `守卫${o.waves || 1}/${CACHE_WAVES}波 · 余${guards.length}名`,
+        ratio: ((o.waves || 1) / CACHE_WAVES) * 0.85,
         guards,
       };
     if (guards.length)
@@ -2307,7 +2284,7 @@ export class Game {
         : [],
       waypoint =
         target?.activated &&
-        (s.type === "rift" || target.waves >= 4) &&
+        (s.type === "rift" || target.waves >= CACHE_WAVES) &&
         guards.length
           ? guards[0]
           : target,
@@ -2416,7 +2393,7 @@ export class Game {
     if (
       s.type === "hunt" &&
       (m.captainsSpawned || 0) < 1 + Math.floor(s.region / 2) &&
-      m.kills >= 28 + (m.captainsSpawned || 0) * 30
+      m.kills >= 20 + (m.captainsSpawned || 0) * 20
     ) {
       const captain = this.spawn({ elite: true, pack: true });
       if (captain) {
@@ -2443,7 +2420,7 @@ export class Game {
       ) {
         o.activated = true;
         o.waves = 1;
-        o.waveClock = 6;
+        o.waveClock = CACHE_WAVE_INTERVAL;
         o.channelClock = 6;
         if (o.type === "elite")
           this.spawn({ elite: true, x: o.x, y: o.y - 50, goalId: o.id });
@@ -2456,17 +2433,17 @@ export class Game {
               goalId: o.id,
             });
       }
-      if (o.type === "cache" && o.activated && o.waves < 4) {
+      if (o.type === "cache" && o.activated && o.waves < CACHE_WAVES) {
         o.waveClock -= dt;
         if (o.waveClock <= 0) {
-          o.waveClock = 6;
+          o.waveClock = CACHE_WAVE_INTERVAL;
           o.waves++;
           for (let i = 0; i < 3; i++)
             this.spawn({
               x: o.x + (i - 1) * 80,
               y: o.y - 110,
               goalId: o.id,
-              elite: o.waves === 4 && i === 1,
+              elite: o.waves === CACHE_WAVES && i === 1,
             });
         }
       }
@@ -2485,7 +2462,7 @@ export class Game {
       if (
         ["cache", "rift"].includes(o.type) &&
         o.activated &&
-        (o.type !== "cache" || o.waves >= 4) &&
+        (o.type !== "cache" || o.waves >= CACHE_WAVES) &&
         d < 88 &&
         !this.enemies.some((e) => e.hp > 0 && e.goalId === o.id)
       ) {

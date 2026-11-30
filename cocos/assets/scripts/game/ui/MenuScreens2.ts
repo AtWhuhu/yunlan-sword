@@ -154,7 +154,7 @@ export class MapScreen {
   private boss: UiSprite | null = null; private bossAssets: any;
   private rname: UiLabel; private rsub: UiLabel;
   private farmB: UiButton; private storyB: UiButton;
-  private stages: { bg: UiSprite; t: UiLabel; s: UiLabel; st: UiLabel; fee: UiLabel; hit: HitArea }[] = [];
+  private stages: { bg: UiSprite; t: UiLabel; s: UiLabel; st: UiLabel; hit: HitArea }[] = [];
   private foot: UiLabel;
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
     this.bossAssets = assets;
@@ -177,9 +177,8 @@ export class MapScreen {
       const t = label(lab, fonts, 13, CG, 'left', true); t.place(x + 12, y + 19);
       const s = label(lab, fonts, 10, CM); s.place(x + 12, y + 41);
       const st = label(lab, fonts, 9, CG, 'right'); st.place(x + 174, y + 55);
-      const fee = label(lab, fonts, 9, CM); fee.place(x + 12, y + 55);
       const ha = new HitArea(hit, ui, `stage${i}`, { x, y, w: 188, h: 65 }, () => {});
-      this.stages.push({ bg, t, s, st, fee, hit: ha });
+      this.stages.push({ bg, t, s, st, hit: ha });
     }
     this.foot = label(lab, fonts, 11, CM, 'center'); this.foot.place(216, 715);
   }
@@ -199,7 +198,7 @@ export class MapScreen {
       const w = this.stages[i];
       w.bg.tint(s.fill); (w.bg as any).edge?.(s.edge);
       w.t.set(s.title, s.titleColor); w.s.set(s.sub, s.subColor);
-      w.st.set(s.state); w.fee.set(s.fee); w.hit.action = s.tap;
+      w.st.set(s.state); w.hit.action = s.tap;
     });
     this.foot.set(m.foot);
   }

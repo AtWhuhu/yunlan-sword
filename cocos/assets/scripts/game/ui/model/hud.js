@@ -7,7 +7,6 @@ import { range, clamp } from "../../../../../../src/world.js";
 import { storyReady } from "../../../../../../src/story.js";
 import { recoveryOptions } from "../../../../../../src/recovery.js";
 import { isUnderpowered, recommendedPower } from "../../../../../../src/combat-balance.js";
-import { farmingRules, repeatEntryFee } from "../../../../../../src/farming.js";
 import { trialError, trialRewards, challengeName } from "../../../../../../src/trials.js";
 import { upgradeActive } from "../../../../../../src/upgrade-effects.js";
 import { STAGES } from "../../../../../../src/content.js";

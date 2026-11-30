@@ -1,5 +1,5 @@
 import { STAGES } from "./content.js";
-import { equipmentDropChance } from "./combat-balance.js";
+import { farmingDropChance } from "./combat-balance.js";
 import { makeItem, GEM_TYPES } from "./equipment.js";
 import { growthLevel, growthUnlocked } from "./growth.js";
 import { recordProgressionKill } from "./progression.js";
@@ -51,18 +51,6 @@ export function farmingRules(stage) {
 export function monsterUpkeep(stage, enemy = {}) {
   const rules = farmingRules(stage);
   return enemy.boss ? rules.boss : enemy.elite ? rules.elite : rules.normal;
-}
-export function repeatEntryFee(stage) {
-  // Cache/rift objectives also mint coins and a sellable item. Their guaranteed
-  // proceeds are prepaid too, rather than becoming a repeatable cash faucet.
-  const objectiveProceeds = ["cache", "rift"].includes(stage.type)
-    ? 3 * (45 + stage.id * 3 + 7 + 2 * (stage.id + 3))
-    : 0;
-  return (
-    Math.ceil(stage.coins * 0.45) +
-    farmingRules(stage).entry +
-    objectiveProceeds
-  );
 }
 export function cleanFarming(raw, p) {
   const data = newFarming();
@@ -336,7 +324,7 @@ export function settleOffline(p, now = Date.now()) {
     }
     const coins = 1 + Math.floor(random() * 3) + stage.region;
     const item =
-      random() < equipmentDropChance(enemy)
+      random() < farmingDropChance(enemy)
         ? makeItem(p, random, stage.id, { boss: elite })
         : null;
     if (

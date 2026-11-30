@@ -23,7 +23,7 @@ import {
   codexStars, researchThresholds, equippedSets, meridianPoints, meridianBudget,
 } from "../../../../../../src/progression.js";
 import {
-  FARM_BUDGETS, FARM_SECONDS, farmingQuote, offlinePreview, farmingRules, repeatEntryFee,
+  FARM_BUDGETS, FARM_SECONDS, farmingQuote, offlinePreview,
 } from "../../../../../../src/farming.js";
 import {
   STORY_CHAPTERS, STORY_NODES, storyStatus, storyRewardText, storyReady,
@@ -70,7 +70,6 @@ export function mapModel(g, ui) {
         sub: locked ? "完成前一道历练后解锁" : `建议武力 ${recommended}${underpowered ? " · 武力不足" : ""}`,
         subColor: locked ? "#6a6d86" : underpowered ? C.red : C.muted,
         state: locked ? "锁" : active ? "当前" : done ? "重游 ›" : "启程 ›",
-        fee: done ? `入境${repeatEntryFee(stage)} · 普妖${farmingRules(stage).normal}` : "",
         tap: () => {
           if (locked) { g.notify("请先完成上一道历练"); return; }
           if (!g.ensureBattlefield()) return;
@@ -96,14 +95,10 @@ export function mapModel(g, ui) {
 function confirmRetry(ui, stage, action) {
   const progress = ui.game.keepsCacheProgress(stage.id)
     ? "已开启的古匣和地上掉落保留，未开启的古匣需重新解封。" : "当前目标进度将重置。";
-  const cost = ui.game.profile.completed.includes(stage.id)
-    ? `入境${repeatEntryFee(stage)}灵石，斩妖另耗：普通${farmingRules(stage).normal}、精英${farmingRules(stage).elite}、首领${farmingRules(stage).boss}。灵石不足会暂停。` : "";
-  ui.confirm("重新入境", `${progress}${cost}`, action);
+  ui.confirm("重新入境", progress, action);
 }
 function confirmEntry(ui, stage, action) {
-  ui.confirm("再度入境",
-    `已通关的历练重游：${`入境${repeatEntryFee(stage)}灵石，斩妖另耗：普通${farmingRules(stage).normal}、精英${farmingRules(stage).elite}、首领${farmingRules(stage).boss}。`}装备与宝箱照常掉落。`,
-    action);
+  ui.confirm("再度入境", "已通关的历练重游：装备与宝箱照常掉落。", action);
 }
 
 // ------------------------------------------------------------- story / 主线

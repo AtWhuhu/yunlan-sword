@@ -20,8 +20,9 @@ def build_font(output, inputs, flavor=None):
     def visible(p):
         t = p.read_text()
         # CJK range bounds inside regex char-classes (e.g. [\u3400-\u9fff])
-        # are matching logic, never rendered text.
-        t = _re.sub(r"\[[^\]\n]*[\u3400-\u9fff][^\]\n]*\]", "", t)
+        # are matching logic, never rendered text. Quoted string arrays of
+        # Chinese names are real UI text — only strip dash-range classes.
+        t = _re.sub(r"\[(?![^\]\n]*\")[^\]\n]*-[^\]\n]*\]", "", t)
         return t
     characters = set("".join(visible(path) for path in inputs))
     characters.update(chr(code) for code in range(32, 127))
