@@ -241,7 +241,7 @@ export class StoryScreen {
       if (!n) return;
       w.bg.tint('#232b44');
       w.t.set(n.title); w.st.set(n.status, n.statusColor);
-      const lines = wrapTokens([...n.text], 356, 12);
+      const lines = wrapTokens(n.text.split(""), 356, 12);
       w.tx.forEach((l, k) => { l.node.active = !!lines[k]; if (lines[k]) l.set(lines[k]); });
       w.stage.set(n.stage); w.rw.set(n.reward);
       w.btn.set({ label: n.btn, kind: n.kind, disabled: n.disabled, skin: this.skin });
@@ -306,7 +306,7 @@ export class FarmingScreen {
       this.rTitle.set(r.place); this.rTime.set(r.time);
       this.rBar.place(47, 293, Math.max(10, 338 * r.ratio), 8);
       [r.spent, r.earned, r.stats].forEach((s: string, i: number) => this.rL[i].set(s));
-      const lines = wrapTokens([...r.note], 338, 12);
+      const lines = wrapTokens(r.note.split(""), 338, 12);
       this.rNote.forEach((l, i) => { l.node.active = !!lines[i]; if (lines[i]) l.set(lines[i]); });
       this.rStop.set({ label: r.stopLabel, kind: 'secondary', skin: this.skin }); (this.rStop as any).handler = r.stopTap;
       return;
@@ -319,9 +319,9 @@ export class FarmingScreen {
     });
     (this.cfgB[0] as any).handler = s.budgetTap; (this.cfgB[1] as any).handler = s.secondsTap; (this.cfgB[2] as any).handler = s.qualityTap;
     this.cost.set(s.costs); this.res.set(s.reserve);
-    const rl = wrapTokens([...s.rules], 376, 11);
+    const rl = wrapTokens(s.rules.split(""), 376, 11);
     this.rules.forEach((l, i) => { l.node.active = !!rl[i]; if (rl[i]) l.set(rl[i]); });
-    const el = s.error ? wrapTokens([...s.error], 376, 11) : [];
+    const el = s.error ? wrapTokens(s.error.split(""), 376, 11) : [];
     this.err.forEach((l, i) => { l.node.active = !!el[i]; if (el[i]) l.set(el[i]); });
     this.onB.set({ label: '在线挂机', kind: 'primary', disabled: s.disabled, skin: this.skin }); (this.onB as any).handler = s.onlineTap;
     this.offB.set({ label: '离线出发', kind: 'secondary', disabled: s.disabled, skin: this.skin }); (this.offB as any).handler = s.offlineTap;
@@ -406,7 +406,7 @@ export class ForgeScreen {
     this.arrow.node.active = !!mm && !!mm.result; if (mm?.result) this.arrow.set('→');
     this.result.node.active = !!mm; if (mm) this.result.set(mm.result || '', mm.resultColor);
     this.costL.node.active = !!mm; if (mm) this.costL.set(mm.cost);
-    const el = mm && !mm.result ? wrapTokens([...mm.empty], 330, 13) : [];
+    const el = mm && !mm.result ? wrapTokens(mm.empty.split(""), 330, 13) : [];
     this.emptyL.forEach((l, i) => { l.node.active = !!el[i]; if (el[i]) l.set(el[i]); });
     this.mergeB.setActive(!!mm);
     if (mm) { this.mergeB.set({ label: '三器合一', kind: 'primary', disabled: mm.mergeDisabled, upgrade: mm.mergeDot, skin: this.skin }); (this.mergeB as any).handler = mm.mergeTap; }
@@ -706,7 +706,7 @@ export class GrowthScreen {
     this.lockD.forEach((l) => (l.node.active = hasLock));
     if (hasLock) {
       this.lockT.set(m.locked.text);
-      const lines = wrapTokens([...m.locked.desc], 342, 14);
+      const lines = wrapTokens(m.locked.desc.split(""), 342, 14);
       this.lockD.forEach((l, i) => { l.node.active = !!lines[i]; if (lines[i]) l.set(lines[i]); });
       this.lockB.set({ label: '继续历练', kind: 'secondary', skin: this.skin }); (this.lockB as any).handler = m.locked.mapTap;
     }
@@ -740,7 +740,7 @@ export class GrowthScreen {
       if (h.item != null) this.pic.set(h.item); else this.pic.set({ pets: { ember: 3, frostsong: 4, terra: 5 } }['pets']?.[ui.petChoice] ?? 3);
       this.pic.s.node.active = this.pic.ring.node.active = true;
       this.pName.set(h.name, h.color);
-      const lines = wrapTokens([...(h.desc || '')], 342, 12);
+      const lines = wrapTokens((h.desc || '').split(""), 342, 12);
       this.pDesc.forEach((l, i) => { l.node.active = !!lines[i]; if (lines[i]) l.set(lines[i]); });
       this.ownL.set(h.owned || '');
       const acts = h.actions || (h.hatch ? [h.hatch] : []) || (h.awaken ? [h.awaken] : []);
@@ -755,7 +755,7 @@ export class GrowthScreen {
       });
       const costs = h.costs || (h.hatch ? [h.hatch.cost] : h.cost ? [h.cost] : []);
       this.actCost.forEach((l, i) => { l.node.active = !!costs[i]; if (costs[i]) l.set(costs[i]); });
-      const nl = wrapTokens([...(h.note || '')], 360, 11);
+      const nl = wrapTokens((h.note || '').split(""), 360, 11);
       this.noteL.forEach((l, i) => { l.node.active = !!nl[i]; if (nl[i]) l.set(nl[i]); });
     } else {
       this.pic.s.node.active = this.pic.ring.node.active = false;
@@ -776,7 +776,7 @@ export class GrowthScreen {
         w.bg.tint('#232b44');
         w.btn.set({ label: n.name, kind: n.kind, disabled: n.disabled, upgrade: n.dot, skin: this.skin });
         (w.btn as any).handler = n.tap;
-        const lines = wrapTokens([...n.desc], 106, 10);
+        const lines = wrapTokens(n.desc.split(""), 106, 10);
         w.d.forEach((l, i) => { l.node.active = !!lines[i]; if (lines[i]) l.set(lines[i]); });
         w.req.set(n.req);
       }));
@@ -920,7 +920,7 @@ export class ProgressionScreen {
     this.lockD.forEach((l) => (l.node.active = hasLock));
     if (hasLock) {
       this.lockT.set(m.locked.text);
-      const lines = wrapTokens([...m.locked.desc], 348, 14);
+      const lines = wrapTokens(m.locked.desc.split(""), 348, 14);
       this.lockD.forEach((l, i) => { l.node.active = !!lines[i]; if (lines[i]) l.set(lines[i]); });
       this.lockB.set({ label: '继续历练', kind: 'secondary', skin: S }); (this.lockB as any).handler = m.locked.mapTap;
     }
@@ -985,7 +985,7 @@ export class ProgressionScreen {
         [...this.rrB, ...this.rrA].forEach((l) => (l.node.active = false));
         this.gearB.set({ label: s.gearLabel, kind: 'secondary', disabled: s.gearDisabled, upgrade: s.gearDot, skin: S });
         (this.gearB as any).handler = s.gearTap;
-        const el = s.empty ? wrapTokens([...s.empty], 350, 14) : [];
+        const el = s.empty ? wrapTokens(s.empty.split(""), 350, 14) : [];
         this.emptyD.forEach((l, i) => { l.node.active = !!el[i]; if (el[i]) l.set(el[i]); });
         if (s.imprint) {
           s.imprint.picks.forEach((p: any, i: number) => {
@@ -1021,7 +1021,7 @@ export class ProgressionScreen {
         const w = this.merNodes[i];
         w.bg.tint('#232b44');
         w.n.set(n.name, n.color);
-        const lines = wrapTokens([...n.desc], 108, 10);
+        const lines = wrapTokens(n.desc.split(""), 108, 10);
         w.d.forEach((l, k) => { l.node.active = !!lines[k]; if (lines[k]) l.set(lines[k]); });
         w.btn.set({ label: n.btn, kind: 'secondary', disabled: n.disabled, upgrade: n.dot, skin: S });
         (w.btn as any).handler = n.tap;
@@ -1044,7 +1044,7 @@ export class ProgressionScreen {
         this.towerL.node.active = false; this.towerR.forEach((l) => (l.node.active = false));
         t.daily.rows.forEach((r: any, i: number) =>
           this.daily[i].set({ title: r.name, color: r.color, sub: r.desc, sub2: r.reward, btn: r.btn, disabled: r.disabled, tap: r.tap }));
-        const nl = wrapTokens([...t.daily.note], 370, 12);
+        const nl = wrapTokens(t.daily.note.split(""), 370, 12);
         this.trNote.forEach((l, i) => { l.node.active = !!nl[i]; if (nl[i]) l.set(nl[i]); });
       } else if (t.tower) {
         this.trHint.node.active = false; this.trNote.forEach((l) => (l.node.active = false));
@@ -1055,7 +1055,7 @@ export class ProgressionScreen {
           (this.floors[i] as any).handler = f.tap;
         });
         this.towerL.set(t.tower.floor);
-        const rl = wrapTokens([...t.tower.reward], 367, 12);
+        const rl = wrapTokens(t.tower.reward.split(""), 367, 12);
         this.towerR.forEach((l, i) => { l.node.active = !!rl[i]; if (rl[i]) l.set(rl[i]); });
         this.towerB.setActive(true);
         this.towerB.set({ label: t.tower.btn, kind: 'secondary', skin: S });
@@ -1087,7 +1087,7 @@ export class GearGuideScreen {
     let y = 200;
     m.notes.forEach(([t, b]: [string, string], i: number) => {
       this.titles[i].place(27, y); this.titles[i].set(t);
-      const lines = wrapTokens([...b], 377, 11);
+      const lines = wrapTokens(b.split(""), 377, 11);
       this.body[i].forEach((l, k) => {
         l.node.active = !!lines[k];
         if (lines[k]) { l.set(lines[k]); l.place(27, y + 23 + k * 16); }

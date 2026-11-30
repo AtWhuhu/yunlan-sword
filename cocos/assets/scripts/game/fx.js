@@ -354,6 +354,16 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432) {
     }
     if (g.player.shield > 0)
       ringPrim(prims, hp.x, hp.y - 40, 39, 53, '#f4d696a9', '#ffe2a91a', 2);
+    if (g.runBoons?.fusion) {
+      const fc =
+        { wanjian: '#9af0c4', leiyu: '#d1b0ff', fentian: '#ffb26b' }[
+          g.runBoons.fusion.id
+        ] || '#ffd98a';
+      const fp = 0.55 + 0.25 * Math.sin(g.visualTime * 2.4);
+      prim(prims, 'ring', hp.x, hp.y + 3, 74 + fp * 8, 30 + fp * 4,
+        g.visualTime * 0.7, fc, 0.5 * fp);
+      prim(prims, 'soft', hp.x, hp.y + 4, 52, 20, 0, fc, 0.16 * fp);
+    }
     // castLift telegraph handled by castEcho effects; hero lift affects pose only.
   }
   // drawAreas dynamic layer: orbit formation + swords, storm bolts, once beam.

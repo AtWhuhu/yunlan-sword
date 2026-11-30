@@ -11,6 +11,7 @@ import { trialError, trialRewards, challengeName } from "../../../../../../src/t
 import { upgradeActive } from "../../../../../../src/upgrade-effects.js";
 import { STAGES } from "../../../../../../src/content.js";
 import { project } from "../../../../../../src/space.js";
+import { boonInfo } from "../../../../../../src/boons.js";
 
 export const C = {
   ink: "#f3eff8", muted: "#b0b2cb", jade: "#b9b6ef", gold: "#efb09b",
@@ -255,7 +256,7 @@ export function noticesModel(g, ui) {
 export function dialogModel(g, ui) {
   const d = ui.dialog; if (!d) return null;
   const lines = [];
-  for (const seg of d.message.split("\n")) lines.push(...wrapTokens([...seg], 328, 13));
+  for (const seg of d.message.split("\n")) lines.push(...wrapTokens(seg.split(""), 328, 13));
   return {
     title: d.title, lines,
     onYes: () => {
@@ -334,10 +335,10 @@ export function trialResultModel(g, ui) {
   return {
     won, name: challengeName(c),
     stat: `三波试炼 · ${Math.floor(g.mission.time)}息 · 斩妖${g.mission.kills}`,
-    note: wrapTokens([...(won
+    note: wrapTokens((won
       ? c.rewarded ? `材料已领取：${Object.entries(trialRewards(c)).map(([k, n]) => `${TRIAL_LABELS[k]}${n}`).join(" · ")}`
         : g.mission.claimed ? "重修不重复发材料，已过层数与先前奖励保留。" : "日期变更，本次材料未领取，可归宗后重新挑战。"
-      : "本次未完成，不扣日常领取次数。已用回春丹不退，整装后可重试。")], 336, 13),
+      : "本次未完成，不扣日常领取次数。已用回春丹不退，整装后可重试。").split(""), 336, 13),
     againLabel: won && c.kind === "tower" && c.id < 30 ? "前往下一层" : "再战此层",
     againDisabled: won && c.kind === "daily",
     onAgain: () => { if (g.beginTrial(c.kind, id).ok) ui.close(); },
@@ -370,3 +371,27 @@ export function upgradeModel(g) {
   };
 }
 export { upgradeActive, QUALITY, SLOTS, SLOT_NAMES };
+export function boonModel(g, ui) {
+  const o = g.boonOffer;
+  if (!o) return null;
+  const clsColor = g.cls?.color || "#9af0c4";
+  return {
+    choices: o.choices.map((c, i) => {
+      const b = boonInfo(c.id) || { name: c.id, desc: "", max: 1 };
+      const lines = wrapTokens(b.desc.split(""), 94, 11).slice(0, 4);
+      return {
+        name: b.name,
+        rank: `第${c.rank}重 / 上限${b.max}重`,
+        lines,
+        fusionReady: !!c.fusionReady,
+        color: b.cls ? clsColor : "#f2c96b",
+        tap: () => g.chooseBoon(i),
+      };
+    }),
+  };
+}
+export function fusionBannerModel(g) {
+  const b = g.fusionBanner;
+  if (!b || b.life <= 0) return null;
+  return { text: `合道 · ${b.name}`, alpha: Math.min(1, b.life / 0.6) };
+}

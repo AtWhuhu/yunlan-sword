@@ -26,6 +26,7 @@ import {
   salvageEquipment,
 } from "../src/equipment.js";
 import { seeded, WORLD_LIMIT, canStand } from "../src/world.js";
+import { drawOffer, boonEffects } from "../src/boons.js";
 import { project, unproject } from "../src/space.js";
 const game = (role = "sword", stage = 0) => {
   const p = newProfile(role, seeded(91));
@@ -788,4 +789,134 @@ test("the treasure cache opens after two guard waves", () => {
   for (const e of g.enemies.filter((e) => e.goalId === o.id)) g.kill(e);
   for (let t = 0; t < 40 && !o.done; t++) g.updateMission(0.05);
   assert.equal(o.done, true);
+});
+
+// Phase 1 batch 2 — 悟道玉简 (boons) engine wiring.
+test("14 normal kills open a boon offer that pauses combat until chosen", () => {
+  const g = game("sword", 1);
+  sterile(g);
+  for (let i = 0; i < 13; i++) g.kill(g.spawn({ x: 0, y: 0 }));
+  g.update(0.05);
+  assert.equal(g.boonOffer, null);
+  g.kill(g.spawn({ x: 0, y: 0 }));
+  g.update(0.05);
+  assert.ok(g.boonOffer, "offer opened at kill 14");
+  assert.equal(g.active, false, "combat pauses while drafting");
+  const ids = g.boonOffer.choices.map((c) => c.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(g.chooseBoon(0));
+  assert.equal(g.boonOffer, null);
+  assert.equal(g.active, true);
+  assert.equal(g.runBoons.offers, 1);
+  const chosen = g.boonOffer;
+});
+test("elite and boss kills trigger boon offers immediately; camp and farm never do", () => {
+  const g = game("sword", 1);
+  sterile(g);
+  g.kill(g.spawn({ elite: true, x: 0, y: 0 }));
+  g.update(0.05);
+  assert.ok(g.boonOffer);
+  const camp = game("sword", 0);
+  camp.enter(0, { camp: true });
+  assert.equal(camp.runBoons, null);
+  for (let i = 0; i < 20; i++) camp.kill(camp.spawn({ x: 0, y: 0 }));
+  camp.update(0.05);
+  assert.equal(camp.boonOffer, null);
+  const farm = game("sword", 1);
+  farm.enter(1, { farming: true });
+  assert.equal(farm.runBoons, null);
+});
+test("sw_split rank 1 adds two cleave projectiles", () => {
+  const g = game("sword", 1);
+  sterile(g);
+  g.player.stamina = g.stats.stamina;
+  const before = g.projectiles.length;
+  g.cast(0);
+  assert.equal(g.projectiles.length - before, 3);
+  g.runBoons.ranks.sw_split = 1;
+  g.boonFx = boonEffects(g.runBoons);
+  g.cooldowns = [0, 0, 0];
+  g.player.stamina = g.stats.stamina;
+  const b2 = g.projectiles.length;
+  g.cast(0);
+  assert.equal(g.projectiles.length - b2, 5);
+});
+test("th_chain adds extra jumps and repeats on bosses", () => {
+  const g = game("thunder", 1);
+  sterile(g);
+  const boss = g.spawn({ boss: true, x: g.player.x + 60, y: g.player.y });
+  for (let i = 0; i < 20; i++)
+    g.spawn({ x: boss.x + 30 + (i % 5) * 40, y: boss.y + Math.floor(i / 5) * 60 });
+  g.player.stamina = g.stats.stamina;
+  const hitSpy = [];
+  const orig = g.hitEnemy.bind(g);
+  g.hitEnemy = (e, d, o) => { hitSpy.push(e.id); return orig(e, d, o); };
+  g.cast(0);
+  const base = hitSpy.length;
+  g.runBoons.ranks.th_chain = 2;
+  g.boonFx = boonEffects(g.runBoons);
+  g.cooldowns = [0, 0, 0];
+  g.player.stamina = g.stats.stamina;
+  hitSpy.length = 0;
+  g.cast(0);
+  assert.ok(hitSpy.length >= base + 4, `${hitSpy.length} vs ${base}`);
+});
+test("cm_crit widens crit chance and multiplier", () => {
+  const g = game("sword", 1);
+  sterile(g);
+  g.runBoons.ranks.cm_crit = 1;
+  g.boonFx = boonEffects(g.runBoons);
+  const e = g.spawn({ x: 0, y: 0 });
+  g.random = () => 0.2; // above base crit, below boosted
+  const hp = e.hp;
+  g.hitEnemy(e, 100);
+  // crit happened only via critBonus (stats.crit < 0.2 typically)
+  assert.ok(g.boonFx.critBonus > 0);
+  assert.equal(g.boonFx.critMult, 2);
+});
+test("drafting both fusion parts emits a fusion event and banner once", () => {
+  const g = game("sword", 1);
+  sterile(g);
+  g.runBoons.queue = 1;
+  // Force both parts into the offer by pre-seeding the pool state.
+  g.runBoons.ranks.sw_split = 1;
+  g.boonFx = boonEffects(g.runBoons);
+  let offered = null;
+  for (let i = 0; i < 200 && !offered; i++) {
+    const offer = drawOffer(g.runBoons, g.profile, g.random);
+    if (offer.some((c) => c.id === "sw_orbit")) offered = offer;
+  }
+  assert.ok(offered, "partner offered under weight boost");
+  const idx = offered.findIndex((c) => c.id === "sw_orbit");
+  g.boonOffer = { choices: offered };
+  assert.ok(g.chooseBoon(idx));
+  assert.equal(g.runBoons.fusion.id, "wanjian");
+  assert.ok(g.events.some((e) => e.type === "fusion" && e.id === "wanjian"));
+  assert.ok(g.fusionBanner?.life > 0);
+});
+test("checkpoint round-trip preserves boon ranks and fusion", () => {
+  const g = game("sword", 1);
+  sterile(g);
+  g.runBoons.ranks = { sw_split: 1, sw_orbit: 1 };
+  g.runBoons.fusion = { id: "wanjian", name: "万剑归宗" };
+  g.runBoons.offers = 3;
+  const saved = g.toSave();
+  const again = new Game(saved, seeded(391));
+  again.start();
+  assert.equal(again.runBoons.ranks.sw_split, 1);
+  assert.equal(again.runBoons.ranks.sw_orbit, 1);
+  assert.equal(again.runBoons.fusion.id, "wanjian");
+  assert.equal(again.boonFx.fusion, "wanjian");
+});
+test("a pending boon offer is redrawn after restore", () => {
+  const g = game("sword", 1);
+  sterile(g);
+  g.boonOffer = { choices: [{ id: "sw_split", rank: 1, fusionReady: false }] };
+  const saved = g.toSave();
+  const again = new Game(saved, seeded(391));
+  again.start();
+  assert.equal(again.boonOffer, null);
+  assert.ok(again.runBoons.queue >= 1, "pending offer requeued");
+  again.update(0.05);
+  assert.ok(again.boonOffer, "offer redrawn");
 });

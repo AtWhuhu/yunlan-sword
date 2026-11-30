@@ -16,6 +16,21 @@ const code=await new Promise((resolve,reject)=>{child.on('error',reject);child.o
 if(![0,36].includes(code))throw Error(`Creator exited with ${code}`);
 const output=resolve(root,'cocos/build',platform);
 if(!existsSync(resolve(output,platform==='wechatgame'?'game.js':'index.html')))throw Error('Creator exited without the expected output; inspect its build log');
+// Enlarge the engine's shared TTF letter atlas (default 1024²). It caches one
+// cell per (char, size, color, outline) tuple with no eviction, and a
+// CJK-heavy UI silently renders blank glyphs once it fills mid-session.
+{
+  const cocosJs=resolve(output,'cocos-js');
+  const { readdirSync, writeFileSync } = await import('node:fs');
+  let patched=0;
+  for(const name of readdirSync(cocosJs).filter(n=>n.endsWith('.js'))){
+    const path=resolve(cocosJs,name);
+    const src=readFileSync(path,'utf8');
+    const next=src.replace(/new (\w+)\(1024,1024\)(?=\),\w+\.getTexture\(\))/,'new $1(2048,2048)');
+    if(next!==src){writeFileSync(path,next);patched++;}
+  }
+  if(patched!==1)throw Error(`Expected exactly one font-atlas patch site in ${cocosJs}, found ${patched}`);
+}
 if(platform==='wechatgame') {
   const project=JSON.parse(readFileSync(resolve(output,'project.config.json'),'utf8'));
   if(project.appid!=='wxac20664382f81d98')throw Error('WeChat AppID differs from the configured test account');

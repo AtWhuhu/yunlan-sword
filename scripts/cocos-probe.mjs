@@ -212,6 +212,9 @@ const scenarios = [
   { name: 'ui-dead', ui: true, run: `const g=__YUNLAN_COCOS__.debug.game;if(!g.__realUpdate)g.__realUpdate=g.update;g.update=()=>{};g.mission.finished=false;g.mode='dead'`, acts: [300] },
   { name: 'ui-notices', ui: true, run: `const g=__YUNLAN_COCOS__.debug.game;g.mode='playing';g.paused=false;g.notify('灵泉涤荡 · 气血回盈');`, acts: [400] },
   { name: 'ui-quickoffer', ui: true, run: `const g=__YUNLAN_COCOS__.debug.game;g.quickEquipOffer=()=>({item:{uid:'u9',name:'测试灵剑·破云',tier:3,slot:'weapon'},gain:7})`, acts: [300] },
+  { name: 'ui-boon', ui: true, run: `const g=__YUNLAN_COCOS__.debug.game;if(!g.profile)g.start();if(g.mode!=='playing')g.enter(1);g.paused=false;g.runBoons=g.runBoons||{ranks:{sw_split:1},kills:0,offers:0,queue:0,fusion:null};g.boonOffer={choices:[{id:'sw_orbit',rank:1,fusionReady:true},{id:'sw_shatter',rank:1,fusionReady:false},{id:'cm_crit',rank:1,fusionReady:false}]};
+      return {offer:g.boonOffer.choices.map(c=>c.id)};`, acts: [400] },
+  { name: 'battle-fusion-aura', run: `const g=__YUNLAN_COCOS__.debug.game;if(!g.profile)g.start();if(g.mode!=='playing')g.enter(0);g.runBoons=g.runBoons||{ranks:{},kills:0,offers:0,queue:0,fusion:null};g.boonOffer=null;g.runBoons.queue=0;g.runBoons.offers=8;g.runBoons.fusion={id:'wanjian',name:'万剑归宗'};g.fusionBanner={name:'万剑归宗',life:2.2};`, acts: [500] },
   // Menu parity (E1): native menus vs legacy View for each ported screen.
   { name: 'menu-home-noprofile', ui: true, run: `const d=__YUNLAN_COCOS__.debug,u=d.uiVm,g=d.game;u.panel=null;u.itemId=null;u.dialog=null;g.profile=null;g.mode='home';` },
   { name: 'menu-home', ui: true, run: `const d=__YUNLAN_COCOS__.debug,u=d.uiVm,g=d.game;u.panel=null;u.itemId=null;u.dialog=null;if(!g.profile)g.start();g.home();` },
@@ -561,6 +564,10 @@ try {
   for (const scenario of scenarios) {
     if (only.length && !only.some(o => scenario.name.startsWith(o))) continue;
     if (scenario.run) { const rv = await evaluate(`(()=>{${scenario.run}})()`); if (rv!==undefined) console.log(scenario.name,'RUNRET',JSON.stringify(rv)); }
+    // Boon offers pop organically mid-capture and add nondeterminism to
+    // golden comparisons; the two dedicated boon scenarios opt out.
+    if (!['ui-boon', 'battle-fusion-aura'].includes(scenario.name))
+      await evaluate(`(()=>{const g=__YUNLAN_COCOS__.debug.game;if(g){g.runBoons=null;g.boonOffer=null}})()`);
     if (scenario.acts) for (const act of scenario.acts) {
       if (typeof act === 'number') await sleep(act); else await evaluate(`(()=>{${act}})()`).catch(e => console.log('act failed:', e.message));
     }
@@ -776,7 +783,8 @@ try {
       await evaluate(`(()=>{const g=__YUNLAN_COCOS__.debug.game;
         if(!g.profile)g.start();if(g.mode!=='playing')g.enter(0);
         g.paused=false;const u=__YUNLAN_COCOS__.debug.uiVm;
-        u.close();u.battleGearOpen=u.battleMoreOpen=u.battleSkillsOpen=false;u.dialog=null;})()`);
+        u.close();u.battleGearOpen=u.battleMoreOpen=u.battleSkillsOpen=false;u.dialog=null;
+        g.runBoons=null;g.boonOffer=null;})()`);
       await sleep(400);
       await tap(380, 754);           // dock: ··· 更多
       await check('more drawer opened', `!!__YUNLAN_COCOS__.debug.uiVm.battleMoreOpen`);
@@ -788,7 +796,7 @@ try {
         `__YUNLAN_COCOS__.debug.game.inCamp===true||__YUNLAN_COCOS__.debug.uiVm.panel==='bag'`);
       // Back into battle for drawer/pause checks.
       await evaluate(`(()=>{const d=__YUNLAN_COCOS__.debug;d.uiVm.close&&d.uiVm.panel&&d.uiVm.close();
-        const g=d.game;g.paused=false;if(g.mode!=='playing')g.enter(0);})()`);
+        const g=d.game;g.paused=false;if(g.mode!=='playing'){g.enter(0);g.runBoons=null;}g.boonOffer=null;})()`);
       await sleep(400);
       await tap(62, 754);            // dock: 装备
       await check('gear drawer opened', `!!__YUNLAN_COCOS__.debug.uiVm.battleGearOpen`);

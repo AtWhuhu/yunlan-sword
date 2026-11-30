@@ -238,7 +238,7 @@ export class PanelShell {
   update(m: any, contentOff: number) {
     this.offRoot.setPosition(0, contentOff, 0);
     this.title.set(m.title);
-    const lines = wrapTokens([...m.subtitle], 342, 11);
+    const lines = wrapTokens(m.subtitle.split(""), 342, 11);
     this.subs[0].set(lines[0] || ''); this.subs[1].node.active = lines.length > 1;
     if (lines[1]) this.subs[1].set(lines[1]);
     this.coins.set(m.coins); this.ore.set(m.ore); this.essence.set(m.essence);
@@ -572,7 +572,7 @@ class LootFilterScreen {
       (b as any).handler = f.tap;
     });
     const note = '低于保留品质的闲置装备，拾取时直接分解成灵石和玄铁。已锻造或已镶嵌的装备不会自动分解。行囊满时，其余装备自动寄存宝库。';
-    const lines = wrapTokens([...note], 360, 13);
+    const lines = wrapTokens(note.split(""), 360, 13);
     this.note1.set(lines[0] || ''); this.note2.set(lines[1] || '');
     this.cur.set(m.current);
     this.back.set({ label: '返回宝库', kind: 'secondary', skin: this.skin }); (this.back as any).handler = m.backTap;
@@ -605,7 +605,7 @@ class SalvageScreen {
     });
     this.count.set(m.count); this.yieldL.set(m.yield);
     const note = '批量分解不可撤销。天品装备不会被批量分解，想保留的低品质装备可先穿戴或锻造。';
-    const lines = wrapTokens([...note], 350, 12);
+    const lines = wrapTokens(note.split(""), 350, 12);
     this.note1.set(lines[0] || ''); this.note2.set(lines[1] || '');
     this.now.set({ label: m.nowLabel, kind: 'primary', disabled: m.nowDisabled, skin: this.skin }); (this.now as any).handler = m.nowTap;
     this.back.set({ label: m.backLabel, kind: 'secondary', skin: this.skin }); (this.back as any).handler = m.backTap;
@@ -679,7 +679,7 @@ class HelpScreen {
     let y = 204;
     m.notes.forEach(([title, body]: any, i: number) => {
       this.titles[i].set(title); this.titles[i].place(27, y);
-      const lines = wrapTokens([...body], 377, 11);
+      const lines = wrapTokens(body.split(""), 377, 11);
       this.bodies[i].forEach((l, j) => {
         l.node.active = j < lines.length;
         if (j < lines.length) { l.set(lines[j]); l.place(27, y + 25 + j * 18); }
@@ -714,7 +714,7 @@ class FarmResultScreen {
     this.shell.update(m.shell, ui.contentOffset());
     m.lines1.forEach(([text, color, size]: any, i: number) => { this.l1[i].set(text, color); this.l1[i].setSize(size); });
     m.lines2.forEach(([text, color, size]: any, i: number) => { this.l2[i].set(text, color); this.l2[i].setSize(size); });
-    const lines = wrapTokens([...m.note], 350, 12);
+    const lines = wrapTokens(m.note.split(""), 350, 12);
     this.note1.set(lines[0] || ''); this.note2.set(lines[1] || '');
     this.close.set({ label: '收起结算', kind: 'primary', skin: this.skin }); (this.close as any).handler = m.closeTap;
   }
@@ -787,7 +787,7 @@ class DetailScreen {
       if (a) l.set(a.text, a.color);
     });
     this.traitT.set(m.trait.title, m.trait.desc ? '#efb09b' : '#b0b2cb');
-    const tl = wrapTokens([...m.trait.desc], 346, 11);
+    const tl = wrapTokens(m.trait.desc.split(""), 346, 11);
     this.traitD1.node.active = !!tl[0]; this.traitD2.node.active = !!tl[1];
     if (tl[0]) this.traitD1.set(tl[0]); if (tl[1]) this.traitD2.set(tl[1]);
     this.gems.forEach((w, i) => {

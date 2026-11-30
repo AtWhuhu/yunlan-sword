@@ -44,6 +44,16 @@ import {
   growthUnlocked,
 } from "./growth.js";
 import {
+  newRunBoons,
+  cleanRunBoons,
+  drawOffer,
+  noteKill,
+  noteStage,
+  pickBoon,
+  boonEffects,
+  boonInfo,
+} from "./boons.js";
+import {
   updateGrowthCombat,
   castArtifact,
   growthHit,
@@ -128,7 +138,9 @@ export class Game {
     return REGIONS[this.stage.region];
   }
   get active() {
-    return this.mode === "playing" && !this.paused && !this.uiPaused;
+    return (
+      this.mode === "playing" && !this.paused && !this.uiPaused && !this.boonOffer
+    );
   }
   emit(type, data = {}) {
     this.events.push({ type, ...data });
@@ -411,6 +423,11 @@ export class Game {
       claimed: false,
       rewarded: false,
     };
+    this.runBoons = !camp && !farming ? newRunBoons() : null;
+    this.boonFx = boonEffects(this.runBoons);
+    this.boonOffer = null;
+    this.fusionBanner = null;
+    this.meteorCd = 0;
     if (farming) this.world.objects = [];
     if (challenge) {
       this.world.objects = [];
@@ -514,6 +531,17 @@ export class Game {
     this.mission.claimed = cp.mission?.claimed === true;
     this.mission.firstClear = cp.mission?.firstClear === true;
     this.mission.farm = cp.mission?.farm === true || !!this.farmRun;
+    if (this.inCamp || this.mission.farm) {
+      this.runBoons = null;
+    } else {
+      this.runBoons = cleanRunBoons(cp.mission?.boons, this.profile.classId);
+      if (cp.mission?.boonOfferPending) this.runBoons.queue++;
+    }
+    this.boonFx = boonEffects(this.runBoons);
+    this.boonOffer = null;
+    this.fusionBanner = this.runBoons?.fusion
+      ? { name: this.runBoons.fusion.name, life: 0 }
+      : null;
     if (cp.mission?.challenge) {
       const c = cleanChallenge(cp.mission.challenge, this.profile);
       if (!c) {
@@ -678,7 +706,17 @@ export class Game {
         hp: this.player.hp,
         stamina: this.player.stamina,
       },
-      mission: { ...this.mission },
+      mission: {
+        ...this.mission,
+        boons: this.runBoons
+          ? {
+              ...this.runBoons,
+              ranks: { ...this.runBoons.ranks },
+              fusion: this.runBoons.fusion ? { ...this.runBoons.fusion } : null,
+            }
+          : null,
+        boonOfferPending: !!this.boonOffer,
+      },
       objects: this.world.objects.map((o) => ({ ...o })),
       enemies: this.enemies.filter((e) => e.hp > 0).map((e) => ({ ...e })),
       drops: this.drops.map((d) => ({ ...d })),
@@ -999,6 +1037,15 @@ export class Game {
           damage: this.stats.atk * 0.55,
           width: 27,
         });
+      if (this.boonFx.pierceShot)
+        this.shoot(angle, {
+          kind: "wave",
+          pierce: 8,
+          life: 0.8,
+          speed: 700,
+          damage: this.stats.atk * this.boonFx.pierceShot,
+          width: 22,
+        });
     } else
       this.shoot(angle, {
         damage: this.stats.atk * 0.7,
@@ -1048,6 +1095,34 @@ export class Game {
         e.slow = Math.max(e.slow, slow);
       }
   }
+  chooseBoon(index) {
+    const offer = this.boonOffer;
+    if (!offer || !this.runBoons) return false;
+    const choice = offer.choices[index];
+    if (!choice) return false;
+    const info = boonInfo(choice.id);
+    const { fusion } = pickBoon(
+      this.runBoons,
+      choice.id,
+      this.profile.classId,
+    );
+    this.boonFx = boonEffects(this.runBoons);
+    this.boonOffer = null;
+    if (info)
+      this.floating(
+        `玉简 · ${info.name}`,
+        this.player.x,
+        this.player.y,
+        info.cls ? "#ffe9b0" : "#f2c96b",
+        true,
+      );
+    if (fusion) {
+      this.notify(`合道 · ${fusion.name}`, "#ffd98a");
+      this.emit("fusion", { id: fusion.id });
+      this.fusionBanner = { name: fusion.name, life: 2.2 };
+    }
+    return true;
+  }
   cast(index, { automatic = false } = {}) {
     if (!this.active || ![0, 1, 2].includes(index)) return false;
     const level = this.profile.skillLevels[this.profile.classId][index],
@@ -1069,8 +1144,13 @@ export class Game {
         y: p.y + Math.sin(angle) * 160,
       };
     this.player.stamina -= skill.cost;
+    if (this.boonFx.staminaRefund)
+      this.player.stamina += skill.cost * this.boonFx.staminaRefund;
     this.cooldowns[index] =
-      skill.cd * (1 - this.stats.haste * 0.3) * (1 - this.stats.skillHaste);
+      skill.cd *
+      (1 - this.stats.haste * 0.3) *
+      (1 - this.stats.skillHaste) *
+      this.boonFx.skillCdMult;
     this.attackAnim = 0.55;
     this.facing = angle;
     this.lastAttackKind = "skill";
@@ -1085,34 +1165,66 @@ export class Game {
       split: seals.includes("split"), relay: seals.includes("relay"), mark: seals.includes("shatter"),
     };
     this.fireSkill(payload, automatic);
-    if (seals.includes("echo"))
-      this.pendingEchoes.push({ ...payload, damage: damage * 0.5, delay: 0.46 });
+    const echoMult = Math.max(
+      seals.includes("echo") ? 0.5 : 0,
+      this.boonFx.echo,
+    );
+    if (echoMult > 0)
+      this.pendingEchoes.push({ ...payload, damage: damage * echoMult, delay: 0.46 });
     return true;
   }
   fireSkill({id, index, level, angle, damage, target, spread, split, relay, mark}, automatic, echo = false) {
     const p = this.player;
     const effectCounts = [this.projectiles.length, this.areas.length, this.effects.length];
-    if (id === "cleave")
-      for (const a of split ? [-0.48, -0.16, 0.16, 0.48] : [-0.33, 0, 0.33])
+    if (id === "cleave") {
+      const angles = split ? [-0.48, -0.16, 0.16, 0.48] : [-0.33, 0, 0.33];
+      const outer = Math.max(...angles.map(Math.abs)) + 0.33;
+      for (let k = 0; k < this.boonFx.cleaveExtra; k++)
+        angles.push((k % 2 ? -1 : 1) * (outer + 0.33 * Math.floor(k / 2)));
+      for (const a of angles)
         this.shoot(angle + a, {
           damage,
           width: 29 * spread,
           mark,
+          shard: true,
           speed: 780,
           life: 0.85,
           pierce: 18,
           boosted: true,
         });
+      if (this.boonFx.fusion === "wanjian" && !echo) {
+        const targets = this.enemies
+          .filter((e) => e.hp > 0 && e.aggro !== "return")
+          .sort((a, b) => range(a, p) - range(b, p))
+          .slice(0, 6);
+        for (let i = 0; i < 6; i++) {
+          const t = targets[i];
+          const a = t
+            ? Math.atan2(t.y - p.y, t.x - p.x)
+            : angle + (i - 2.5) * 0.28;
+          this.shoot(a, {
+            damage: damage * 0.6,
+            width: 20,
+            kind: "sword",
+            speed: 820,
+            life: 0.9,
+            pierce: 3,
+            boosted: true,
+            targetId: t?.id,
+          });
+        }
+      }
+    }
     if (id === "orbit")
       this.areas.push({
         kind: "orbit",
         x: p.x,
         y: p.y,
-        r: 140 * spread,
-        life: echo ? 2 : 7,
-        max: echo ? 2 : 7,
+        r: 140 * spread * this.boonFx.orbitScale,
+        life: (echo ? 2 : 7) + (this.boonFx.fusion === "wanjian" ? 3 : 0),
+        max: (echo ? 2 : 7) + (this.boonFx.fusion === "wanjian" ? 3 : 0),
         clock: 0,
-        damage,
+        damage: damage * this.boonFx.orbitDamage,
         mark,
         follow: true,
       });
@@ -1133,11 +1245,16 @@ export class Game {
     if (id === "chain") {
       let from = p;
       const hit = new Set();
-      for (let i = 0; i < 8 + Number(relay); i++) {
+      const jumps = 8 + Number(relay) + this.boonFx.chainExtra;
+      for (let i = 0; i < jumps; i++) {
         const next = this.enemies
           .filter(
             (e) =>
-              e.hp > 0 && e.aggro !== "return" && !hit.has(e.id) && range(e, from) < (i ? 250 : 440) * spread,
+              e.hp > 0 &&
+              e.aggro !== "return" &&
+              e.id !== from.id &&
+              (!hit.has(e.id) || (this.boonFx.chainBossRepeat && e.boss)) &&
+              range(e, from) < (i ? 250 : 440) * spread,
           )
           .sort((a, b) => range(a, from) - range(b, from))[0];
         if (!next) break;
@@ -1149,7 +1266,7 @@ export class Game {
         });
         this.hitEnemy(next, damage, { mark });
         next.slow = 2;
-        hit.add(next.id);
+        if (!next.boss) hit.add(next.id);
         from = next;
       }
     }
@@ -1158,7 +1275,7 @@ export class Game {
         kind: "storm",
         x: target.x,
         y: target.y,
-        r: 170 * spread,
+        r: 170 * spread * this.boonFx.stormScale,
         life: echo ? 2 : 6,
         max: echo ? 2 : 6,
         clock: 0,
@@ -1166,7 +1283,7 @@ export class Game {
         mark,
       });
     if (id === "judgment")
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 9 + this.boonFx.judgeExtra; i++) {
         const next =
           this.enemies[
             Math.floor(this.random() * Math.max(1, this.enemies.length))
@@ -1175,7 +1292,7 @@ export class Game {
           kind: "judgment",
           x: next.x,
           y: next.y,
-          r: 85 * spread,
+          r: 85 * spread * this.boonFx.judgeScale,
           life: 0.6 + i * 0.14,
           max: 0.6 + i * 0.14,
           clock: 0.22 + i * 0.14,
@@ -1186,8 +1303,8 @@ export class Game {
       }
     if (id === "thrust") {
       const start = { x: p.x, y: p.y };
-      this.lineDamage(start, angle, 360 * spread, 58 * spread, damage, mark);
-      this.effect("thrust", p.x, p.y, { angle, r: 350 * spread, life: 0.4, max: 0.4 });
+      this.lineDamage(start, angle, 360 * spread * this.boonFx.thrustScale, 58 * spread, damage * this.boonFx.thrustDamage, mark);
+      this.effect("thrust", p.x, p.y, { angle, r: 350 * spread * this.boonFx.thrustScale, life: 0.4, max: 0.4 });
       if (!automatic) for (let i = 0; i < 9; i++)
         moveBody(this.world, p, Math.cos(angle) * 20, Math.sin(angle) * 20);
       if (!echo) p.invincible = 0.45;
@@ -1195,10 +1312,53 @@ export class Game {
     if (id === "spin") {
       this.radialDamage(p.x, p.y, 205 * spread, damage, 1.5, false, mark);
       this.effect("spin", p.x, p.y, { r: 210 * spread, life: 0.65, max: 0.65 });
-      if (!echo) p.shield = Math.max(p.shield, this.stats.hp * 0.17);
+      if (!echo) p.shield = Math.max(p.shield, this.stats.hp * 0.17 * this.boonFx.spinShield);
+      if (this.boonFx.spinPull) {
+        const pullR = 205 * spread * 1.4;
+        for (const e of this.enemies) {
+          if (e.hp <= 0 || e.aggro === "return") continue;
+          const d = range(e, p);
+          if (d > pullR || d < 1) continue;
+          const step = Math.min(60, d);
+          moveBody(
+            this.world,
+            e,
+            ((p.x - e.x) / d) * step,
+            ((p.y - e.y) / d) * step,
+          );
+        }
+      }
+      if (this.boonFx.fusion === "fentian" && !echo) {
+        for (let i = 0; i < 3; i++)
+          this.shoot(angle + (i * TAU) / 3, {
+            damage,
+            kind: "dragon",
+            width: 48 * spread,
+            mark,
+            life: 1.05,
+            speed: 780,
+            pierce: 40,
+            boosted: true,
+          });
+        this.areas.push({
+          kind: "orbit",
+          x: p.x,
+          y: p.y,
+          r: 120 * spread,
+          life: 4,
+          max: 4,
+          clock: 0,
+          damage: damage * 0.4,
+          mark,
+          follow: true,
+        });
+      }
     }
-    if (id === "dragon")
-      for (const a of split ? [-0.3, -0.1, 0.1, 0.3] : [-0.2, 0, 0.2])
+    if (id === "dragon") {
+      const angles = split ? [-0.3, -0.1, 0.1, 0.3] : [-0.2, 0, 0.2];
+      for (let k = 0; k < this.boonFx.dragonExtra; k++)
+        angles.push((k % 2 ? -1 : 1) * (0.42 + 0.22 * Math.floor(k / 2)));
+      for (const a of angles)
         this.shoot(angle + a, {
           damage,
           kind: "dragon",
@@ -1209,6 +1369,7 @@ export class Game {
           pierce: 40,
           boosted: true,
         });
+    }
     if (!echo && (!this.castVisual || this.visualTime-this.castVisual.at>.18 || index>=this.castVisual.index)) {
       for(const f of this.effects)if(f.type==="castEcho")f.life=0;
       this.effect("castEcho", p.x, p.y, { style:this.profile.classId, hero:this.cls.hero,
@@ -1458,7 +1619,7 @@ export class Game {
           alarm.push(other);
         }
   }
-  hitEnemy(e, raw, { angle = null, secondary = false, mark = false } = {}) {
+  hitEnemy(e, raw, { angle = null, secondary = false, mark = false, shard = false } = {}) {
     if (e.hp <= 0) return;
     if (e.aggro === "return") return;
     const idle = e.aggro === "idle";
@@ -1475,10 +1636,16 @@ export class Game {
       }
       return;
     }
-    const crit = this.random() < this.stats.crit;
+    const crit =
+      this.random() < this.stats.crit + this.boonFx.critBonus;
     let damage = Math.max(
       1,
-      Math.round(raw * (crit ? 1.75 : 1) * (0.94 + this.random() * 0.12)),
+      Math.round(
+        raw *
+          (crit ? this.boonFx.critMult : 1) *
+          (this.player.shield > 0 ? this.boonFx.furyDamage : 1) *
+          (0.94 + this.random() * 0.12),
+      ),
     );
     if (e.boss && e.phase === 1)
       damage = Math.min(damage, Math.max(0, e.hp - e.maxHP * 0.48));
@@ -1508,6 +1675,36 @@ export class Game {
       this.shake = Math.max(this.shake, 0.055);
     }
     this.emit("impact", { crit });
+    if (shard && this.random() < this.boonFx.shardChance) {
+      const t = this.enemies
+        .filter((n) => n.hp > 0 && n.id !== e.id && n.aggro !== "return")
+        .sort((a, b) => range(a, e) - range(b, e))[0];
+      if (t)
+        this.shoot(Math.atan2(t.y - e.y, t.x - e.x), {
+          x: e.x,
+          y: e.y,
+          kind: "sword",
+          damage: this.stats.atk * 0.35,
+          speed: 720,
+          life: 0.8,
+          pierce: 1,
+          width: 18,
+        });
+    }
+    if (crit && this.random() < this.boonFx.meteorChance && this.meteorCd <= 0) {
+      this.meteorCd = 1.5;
+      this.areas.push({
+        kind: "meteor",
+        x: e.x,
+        y: e.y,
+        r: 105,
+        life: 1.1,
+        max: 1.1,
+        clock: 0.65,
+        damage: this.stats.atk * 1.2,
+        once: true,
+      });
+    }
     growthHit(this, e, damage, crit, secondary);
     if (e.hp <= 0 && !e.defeated) this.kill(e);
   }
@@ -1573,6 +1770,18 @@ export class Game {
     this.comboClock = 2;
     this.maxCombo = Math.max(this.combo, this.maxCombo);
     growthKill(this, e);
+    if (this.runBoons) noteKill(this.runBoons, e);
+    if (this.boonFx.killBlast) {
+      const kb = this.boonFx.killBlast;
+      this.effect("seal", e.x, e.y, {
+        r: kb.r,
+        life: 0.5,
+        max: 0.5,
+        color: kb.color,
+      });
+      this.burst(e.x, e.y, kb.color, 10, 1.2);
+      this.radialDamage(e.x, e.y, kb.r, this.stats.atk * kb.damage, 0, true);
+    }
     this.profile.stats.kills++;
     if (this.mission.challenge)
       recordProgressionKill(this.profile, e, this.stageId, false);
@@ -2454,6 +2663,7 @@ export class Game {
         o.progress = Math.min(hold, o.progress + dt * (blocked ? 0.45 : 1));
         if (o.progress >= hold) {
           o.done = true;
+          if (this.runBoons) noteStage(this.runBoons);
           this.effect("seal", o.x, o.y, { r: 130, life: 1.5, max: 1.5 });
           this.notify("灵灯已净化，寻找下一盏");
           this.profile.cultivation += 25;
@@ -2481,6 +2691,7 @@ export class Game {
         }
         if (o.progress > (o.type === "rift" ? 16 : 1.5)) {
           o.done = true;
+          if (this.runBoons) noteStage(this.runBoons);
           this.profile.coins += 45 + this.stageId * 3;
           this.drop(o.x, o.y, "item", {
             item: makeItem(this.profile, this.random, this.stageId, {
@@ -2970,7 +3181,7 @@ export class Game {
           Math.hypot(e.x - from.x - vx * t, e.y - from.y - vy * t) <
           e.radius + shot.width
         ) {
-          this.hitEnemy(e, shot.damage, { angle: shot.angle, mark: shot.mark });
+          this.hitEnemy(e, shot.damage, { angle: shot.angle, mark: shot.mark, shard: shot.shard });
           shot.hits.push(e.id);
           if (shot.kind === "orb" && shot.boosted) {
             const next = this.enemies.find(
@@ -3003,9 +3214,57 @@ export class Game {
         a.x = this.player.x;
         a.y = this.player.y;
       }
+      if (a.kind === "storm" && this.boonFx.fusion === "leiyu") {
+        a.fusionClock = (a.fusionClock ?? 0.2) - dt;
+        if (a.fusionClock <= 0) {
+          a.fusionClock = 0.45;
+          const inside = this.enemies
+            .filter((e) => e.hp > 0 && e.aggro !== "return" && range(e, a) < a.r * 1.3)
+            .sort((x, y) => range(x, a) - range(y, a));
+          const t = inside[Math.floor(this.random() * inside.length)];
+          if (t) {
+            this.areas.push({
+              kind: "judgment",
+              x: t.x,
+              y: t.y,
+              r: 85,
+              life: 0.6,
+              max: 0.6,
+              clock: 0.22,
+              damage: a.damage * 0.8,
+              mark: a.mark,
+              once: true,
+            });
+            for (const n of inside.filter((e) => e !== t).slice(0, 2)) {
+              this.effect("lightning", t.x, t.y, {
+                tx: n.x,
+                ty: n.y,
+                life: 0.4,
+                max: 0.4,
+              });
+              this.hitEnemy(n, a.damage * 0.5, { mark: a.mark });
+            }
+          }
+        }
+      }
       if (a.clock <= 0 && !a.done) {
         this.radialDamage(a.x, a.y, a.r, a.damage, a.kind === "storm" ? 1 : 0, false, a.mark);
         a.clock = a.kind === "orbit" ? 0.52 : 0.65;
+        if (a.kind === "storm" && this.boonFx.stormBolts > 0) {
+          const inside = this.enemies
+            .filter((e) => e.hp > 0 && e.aggro !== "return" && range(e, a) < a.r)
+            .sort((x, y) => range(x, a) - range(y, a))
+            .slice(0, this.boonFx.stormBolts);
+          for (const e of inside) {
+            this.effect("lightning", e.x, e.y - 220, {
+              tx: e.x,
+              ty: e.y,
+              life: 0.35,
+              max: 0.35,
+            });
+            this.hitEnemy(e, a.damage * 0.6, { mark: a.mark });
+          }
+        }
         if (a.once) {
           a.done = true;
           this.effect(a.kind, a.x, a.y, { r: a.r, life: 0.55, max: 0.55 });
@@ -3050,6 +3309,26 @@ export class Game {
     this.visualTime += dt;
     for (const n of this.notices) n.life -= dt;
     this.notices = this.notices.filter((n) => n.life > 0);
+    if (this.fusionBanner) {
+      this.fusionBanner.life -= dt;
+      if (this.fusionBanner.life <= 0 && this.fusionBanner.name !== this.runBoons?.fusion?.name)
+        this.fusionBanner = null;
+      else if (this.fusionBanner.life <= 0) this.fusionBanner.life = 0;
+    }
+    if (
+      !this.boonOffer &&
+      this.runBoons?.queue > 0 &&
+      !this.inCamp &&
+      !this.farmRun &&
+      this.mode === "playing"
+    ) {
+      this.runBoons.queue--;
+      const choices = drawOffer(this.runBoons, this.profile, this.random);
+      if (choices.length) {
+        this.boonOffer = { choices };
+        this.emit("boonOffer");
+      }
+    }
     const pending = this.profile?.farming.pending;
     if (
       this.mode !== "home" &&
@@ -3087,6 +3366,7 @@ export class Game {
     } else this.dodgeRecharge = 0;
     this.potionCooldown = Math.max(0, this.potionCooldown - dt);
     this.cooldowns = this.cooldowns.map((c) => Math.max(0, c - dt));
+    this.meteorCd = Math.max(0, (this.meteorCd || 0) - dt);
     this.autoCastGap = Math.max(0, (this.autoCastGap || 0) - dt);
     this.autoHunt(dt);
     let mx = this.move.x,
@@ -3149,7 +3429,10 @@ export class Game {
     this.updateSkillEchoes(dt);
     this.attackClock -= dt;
     if (this.attackClock <= 0) {
-      this.attackClock = 0.78 * (1 - this.stats.haste) / (1 + this.swordIntent * 0.32);
+      this.attackClock =
+        (0.78 * (1 - this.stats.haste)) /
+        (1 + this.swordIntent * 0.32) /
+        (1 + (this.player.shield > 0 ? this.boonFx.furyHaste : 0));
       this.autoAttack();
     }
     this.spawnClock -= dt;

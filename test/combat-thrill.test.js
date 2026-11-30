@@ -96,6 +96,8 @@ test("sword intent increases attack speed and skill area, then fades after two s
   for (let i = 0; i < 16; i++) g.kill(mob(g, 0, -45));
   g.attackClock = 0;
   g.update(.05);
+  if (g.boonOffer) g.chooseBoon(0);
+  g.update(.05);
   assert.ok(g.attackClock < interval);
   g.cast(1);
   assert.ok(g.areas.at(-1).r > 140);

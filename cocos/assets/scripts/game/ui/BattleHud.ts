@@ -54,6 +54,9 @@ class PortraitCard {
     const ring = new UiSprite(p, skin.circle.frame, { color: '#434865' }); ring.place(23, 35, 48, 48);
     const rl = new UiSprite(p, skin.circleLine.frame, { color: '#d3c9e099' }); rl.place(23, 35, 48, 48);
     this.avatar = new UiSprite(p, skin.circle.frame); this.avatar.place(25, 37, 44, 44);
+    // Keep the 44px avatar box: TRIMMED mode would re-apply the 340px bust
+    // frame's native size when update() swaps spriteFrames.
+    this.avatar.s.sizeMode = Sprite.SizeMode.CUSTOM;
     this.cls = new UiLabel(p, { size: 15, bold: true, sans: fonts.sans }); this.cls.place(83, 43);
     this.realm = new UiLabel(p, { size: 10, color: '#b0b2cb', sans: fonts.sans }); this.realm.place(127, 44);
     this.power = new UiLabel(p, { size: 12, color: '#efb09b', sans: fonts.sans }); this.power.place(83, 63);
@@ -408,6 +411,74 @@ class ConfirmDialog {
   }
 }
 
+class BoonCard {
+  root: Node; bar: UiSprite; name: UiLabel; rank: UiLabel; desc: UiLabel[] = [];
+  badge: Node; badgeL: UiLabel; btn: HitArea;
+  constructor(p: Node, skin: UiSkin, fonts: any, ui: any, x: number, i: number) {
+    this.root = new Node('boon' + i); this.root.layer = Layers.Enum.UI_2D;
+    this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
+    rectNode(this.root, skin, x, 296, 126, 214, '#1d2440f2', '#d8c79988');
+    this.bar = new UiSprite(this.root, skin.rrSm.frame, { sliced: true });
+    this.bar.place(x + 5, 302, 5, 202);
+    this.badge = new Node('boonBadge'); this.badge.layer = Layers.Enum.UI_2D;
+    this.badge.addComponent(UITransform); this.badge.parent = this.root; this.badge.active = false;
+    rectNode(this.badge, skin, x + 64, 303, 56, 19, '#3a2f16', '#f2c96b', true);
+    this.badgeL = new UiLabel(this.badge, { size: 10, color: '#f2c96b', align: 'center', sans: fonts.sans });
+    this.badgeL.place(x + 92, 312.5);
+    this.name = new UiLabel(this.root, { size: 15, bold: true, sans: fonts.sans });
+    this.name.place(x + 18, 338);
+    this.rank = new UiLabel(this.root, { size: 10, color: '#b0b2cb', sans: fonts.sans });
+    this.rank.place(x + 18, 363);
+    for (let k = 0; k < 4; k++) {
+      const l = new UiLabel(this.root, { size: 11, color: '#cdc9e0', sans: fonts.sans });
+      l.place(x + 18, 390 + k * 20); l.node.active = false; this.desc.push(l);
+    }
+    this.btn = new HitArea(this.root, ui, 'boon' + i, { x, y: 296, w: 126, h: 214 }, () => {});
+    this.btn.node.setSiblingIndex(this.root.children.length - 1);
+  }
+  update(c: any) {
+    this.root.active = !!c;
+    this.btn.active = !!c;
+    if (!c) return;
+    this.bar.node.getComponent(Sprite).color = col(c.color);
+    this.name.set(c.name, c.color);
+    this.rank.set(c.rank);
+    this.desc.forEach((l, k) => {
+      l.node.active = k < c.lines.length;
+      if (k < c.lines.length) l.set(c.lines[k]);
+    });
+    this.badge.active = !!c.fusionReady;
+    if (c.fusionReady) this.badgeL.set('可合道');
+    this.btn.action = c.tap;
+  }
+}
+
+class BoonOverlay {
+  root: Node; cards: BoonCard[] = []; banner: Node; bannerL: UiLabel;
+  constructor(p: Node, skin: UiSkin, fonts: any, ui: any) {
+    this.root = new Node('boonOverlay'); this.root.layer = Layers.Enum.UI_2D;
+    this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
+    const veil = new UiSprite(this.root, skin.rr.frame, { color: '#0c101ad9' });
+    veil.place(0, -40, W, 880);
+    const t = new UiLabel(this.root, { size: 24, color: '#efb09b', align: 'center', bold: true, sans: fonts.sans });
+    t.place(216, 268); t.set('悟道 · 择一玉简');
+    for (let i = 0; i < 3; i++)
+      this.cards.push(new BoonCard(this.root, skin, fonts, ui, 21 + i * 137, i));
+    this.banner = new Node('fusionBanner'); this.banner.layer = Layers.Enum.UI_2D;
+    this.banner.addComponent(UITransform); this.banner.parent = p; this.banner.active = false;
+    rectNode(this.banner, skin, 96, 210, 240, 44, '#241f10d9', '#f2c96baa');
+    this.bannerL = new UiLabel(this.banner, { size: 19, color: '#ffd98a', align: 'center', bold: true, sans: fonts.sans });
+    this.bannerL.place(216, 232);
+  }
+  update(m: any, fm: any) {
+    this.root.active = !!m;
+    if (m) m.choices.forEach((c: any, i: number) => this.cards[i].update(c));
+    else this.cards.forEach((c) => c.update(null));
+    this.banner.active = !!fm;
+    if (fm) this.bannerL.set(fm.text, '#ffd98a', fm.alpha);
+  }
+}
+
 class PausedOverlay {
   root: Node; resume: UiButton; bag: UiButton; home: UiButton;
   constructor(p: Node, skin: UiSkin, fonts: any) {
@@ -569,6 +640,7 @@ export class BattleHud {
   private interact: UiButton; pickup: UiButton;
   private quick: { root: Node; text: UiLabel; btn: UiButton };
   private notices: NoticeStack; confirm: ConfirmDialog; paused: PausedOverlay;
+  private boons: BoonOverlay;
   private result: ResultScreen; trial: TrialResult; upgrade: UpgradeOverlay;
   constructor(parent: Node, private assets: any, private fonts: { sans: Font | null; serif: Font | null },
     private ui: any, private textures: any, public skin?: UiSkin) {
@@ -614,6 +686,7 @@ export class BattleHud {
     this.result = new ResultScreen(p, this.skin, fonts);
     this.trial = new TrialResult(p, this.skin, fonts);
     this.upgrade = new UpgradeOverlay(p, this.skin, fonts, assets, textures);
+    this.boons = new BoonOverlay(p, this.skin, fonts, ui);
   }
   private mapIcon: UiIcon; private mapRoot: Node;
   update() {
@@ -677,6 +750,10 @@ export class BattleHud {
     this.trial.update((g.mode === 'victory' || g.mode === 'dead') ? M.resultModel(g, ui) : null, this.skin);
     this.upgrade.update(M.upgradeModel(g));
     this.confirm.update(M.dialogModel(g, ui), this.skin);
+    this.boons.update(
+      g.mode === 'playing' ? M.boonModel(g, ui) : null,
+      M.fusionBannerModel(g),
+    );
     this.notices.update(M.upgradeActive(g) ? [] : M.noticesModel(g, ui));
   }
 }

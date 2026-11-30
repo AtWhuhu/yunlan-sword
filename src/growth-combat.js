@@ -42,8 +42,10 @@ export function updateGrowthCombat(g, dt) {
     .filter((e) => e.hp > 0 && e.aggro === "chase" && range(e, actor) < 500)
     .sort((a, b) => range(a, actor) - range(b, actor))[0];
   if (!target) return;
-  g.petClock = spec.cd;
-  const factor = 0.6 + owned.level * 0.08 + owned.star * 0.15,
+  g.petClock = spec.cd * (g.boonFx?.petCdMult ?? 1);
+  const factor =
+      (0.6 + owned.level * 0.08 + owned.star * 0.15) *
+      (g.boonFx?.petDamage ?? 1),
     angle = Math.atan2(target.y - actor.y, target.x - actor.x);
   if (id === "ember") {
     const n = 1 + Math.floor(owned.star / 2) + (owned.level >= 5 ? 1 : 0);
@@ -128,7 +130,8 @@ export function castArtifact(g) {
     a = g.aim(),
     player = g.player,
     waves = 1 + Math.floor(level / 3);
-  g.artifactCooldown = spec.cd * (1 - level * 0.012);
+  g.artifactCooldown =
+    spec.cd * (1 - level * 0.012) * (g.boonFx?.artifactCdMult ?? 1);
   if (id === "seal") {
     const count = 3 + Math.floor(level / 3) * 2;
     for (let i = 0; i < count; i++)

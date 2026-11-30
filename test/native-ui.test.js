@@ -174,3 +174,34 @@ test("upgrade dots: hasUpgrade drives gear/more badge state", () => {
   const dm = dockModel(g, ui);
   assert.equal(dm.gearUpgrade, true);
 });
+
+test("boonModel renders the draft cards, fusion badge and tap actions", async () => {
+  const { boonModel, fusionBannerModel } = await import(
+    "../cocos/assets/scripts/game/ui/model/hud.js");
+  const { g, ui } = setup();
+  assert.equal(boonModel(g, ui), null);
+  g.enter(1);
+  g.runBoons.ranks.sw_split = 1;
+  g.boonOffer = {
+    choices: [
+      { id: "sw_orbit", rank: 1, fusionReady: true },
+      { id: "sw_shatter", rank: 1, fusionReady: false },
+      { id: "cm_crit", rank: 2, fusionReady: false },
+    ],
+  };
+  const m = boonModel(g, ui);
+  assert.equal(m.choices.length, 3);
+  assert.equal(m.choices[0].fusionReady, true);
+  assert.equal(m.choices[1].fusionReady, false);
+  assert.match(m.choices[0].rank, /第1重/);
+  assert.match(m.choices[2].rank, /第2重.*上限3/);
+  assert.equal(m.choices[2].color, "#f2c96b");
+  assert.equal(m.choices[0].color, g.cls.color);
+  assert.ok(m.choices.every((c) => c.lines.length >= 1));
+  m.choices[1].tap();
+  assert.equal(g.boonOffer, null);
+  assert.equal(g.runBoons.ranks.sw_shatter, 1);
+  assert.equal(fusionBannerModel(g), null);
+  g.fusionBanner = { name: "万剑归宗", life: 1.5 };
+  assert.equal(fusionBannerModel(g).text, "合道 · 万剑归宗");
+});

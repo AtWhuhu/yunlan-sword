@@ -51,6 +51,7 @@ for (const role of ["sword", "thunder", "spear"]) {
   test(`${role}: movement and active spells can clear with starter resources`, () => {
     const g = fresh(role);
     run(g, 180, (g, n) => {
+      if (g.boonOffer) g.chooseBoon(0);
       const commander = g.enemies.find((e) => e.hp > 0 && e.huntCaptain);
       if (commander) {
         const d = range(g.player, commander);
