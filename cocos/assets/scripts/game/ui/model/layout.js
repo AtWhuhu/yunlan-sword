@@ -1,6 +1,6 @@
 // Approved battle layout constants (ported from battle-view.js so the model
 // layer never imports view code).
-export const battleDockY = (v) => (v.viewportHeight || 800) - 72;
+export const battleDockY = (v) => (v.viewportHeight || 800) - (v.bottomPad || 0) - 72;
 export const battleGearY = (v) => battleDockY(v) - 292;
 // Panel header room art index into the cloudwakeRooms 2x2 atlas
 // (ported from system-art.js systemRoom()).

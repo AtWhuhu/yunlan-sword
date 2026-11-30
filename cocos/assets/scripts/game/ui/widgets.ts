@@ -9,6 +9,17 @@ export const col = (c: string, alpha = 1): Color => {
   const [r, g, b, a] = uiHex(c.length === 7 || c.length === 9 ? c : c + '');
   return new Color(r, g, b, Math.round(a * alpha));
 };
+const luminance = (r: number, g: number, b: number) => {
+  const linear = (v: number) => v / 255 <= 0.04045 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4;
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+};
+const paperInk = (c: string, alpha = 1) => {
+  const ink = col(c, alpha);
+  const ceiling = (luminance(246, 233, 207) + 0.05) / 4.5 - 0.05;
+  while (luminance(ink.r, ink.g, ink.b) > ceiling)
+    ink.set(Math.floor(ink.r * 0.9), Math.floor(ink.g * 0.9), Math.floor(ink.b * 0.9), ink.a);
+  return ink;
+};
 const last = new WeakMap<object, any>();
 const setIf = (obj: object, key: string, v: any, apply: (v: any) => void) => {
   const rec: any = last.get(obj) || {};
@@ -16,7 +27,9 @@ const setIf = (obj: object, key: string, v: any, apply: (v: any) => void) => {
 };
 export class UiLabel {
   readonly node: Node; private l: Label;
-  constructor(parent: Node, opts: { size?: number; color?: string; align?: string; bold?: boolean; serif?: Font | null; sans?: Font | null; serifFlag?: boolean } = {}) {
+  private ink: typeof col;
+  constructor(parent: Node, opts: { size?: number; color?: string; align?: string; bold?: boolean; serif?: Font | null; sans?: Font | null; serifFlag?: boolean; onDark?: boolean } = {}) {
+    this.ink = opts.onDark ? col : paperInk;
     this.node = new Node('label'); this.node.layer = Layers.Enum.UI_2D;
     const ut = this.node.addComponent(UITransform);
     this.l = this.node.addComponent(Label);
@@ -25,7 +38,7 @@ export class UiLabel {
     this.l.font = opts.serifFlag && opts.serif ? opts.serif : opts.sans || null;
     this.l.fontSize = opts.size || 13;
     this.l.isBold = !!opts.bold;
-    this.l.color = col(opts.color || '#f3eff8');
+    this.l.color = this.ink(opts.color || '#423224');
     this.l.horizontalAlign = opts.align === 'center' ? Label.HorizontalAlign.CENTER : opts.align === 'right' ? Label.HorizontalAlign.RIGHT : Label.HorizontalAlign.LEFT;
     this.l.verticalAlign = Label.VerticalAlign.CENTER;
     ut.setContentSize(240, (opts.size || 13) * 1.6);
@@ -34,7 +47,7 @@ export class UiLabel {
   }
   set(str: string, color?: string, alpha = 1) {
     setIf(this.l, 's', str, (v) => (this.l.string = v));
-    if (color !== undefined) setIf(this.l, 'c', color + alpha, () => (this.l.color = col(color, alpha)));
+    if (color !== undefined) setIf(this.l, 'c', color + alpha, () => (this.l.color = this.ink(color, alpha)));
   }
   setSize(size: number) { if (this.l.fontSize !== size) this.l.fontSize = size; }
   place(x: number, y: number) { this.node.setPosition(x, -y, 0); return this; }
@@ -119,15 +132,16 @@ export class UiButton {
   }
   set(opts: { label?: string; kind?: string; disabled?: boolean; upgrade?: boolean; skin?: UiSkin }) {
     opts = { ...opts, skin: opts.skin || this.skinRef };
-    const kind = opts.disabled ? 'btnDisabled' : opts.kind === 'primary' ? 'btnPrimary' : opts.kind === 'selected' ? 'btnSelected' : 'btnSecondary';
+    const kind = opts.disabled ? 'btnDisabled' : opts.kind === 'primary' ? 'btnPrimary' : opts.kind === 'selected' ? 'btnSelected' : opts.kind === 'circle' ? 'circleBtn' : 'btnSecondary';
+    this.bg.s.type = kind === 'circleBtn' ? Sprite.Type.SIMPLE : Sprite.Type.SLICED;
     const f = opts.skin[kind].frame;
     if (this.bg.s.spriteFrame !== f) this.bg.s.spriteFrame = f;
     this.disabled = !!opts.disabled;
     if (opts.label !== undefined)
-      this.label.set(opts.label, opts.disabled ? '#989bb2' : opts.kind === 'primary' ? '#382a38' : '#f3eff8');
+      this.label.set(opts.label, opts.disabled ? '#775e42' : '#423224');
     this.label.setSize(this.rect.h < 32 ? 11 : 14);
     if (opts.upgrade && !opts.disabled) {
-      if (!this.dot) this.dot = new UiSprite(this.bg.node.parent!, opts.skin.circle.frame, { color: '#f4aa96' });
+      if (!this.dot) this.dot = new UiSprite(this.bg.node.parent!, opts.skin.circle.frame, { color: '#c84b27' });
       this.dot.node.active = true;
       this.dot.place(this.rect.x + this.rect.w - 8 - 4.5, this.rect.y + 7 - 4.5, 9, 9);
     } else if (this.dot) this.dot.node.active = false;
@@ -136,7 +150,7 @@ export class UiButton {
 export class UiBar {
   private bg: UiSprite; private fill: UiSprite;
   constructor(parent: Node, skin: UiSkin, w: number, h: number) {
-    this.bg = new UiSprite(parent, skin.pill.frame, { color: '#0e141dc9' });
+    this.bg = new UiSprite(parent, skin.pill.frame, { color: '#ab865a66' });
     this.bg.place(0, 0, w, h);
     this.fill = new UiSprite(parent, skin.pill.frame);
     this.fill.place(1, 1, w - 2, h - 2);

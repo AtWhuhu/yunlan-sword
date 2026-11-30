@@ -146,7 +146,7 @@ test("bag filters + interleaved all-order + pagination", () => {
   assert.equal(ui.page, 0);
   m = bagModel(g, ui);
   assert.ok(bagItems(g, ui).items.every((i) => i.slot === "weapon"));
-  assert.ok(m.items.length === 15);
+  assert.equal(m.items.length, 12);
   m.nextTap();
   assert.equal(ui.page, 1);
   m = bagModel(g, ui);

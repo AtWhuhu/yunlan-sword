@@ -32,8 +32,8 @@ import { trialError, trialRewards } from "../../../../../../src/trials.js";
 import { W } from "../../../../../../src/content.js";
 
 const C = {
-  gold: "#efb09b", jade: "#9fd8b8", ink: "#f3eff8", muted: "#b0b2cb",
-  red: "#f4b59f", dim: "#6a6d86",
+  gold: "#97501e", jade: "#456e46", ink: "#423224", muted: "#72563d",
+  red: "#983d24", dim: "#785b42",
 };
 export { C };
 
@@ -64,11 +64,11 @@ export function mapModel(g, ui) {
       return {
         i, x: 23 + (i % 2) * 197, y: 396 + Math.floor(i / 2) * 74,
         title: stage.title,
-        fill: active ? "#3a3e5c" : locked ? "#202638" : "#2a304b",
-        edge: locked ? "#585a7655" : underpowered ? "#e4a18a99" : done ? "#969cd666" : "#dfc59299",
-        titleColor: locked ? "#7a7c94" : done ? C.jade : C.gold,
+        fill: active ? "#f4d8a1" : locked ? "#f2e9d5" : "#fff8e7",
+        edge: locked ? "#b58b5555" : underpowered ? "#b6663899" : done ? "#7e985966" : "#dfc59299",
+        titleColor: locked ? C.dim : done ? C.jade : C.gold,
         sub: locked ? "完成前一道历练后解锁" : `建议武力 ${recommended}${underpowered ? " · 武力不足" : ""}`,
-        subColor: locked ? "#6a6d86" : underpowered ? C.red : C.muted,
+        subColor: locked ? C.dim : underpowered ? C.red : C.muted,
         state: locked ? "锁" : active ? "当前" : done ? "重游 ›" : "启程 ›",
         tap: () => {
           if (locked) { g.notify("请先完成上一道历练"); return; }

@@ -7,6 +7,7 @@ import { UiSkin } from './UiSkin';
 import { frameFor } from '../Frames';
 import { UiLabel, UiSprite, UiButton, UiIcon, col } from './widgets';
 import { wrapTokens } from './model/hud.js';
+import { navTop } from './model/menus.js';
 import * as M2 from './model/menus2.js';
 import {
   grp, HitArea, plate, rule, ellipse, label, text, heroFrame, ItemTile, PanelShell,
@@ -14,7 +15,7 @@ import {
 import type { Grp } from './MenuLayer';
 
 const W = 432;
-const CG = '#efb09b', CJ = '#9fd8b8', CI = '#f3eff8', CM = '#b0b2cb', CR = '#f4b59f', CD = '#6a6d86';
+const CG = '#97501e', CJ = '#456e46', CI = '#423224', CM = '#72563d', CR = '#983d24', CD = '#785b42';
 
 // ----------------------------------------------------------------- widgets
 class Tabs {
@@ -24,10 +25,10 @@ class Tabs {
     const w = (total - (n - 1) * 4) / n;
     for (let i = 0; i < n; i++) {
       const x = x0 + i * (w + 4);
-      const sel = new UiSprite(l.spr, skin.rrSm.frame, { sliced: true, color: '#b0a5c41a' }); sel.place(x, y, w, h); sel.node.active = false;
-      const selL = new UiSprite(l.spr, skin.rrSm.frame, { color: '#ee9b88' }); selL.place(x + w / 2 - 18, y + h - 2, 36, 2); selL.node.active = false;
+      const sel = new UiSprite(l.spr, skin.rrSm.frame, { sliced: true, color: '#d09b551a' }); sel.place(x, y, w, h); sel.node.active = false;
+      const selL = new UiSprite(l.spr, skin.rrSm.frame, { color: '#a45a23' }); selL.place(x + w / 2 - 18, y + h - 2, 36, 2); selL.node.active = false;
       const lb = label(l.lab, fonts, 12, CM, 'center'); lb.place(x + w / 2, y + h / 2);
-      const dot = new UiSprite(l.spr, skin.circle.frame, { color: '#f4aa96' }); dot.place(x + w - 12, y + 2, 8, 8); dot.node.active = false;
+      const dot = new UiSprite(l.spr, skin.circle.frame, { color: '#c84b27' }); dot.place(x + w - 12, y + 2, 8, 8); dot.node.active = false;
       const hit = new HitArea(l.hit, ui, `${idBase}${i}`, { x, y: y - 3, w, h: h + 5 }, () => {});
       this.items.push({ sel, selL, l: lb, hit, dot });
     }
@@ -37,7 +38,7 @@ class Tabs {
       const t = list[i];
       if (!t) { w.sel.node.active = w.selL.node.active = w.dot.node.active = false; w.l.set(''); w.hit.action = () => {}; return; }
       w.sel.node.active = !!t.selected; w.selL.node.active = !!t.selected;
-      w.l.set(t.label, t.selected ? '#ee9b88' : CM);
+      w.l.set(t.label, t.selected ? '#a45a23' : CM);
       w.hit.action = t.tap || (() => {}); w.dot.node.active = !!t.dot;
     });
   }
@@ -71,7 +72,7 @@ class Row {
     this.hit.node.active = !!m?.tap;
     this.hit.action = m?.tap || (() => {});
     if (!m) return;
-    this.bg.tint(m.fill || '#232b44'); (this.bg as any).edge?.(m.edge);
+    this.bg.tint(m.fill || '#faf0db'); (this.bg as any).edge?.(m.edge);
     if (m.color) this.title.set(m.title ?? '', m.color); else this.title.set(m.title ?? '');
     this.sub.set(m.sub ?? '');
     this.sub2.set(m.sub2 ?? '');
@@ -89,7 +90,7 @@ class PagerB {
   constructor(l: Grp, skin: UiSkin, fonts: any, y: number, x = 307) {
     this.prev = new UiButton(l.spr, skin, fonts, 'pgPrev', { x, y, w: 25, h: 26 }, { labelParent: l.lab, hitParent: l.hit });
     this.next = new UiButton(l.spr, skin, fonts, 'pgNext', { x: x + 78, y, w: 25, h: 26 }, { labelParent: l.lab, hitParent: l.hit });
-    this.l = label(l.lab, fonts, 10, '#c8cbe4', 'center'); this.l.place(x + 52, y + 13);
+    this.l = label(l.lab, fonts, 10, '#6b513a', 'center'); this.l.place(x + 52, y + 13);
   }
   set(page: number, pages: number, prevTap: any, nextTap: any, skin: UiSkin) {
     const on = pages > 1;
@@ -104,7 +105,7 @@ class PagerB {
 // cloudwakeRooms quadrant picture with cover crop + border plate
 class ScnPic {
   s: UiSprite; frame: UiSprite;
-  constructor(l: Grp, skin: UiSkin, private assets: any, x: number, y: number, w: number, h: number) {
+  constructor(l: Grp, skin: UiSkin, private assets: any, x: number, y: number, w: number, h: number, private standalone = false) {
     this.s = new UiSprite(l.spr, frameFor(assets.cloudwakeRooms, 0, 0, 1, 1));
     this.s.place(x, y, w, h);
     this.frame = new UiSprite(l.spr, skin.rr.frame, { sliced: true, color: '#00000000' });
@@ -113,16 +114,17 @@ class ScnPic {
   }
   private x: number; private y: number; private w: number; private h: number;
   set(index: number, dim = 0) {
-    const img = this.assets?.cloudwakeRooms;
+    const img = this.standalone ? this.assets?.sunriseForge : this.assets?.cloudwakeRooms;
     if (!img?.width) { this.s.node.active = this.frame.node.active = false; return; }
-    const sw = img.width / 2, sh = img.height / 2, ratio = this.w / this.h;
-    let sx = (index % 2) * sw, sy = Math.floor(index / 2) * sh, cw = sw, ch = sh;
+    const sw = img.width / (this.standalone ? 1 : 2), sh = img.height / (this.standalone ? 1 : 2), ratio = this.w / this.h;
+    let sx = this.standalone ? 0 : (index % 2) * sw,
+      sy = this.standalone ? 0 : Math.floor(index / 2) * sh, cw = sw, ch = sh;
     if (sw / sh > ratio) { cw = sh * ratio; sx += (sw - cw) / 2; }
     else { ch = sw / ratio; sy += (sh - ch) * 0.45; }
     const f = frameFor(img, sx, sy, cw, ch);
     if (this.s.s.spriteFrame !== f) this.s.s.spriteFrame = f;
     this.s.node.active = this.frame.node.active = true;
-    this.s.s.color = dim ? col('#8a93b8', 1 - dim * 6) : col('#ffffff');
+    this.s.s.color = col('#ffffff', 1 - dim * 6);
   }
 }
 
@@ -131,7 +133,7 @@ class GrowthPic {
   s: UiSprite; ring: UiSprite;
   constructor(l: Grp, skin: UiSkin, private assets: any, x: number, y: number, private size: number) {
     this.s = new UiSprite(l.ico, frameFor(assets.cloudwakeGrowth ?? assets.cloudwakeRooms, 0, 0, 1, 1));
-    this.ring = new UiSprite(l.spr, skin.circleLine.frame, { color: '#c8c4dd55' });
+    this.ring = new UiSprite(l.spr, skin.circleLine.frame, { color: '#b58b5555' });
     this.place(x, y);
   }
   private place(x: number, y: number) {
@@ -166,7 +168,7 @@ export class MapScreen {
     for (let i = 0; i < 6; i++)
       this.regions.push(new UiButton(spr, skin, fonts, `region${i}`,
         { x: 23 + (i % 3) * 132, y: 196 + Math.floor(i / 3) * 40, w: 124, h: 33 }, { labelParent: lab, hitParent: hit }));
-    const card = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#30364d' }); card.place(23, 291, 386, 87);
+    const card = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); card.place(23, 291, 386, 87);
     if (assets?.bosses?.width) this.boss = new UiSprite(ico, frameFor(assets.bosses, 0, 0, 320, 320));
     this.rname = label(lab, fonts, 23, CG, 'left', true); this.rname.place(41, 317);
     this.rsub = label(lab, fonts, 12, CM); this.rsub.place(42, 348);
@@ -240,7 +242,7 @@ export class StoryScreen {
       [w.t, w.st, w.stage, w.rw, ...w.tx].forEach((x) => (x.node.active = !!n));
       w.btn.setActive(!!n);
       if (!n) return;
-      w.bg.tint('#232b44');
+      w.bg.tint('#faf0db');
       w.t.set(n.title); w.st.set(n.status, n.statusColor);
       const lines = wrapTokens(n.text.split(""), 356, 12);
       w.tx.forEach((l, k) => { l.node.active = !!lines[k]; if (lines[k]) l.set(lines[k]); });
@@ -271,7 +273,7 @@ export class FarmingScreen {
     this.setupG = grp(this.g.root, 'setup'); this.runG = grp(this.g.root, 'run');
     const S = this.setupG, R = this.runG;
     this.tabs = new Tabs(S, skin, fonts, ui, 6, 197);
-    const hb = new UiSprite(S.spr, skin.rr.frame, { sliced: true, color: '#2a304b' }); hb.place(24, 247, 384, 66);
+    const hb = new UiSprite(S.spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); hb.place(24, 247, 384, 66);
     this.fname = label(S.lab, fonts, 17, CG); this.fname.place(40, 273);
     this.fhint = label(S.lab, fonts, 11, CM); this.fhint.place(40, 298);
     [[24, 'farmBudget'], [221, 'farmDuration']].forEach(([x, id]: any) =>
@@ -283,14 +285,14 @@ export class FarmingScreen {
     this.err = [0, 1].map((i) => { const l = label(S.lab, fonts, 11, '#ffb69d'); l.place(28, 550 + i * 17); return l; });
     this.onB = new UiButton(S.spr, skin, fonts, 'farmOnline', { x: 24, y: 586, w: 187, h: 43 }, { labelParent: S.lab, hitParent: S.hit });
     this.offB = new UiButton(S.spr, skin, fonts, 'farmOffline', { x: 221, y: 586, w: 187, h: 43 }, { labelParent: S.lab, hitParent: S.hit });
-    this.lastBg = new UiSprite(S.spr, skin.rr.frame, { sliced: true, color: '#1e263b' }); this.lastBg.place(24, 651, 384, 64);
+    this.lastBg = new UiSprite(S.spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); this.lastBg.place(24, 651, 384, 64);
     this.last1 = label(S.lab, fonts, 10, CM); this.last1.place(36, 675);
     this.last2 = label(S.lab, fonts, 10, CG); this.last2.place(36, 700);
     // run view
-    const rb = new UiSprite(R.spr, skin.rr.frame, { sliced: true, color: '#2a304b' }); rb.place(24, 200, 384, 340);
+    const rb = new UiSprite(R.spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); rb.place(24, 200, 384, 340);
     this.rTitle = label(R.lab, fonts, 19, CG, 'center'); this.rTitle.place(216, 233);
     this.rTime = label(R.lab, fonts, 16, CI, 'center'); this.rTime.place(216, 272);
-    this.rBarBg = new UiSprite(R.spr, skin.rrSm.frame, { sliced: true, color: '#151b2e' }); this.rBarBg.place(47, 293, 338, 8);
+    this.rBarBg = new UiSprite(R.spr, skin.rrSm.frame, { sliced: true, color: '#fff8e7' }); this.rBarBg.place(47, 293, 338, 8);
     this.rBar = new UiSprite(R.spr, skin.rrSm.frame, { sliced: true, color: CJ }); this.rBar.place(47, 293, 10, 8);
     this.rL = [333, 368, 403].map((y, i) => { const l = label(R.lab, fonts, i ? 13 : 14, i === 1 ? CJ : i === 2 ? CM : CI); l.place(47, y); return l; });
     this.rNote = [0, 1, 2].map((i) => { const l = label(R.lab, fonts, 12, CM); l.place(47, 443 + i * 21); return l; });
@@ -347,7 +349,7 @@ export class ForgeScreen {
   private sockHint: UiLabel; private sockNote: UiLabel; private sockB: UiButton; private sockBest: UiButton;
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
     this.g = grp(parent, 'forge');
-    this.shell = new PanelShell(this.g.root, skin, fonts, assets);
+    this.shell = new PanelShell(this.g.root, skin, fonts, assets, false);
     const { spr, ico, lab, hit } = this.g;
     this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 20, y: 22, w: 34, h: 34 }, { labelParent: lab, hitParent: hit });
     this.tabs = new Tabs(this.g, skin, fonts, ui, 4, 197);
@@ -365,19 +367,19 @@ export class ForgeScreen {
     this.pager = new PagerB(this.g, skin, fonts, 701);
     for (let i = 0; i < 6; i++) this.gemRows.push(new Row(this.g, skin, fonts, ui, assets, 24, 285 + i * 64, 384, 56, `gm${i}`, 30));
     // forge tab
-    this.scene = new ScnPic(this.g, skin, assets, 23, 329, 386, 202);
-    this.forgePlate = new UiSprite(spr, skin.rr.frame, { color: '#18223cde' }); this.forgePlate.place(163, 344, 234, 165);
-    this.forgeEdge = new UiSprite(spr, skin.rrLine.frame); this.forgeEdge.place(163, 344, 234, 165);
-    this.forgePedestal = ellipse(spr, skin, 89, 489, 48, 12, '#1a203d66');
-    this.forgeIcon = new UiIcon(ico, skin, assets, 93); this.forgeIcon.node.setPosition(86, -433);
+    this.scene = new ScnPic(this.g, skin, assets, 129, 288, 283, 187, true);
+    this.forgePlate = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#fff8e7' }); this.forgePlate.place(23, 478, 386, 119);
+    this.forgeEdge = new UiSprite(spr, skin.rrLine.frame, { sliced: true }); this.forgeEdge.place(23, 478, 386, 119);
+    this.forgePedestal = ellipse(spr, skin, 145, 453, 68, 13, '#72563d38');
+    this.forgeIcon = new UiIcon(ico, skin, assets, 152); this.forgeIcon.node.setPosition(145, -374);
     this.pickB = new UiButton(spr, skin, fonts, 'forgePick', { x: 285, y: 246, w: 122, h: 26 }, { labelParent: lab, hitParent: hit });
-    this.itemName = label(lab, fonts, 16, CI, 'left', true); this.itemName.place(175, 359);
-    this.itemSub = label(lab, fonts, 11, CG); this.itemSub.place(175, 386);
-    this.statL = [0, 1, 2].map((i) => { const l = label(lab, fonts, 12, CI); l.place(176, 415 + i * 26); return l; });
-    this.cost1 = label(lab, fonts, 14, CM); this.cost1.place(37, 541);
-    this.cost2 = label(lab, fonts, 14, CM); this.cost2.place(37, 574);
-    this.forgeB = new UiButton(spr, skin, fonts, 'forgeNow', { x: 50, y: 625, w: 332, h: 45 }, { labelParent: lab, hitParent: hit });
-    this.forgeNote = label(lab, fonts, 10, CM, 'center'); this.forgeNote.place(216, 704);
+    this.itemName = label(lab, fonts, 24, CI, 'left', true); this.itemName.place(37, 503);
+    this.itemSub = label(lab, fonts, 13, CG); this.itemSub.place(37, 531);
+    this.statL = [0, 1, 2].map((i) => { const l = label(lab, fonts, 12, CI); l.place(37, 551 + i * 17); return l; });
+    this.cost1 = label(lab, fonts, 13, CM); this.cost1.place(37, 618);
+    this.cost2 = label(lab, fonts, 13, CM); this.cost2.place(231, 618);
+    this.forgeB = new UiButton(spr, skin, fonts, 'forgeNow', { x: 23, y: 669, w: 386, h: 49 }, { labelParent: lab, hitParent: hit });
+    this.forgeNote = label(lab, fonts, 10, CM, 'center'); this.forgeNote.place(216, 646);
     // socket tab
     for (let i = 0; i < 3; i++) {
       const x = 82 + i * 133 - 43;
@@ -391,7 +393,7 @@ export class ForgeScreen {
       const bg = new UiSprite(spr, skin.rr.frame, { sliced: true }); bg.place(0, 0, 188, 47);
       const ic = new UiIcon(ico, skin, assets, 22);
       const t = label(lab, fonts, 11, CI); const s = label(lab, fonts, 10, CM);
-      const dot = new UiSprite(spr, skin.circle.frame, { color: '#f4aa96' }); dot.place(0, 0, 8, 8); dot.node.active = false;
+      const dot = new UiSprite(spr, skin.circle.frame, { color: '#c84b27' }); dot.place(0, 0, 8, 8); dot.node.active = false;
       const ha = new HitArea(hit, ui, `sockGem${i}`, { x: 0, y: 0, w: 188, h: 47 }, () => {});
       this.gemSel.push({ bg, ic, t, s, hit: ha, dot });
     }
@@ -443,9 +445,9 @@ export class ForgeScreen {
     this.scene.s.node.active = this.scene.frame.node.active = !!fm;
     this.forgePlate.node.active = this.forgeEdge.node.active = this.forgePedestal.node.active = this.forgeIcon.node.active = !!fm;
     if (fm) {
-      this.scene.set(fm.scene ?? 1, 0.03);
+      this.scene.set(fm.scene ?? 1);
       this.forgeEdge.tint(fm.color + '66');
-      this.forgeIcon.set(m.item.slot, 93, fm.color, m.item.tier);
+      this.forgeIcon.set(m.item.slot, 152, fm.color, m.item.tier);
     }
     this.pickB.setActive(!!(m.item && (fm || m.socket)));
     if (m.item && (fm || m.socket)) {
@@ -453,13 +455,24 @@ export class ForgeScreen {
       (this.pickB as any).handler = m.cycleTap;
     }
     this.itemName.node.active = !!fm; this.itemSub.node.active = !!fm;
-    if (fm) { this.itemName.set(fm.name, fm.color); this.itemSub.set(fm.sub); }
+    if (fm) { this.itemName.set(fm.name); this.itemSub.set(fm.sub); }
     this.statL.forEach((l, i) => { l.node.active = !!fm?.stats[i]; if (fm?.stats[i]) l.set(fm.stats[i]); });
     this.cost1.node.active = !!fm; this.cost2.node.active = !!fm;
-    if (fm) { this.cost1.set(fm.coins, fm.coinsOk ? CM : CR); this.cost2.set(fm.ore, fm.oreOk ? CM : CR); }
+    const gap = Math.max(0, navTop(ui) - 730);
+    if (fm) {
+      this.cost1.place(37, 618 + gap * 0.65);
+      this.cost2.place(231, 618 + gap * 0.65);
+      this.cost1.set(fm.coins, fm.coinsOk ? CM : CR);
+      this.cost2.set(fm.ore, fm.oreOk ? CM : CR);
+    }
     this.forgeB.setActive(!!fm);
-    if (fm) { this.forgeB.set({ label: fm.btn, kind: 'primary', disabled: fm.disabled, upgrade: fm.dot, skin: this.skin }); (this.forgeB as any).handler = fm.tap; }
-    this.forgeNote.node.active = !!fm; if (fm) this.forgeNote.set(fm.note);
+    if (fm) {
+      this.forgeB.moveTo(216, 693.5 + gap);
+      this.forgeB.set({ label: fm.btn, kind: 'primary', disabled: fm.disabled, upgrade: fm.dot, skin: this.skin });
+      this.forgeB.onTap(fm.tap);
+    }
+    this.forgeNote.node.active = !!fm;
+    if (fm) { this.forgeNote.place(216, 646 + gap * 0.83); this.forgeNote.set(fm.note); }
     if (m.noItem) { this.emptyL[0].node.active = true; this.emptyL[0].set(m.noItem); }
     // socket tab
     const sm = m.socket;
@@ -467,7 +480,7 @@ export class ForgeScreen {
       const s = sm?.slots[i];
       w.bg.node.active = w.ic.node.active = w.l.node.active = !!s;
       if (!s) return;
-      w.bg.tint('#1f263d'); w.ic.set('gem', 26, s.color, s.rank ? Math.min(5, s.rank - 1) : -1);
+      w.bg.tint('#faf0db'); w.ic.set('gem', 26, s.color, s.rank ? Math.min(5, s.rank - 1) : -1);
       w.l.set(s.label, s.color); w.hit.action = s.tap || (() => {});
     });
     this.gemSel.forEach((w, i) => {
@@ -475,7 +488,7 @@ export class ForgeScreen {
       w.bg.node.active = w.ic.node.active = w.t.node.active = w.s.node.active = !!s;
       w.dot.node.active = !!s?.dot;
       if (!s) { w.hit.action = () => {}; return; }
-      w.bg.place(s.x, s.y, 188, 47); w.bg.tint(s.selected ? '#3b405c' : '#21293b');
+      w.bg.place(s.x, s.y, 188, 47); w.bg.tint(s.selected ? '#f0dfbd' : '#faf0db');
       w.ic.node.setPosition(s.x + 22, -(s.y + 23)); w.ic.set('gem', 22, s.color, Math.min(5, s.rank - 1));
       w.t.place(s.x + 42, s.y + 15); w.t.set(s.title, s.color);
       w.s.place(s.x + 42, s.y + 33); w.s.set(s.sub);
@@ -525,7 +538,7 @@ export class CultivationScreen {
     this.close = new UiButton(spr, skin, fonts, 'closePanel', { x: 20, y: 22, w: 34, h: 34 }, { labelParent: lab, hitParent: hit });
     this.tabs = new Tabs(this.g, skin, fonts, ui, 5, 197);
     // realm widgets
-    this.rCard = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#282e4b' }); this.rCard.place(24, 247, 384, 242);
+    this.rCard = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); this.rCard.place(24, 247, 384, 242);
     this.rCap = label(lab, fonts, 11, CM, 'center'); this.rCap.place(216, 272); this.rCap.set('当 前 境 界');
     this.rName = label(lab, fonts, 42, CG, 'center', true); this.rName.place(216, 319);
     this.rNext = label(lab, fonts, 11, CM, 'center'); this.rNext.place(216, 361);
@@ -550,7 +563,7 @@ export class CultivationScreen {
     // skills widgets (3 cards)
     for (let i = 0; i < 3; i++) {
       const y = 246 + i * 155;
-      const bg = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#232b44' }); bg.place(24, y, 384, 143);
+      const bg = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); bg.place(24, y, 384, 143);
       const ic = new UiIcon(ico, skin, assets, 34); ic.node.setPosition(56, -(y + 33));
       const n = label(lab, fonts, 16, CI, 'left', true); n.place(84, y + 25);
       const c = label(lab, fonts, 10, CM); c.place(84, y + 48);
@@ -628,7 +641,7 @@ export class CultivationScreen {
       this.rNote.set(r.note);
       r.classes.forEach((c: any, i: number) => {
         const w = this.cls[i];
-        w.bg.tint(c.current ? '#3a3e5c' : '#21283c');
+        w.bg.tint(c.current ? '#f0dfbd' : '#faf0db');
         if (w.hero) { const f = heroFrame(this.heroAssets, c.hero); if (f && w.hero.s.spriteFrame !== f) w.hero.s.spriteFrame = f; }
         w.n.set(c.name, c.color); w.h.set(c.hint); w.hit.action = c.tap;
       });
@@ -666,7 +679,7 @@ export class GrowthScreen {
     this.lockB = new UiButton(spr, skin, fonts, 'growthMap', { x: 98, y: 520, w: 236, h: 42 }, { labelParent: lab, hitParent: hit });
     for (let i = 0; i < 4; i++) {
       const y = 248 + i * 84;
-      const bg = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#232b44' }); bg.place(24, y, 384, 76);
+      const bg = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); bg.place(24, y, 384, 76);
       const ic = new UiIcon(ico, skin, assets, 30); ic.node.setPosition(48, -(y + 36));
       const t = label(lab, fonts, 14, CI); t.place(72, y + 20);
       const l1 = label(lab, fonts, 11, CM); l1.place(70, y + 42);
@@ -680,7 +693,7 @@ export class GrowthScreen {
     for (let i = 0; i < 3; i++)
       this.picks.push(new UiButton(spr, skin, fonts, `gp${i}`, { x: 26 + i * 129, y: 250, w: 122, h: 32 }, { labelParent: lab, hitParent: hit }));
     this.scene = new ScnPic(this.g, skin, assets, 24, 294, 384, 145);
-    this.resBg = new UiSprite(spr, skin.pill.frame, { sliced: true, color: '#18243bd4' }); this.resBg.place(72, 301, 288, 25);
+    this.resBg = new UiSprite(spr, skin.pill.frame, { sliced: true, color: '#faf0dbd4' }); this.resBg.place(72, 301, 288, 25);
     this.resL = label(lab, fonts, 12, CG, 'center'); this.resL.place(216, 313);
     this.pic = new GrowthPic(this.g, skin, assets, 216, 395, 120);
     this.pName = label(lab, fonts, 23, CI, 'center'); this.pName.place(216, 451);
@@ -697,7 +710,7 @@ export class GrowthScreen {
     for (let c = 0; c < 3; c++)
       for (let r = 0; r < 3; r++) {
         const x = 25 + c * 130, y = 280 + r * 105;
-        const bg = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#232b44' }); bg.place(x, y, 122, 97);
+        const bg = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); bg.place(x, y, 122, 97);
         const btn = new UiButton(spr, skin, fonts, `mind${c}${r}`, { x: x + 3, y: y + 4, w: 116, h: 29 }, { labelParent: lab, hitParent: hit });
         const d = [0, 1].map((i) => { const l = label(lab, fonts, 10, CM); l.place(x + 8, y + 48 + i * 16); return l; });
         const req = label(lab, fonts, 9, CM); req.place(x + 8, y + 86);
@@ -784,7 +797,7 @@ export class GrowthScreen {
       let k = 0;
       paths.forEach((p: any) => p.nodes.forEach((n: any) => {
         const w = this.mNodes[k++];
-        w.bg.tint('#232b44');
+        w.bg.tint('#faf0db');
         w.btn.set({ label: n.name, kind: n.kind, disabled: n.disabled, upgrade: n.dot, skin: this.skin });
         (w.btn as any).handler = n.tap;
         const lines = wrapTokens(n.desc.split(""), 106, 10);
@@ -842,12 +855,12 @@ export class ProgressionScreen {
     for (let i = 0; i < 3; i++)
       this.fPicks.push(new UiButton(spr, skin, fonts, `fp${i}`, { x: 24 + i * 130, y: 246, w: 124, h: 33 }, { labelParent: lab, hitParent: hit }));
     this.fScene = new ScnPic(this.g, skin, assets, 23, 291, 386, 184);
-    this.fResBg = new UiSprite(spr, skin.pill.frame, { sliced: true, color: '#18243bd9' }); this.fResBg.place(86, 300, 260, 24);
+    this.fResBg = new UiSprite(spr, skin.pill.frame, { sliced: true, color: '#faf0dbd9' }); this.fResBg.place(86, 300, 260, 24);
     this.fRes = label(lab, fonts, 10, CG, 'center'); this.fRes.place(216, 312);
     this.fPic = new GrowthPic(this.g, skin, assets, 216, 395, 120);
     this.fName = label(lab, fonts, 22, CG, 'center'); this.fName.place(216, 493);
     this.fDesc = label(lab, fonts, 12, CM, 'center'); this.fDesc.place(216, 517);
-    this.fCard = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#222d48e6' }); this.fCard.place(26, 535, 380, 51);
+    this.fCard = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0dbe6' }); this.fCard.place(26, 535, 380, 51);
     this.fStat = label(lab, fonts, 12, CI, 'center'); this.fStat.place(216, 550);
     this.fRide = label(lab, fonts, 12, CG, 'center'); this.fRide.place(216, 574);
     this.fCost = label(lab, fonts, 11, CM, 'center'); this.fCost.place(216, 609);
@@ -1030,7 +1043,7 @@ export class ProgressionScreen {
       d.paths.forEach((p: string, i: number) => this.merPath[i].set(p));
       d.nodes.forEach((n: any, i: number) => {
         const w = this.merNodes[i];
-        w.bg.tint('#232b44');
+        w.bg.tint('#faf0db');
         w.n.set(n.name, n.color);
         const lines = wrapTokens(n.desc.split(""), 108, 10);
         w.d.forEach((l, k) => { l.node.active = !!lines[k]; if (lines[k]) l.set(lines[k]); });

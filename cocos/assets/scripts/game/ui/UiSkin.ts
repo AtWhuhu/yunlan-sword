@@ -36,11 +36,13 @@ const gradFill = (c0: string, c1: string, diag = true): Fill => {
   const a = hex(c0), b = hex(c1);
   return rrFill(0, (u, v) => mix(a, b, diag ? (u + v) / 2 : v));
 };
-const btn = (top: string, bottom: string, border: string): Fill => {
+const btn = (top: string, bottom: string, border: string, cut = false): Fill => {
   const t = hex(top), b = hex(bottom), bd = hex(border);
   const r = 8 / 48;
   return (u, v) => {
-    const d = rrDist(u, v, r);
+    const d = cut
+      ? Math.max(0.12 - u - v * 0.12, u + v * 0.12 - 1, -v, v - 1) * 2
+      : rrDist(u, v, r);
     const inside = 1 - smooth(-0.02, 0.02, d);
     const col = mix(t, b, v);
     const line = 1 - smooth(0.028, 0.055, Math.abs(d));
@@ -48,8 +50,8 @@ const btn = (top: string, bottom: string, border: string): Fill => {
     return [out[0], out[1], out[2], Math.round(Math.max(col[3], line * bd[3]) * inside)];
   };
 };
-const PLATE_TOP = hex('#303b56ec'), PLATE_BOT = hex('#19253ded'),
-  PLATE_BORD = hex('#d4cfe34f'), PLATE_HI = hex('#e2daec55');
+const PLATE_TOP = hex('#fff9eaff'), PLATE_BOT = hex('#f6e9cfff'),
+  PLATE_BORD = hex('#c09a6266'), PLATE_HI = hex('#ffffff77');
 const plate: Fill = (u, v) => {
   const r = 15 / 96, d = rrDist(u, v, r);
   const inside = 1 - smooth(-0.015, 0.015, d);
@@ -63,9 +65,9 @@ const plate: Fill = (u, v) => {
 const circleBtn: Fill = (u, v) => {
   const r = Math.hypot(u - 0.5, v - 0.5) * 2;
   const inside = 1 - smooth(0.96, 1.0, r);
-  const col = mix(hex('#546083e6'), hex('#24304cf2'), r);
+  const col = mix(hex('#fff9ebf8'), hex('#eddbb8f8'), r);
   const line = smooth(0.86, 0.94, r) * (1 - smooth(0.97, 1.0, r));
-  const bd = hex('#ded3e58f');
+  const bd = hex('#b78d5566');
   const out = mix(col, bd, Math.min(1, line * (bd[3] / 255) * 1.6));
   return [out[0], out[1], out[2], Math.round(Math.max(col[3], line * bd[3]) * inside)];
 };
@@ -78,10 +80,10 @@ const SHAPES: [string, number, number, Fill][] = [
   ['pill', 64, 32, rrFill(0.5, [255, 255, 255, 255])],
   ['pillLine', 64, 32, rrLine(0.5, [255, 255, 255, 255], 0.045)],
   ['plate', 96, 96, plate],
-  ['btnPrimary', 48, 48, btn('#efb09b', '#bf766e', '#ffe1c4a8')],
-  ['btnSecondary', 48, 48, btn('#414a66', '#28344e', '#b5bdd15c')],
-  ['btnSelected', 48, 48, btn('#625981', '#28344e', '#b9b6ef')],
-  ['btnDisabled', 48, 48, btn('#434a62', '#2a324c', '#b5bdd15c')],
+  ['btnPrimary', 48, 48, btn('#f6bb60', '#e9a13f', '#ae6a2866', true)],
+  ['btnSecondary', 48, 48, btn('#fff9ea', '#f5e8cd', '#ba945b55')],
+  ['btnSelected', 48, 48, btn('#f4d095', '#e8af65', '#a96d3155')],
+  ['btnDisabled', 48, 48, btn('#f1e7d3', '#e9dcc4', '#ab95764d')],
   ['circleBtn', 64, 64, circleBtn],
   ['circle', 64, 64, (u, v) => [255, 255, 255, Math.round(255 * (1 - smooth(0.94, 1.0, Math.hypot(u - 0.5, v - 0.5) * 2)))]],
   ['circleLine', 64, 64, (u, v) => {

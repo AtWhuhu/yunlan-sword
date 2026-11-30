@@ -94,10 +94,10 @@ export class YunlanBootstrap extends Component {
     const cameraNode=new Node('UI Camera');cameraNode.parent=this.node;cameraNode.setPosition(0,0,1000);
     this.camera=cameraNode.addComponent(Camera);this.camera.projection=Camera.ProjectionType.ORTHO;
     this.camera.near=0.1;this.camera.far=2000;this.camera.visibility=Layers.Enum.UI_2D;
-    this.camera.clearColor=new Color(23,30,52,255);canvas.cameraComponent=this.camera;
+    this.camera.clearColor=new Color(255,248,231,255);canvas.cameraComponent=this.camera;
     const loadingNode=new Node('Loading');loadingNode.layer=Layers.Enum.UI_2D;loadingNode.parent=canvasNode;
     loadingNode.addComponent(UITransform);this.loading=loadingNode.addComponent(Label);
-    this.loading.string='山门启卷…';this.loading.fontSize=24;this.loading.color=new Color(239,176,155,255);
+    this.loading.string='山门启卷…';this.loading.fontSize=24;this.loading.color=new Color(151,80,30,255);
     view.resizeWithBrowserSize(true);this.resize();
   }
   private resize=()=>{
@@ -107,10 +107,13 @@ export class YunlanBootstrap extends Component {
     if(this.camera)this.camera.orthoHeight=this.viewportHeight/2;
     this.uiRoot?.setPosition(-W/2,this.viewportHeight/2,0);
     if(this.uiVm){
-      const wx=wxPlatform(),windowHeight=(wx?.getWindowInfo?.()??wx?.getSystemInfoSync?.())?.windowHeight;
+      const wx=wxPlatform(),info=wx?.getWindowInfo?.()??wx?.getSystemInfoSync?.(),windowHeight=info?.windowHeight;
       const capsule=wx?.getMenuButtonBoundingClientRect?.();
       this.uiVm.topPad=windowHeight&&capsule?.bottom?
         Math.max(0,Math.min(this.viewportHeight-H,capsule.bottom*this.viewportHeight/windowHeight+4-22)):0;
+      this.uiVm.bottomPad=windowHeight&&info?.safeArea
+        ? Math.max(0,(windowHeight+(info.screenTop || 0)-info.safeArea.bottom)*this.viewportHeight/windowHeight)
+        : 0;
       this.uiVm.viewportHeight=this.viewportHeight;this.simulation.viewportHeight=this.viewportHeight;this.uiVm.releaseInputs();
     }
   };

@@ -10,6 +10,7 @@ export class UiState {
     this.game = game;
     this.viewportHeight = deps.viewportHeight || 800;
     this.topPad = deps.topPad || 0;
+    this.bottomPad = deps.bottomPad || 0;
     this.touch = deps.touch ?? true;
     this.hotspots = [];
     this.ground = GROUND;
@@ -41,6 +42,7 @@ export class UiState {
     this.battleGearOpen = false; this.battleSkillsOpen = false;
     this.battleMoreOpen = false;
     this.worldTouch = null; this.drawerTouch = null;
+    this.bagTouch = null;
     this.worldPointer = null; this.joystick = null;
     this.recovery = null; this.upgrades = null;
   }
@@ -74,7 +76,7 @@ export class UiState {
         // hit-test correctly without re-registering.
         if (!b.owner.activeInHierarchy) return false;
         let cx = 0, cy = 0, n = b.owner;
-        while (n && n.name !== "native-ui" && n.name !== "Game Canvas") {
+        while (n && n.name !== "menu-ui" && n.name !== "native-ui" && n.name !== "Game Canvas") {
           cx += n.position.x; cy += n.position.y; n = n.parent;
         }
         return Math.abs(x - cx) <= b.w / 2 && Math.abs(y + cy) <= b.h / 2;
@@ -114,7 +116,7 @@ export class UiState {
   }
   releaseInputs() {
     this.joystick = null; this.worldPointer = null; this.worldTouch = null;
-    this.drawerTouch = null; this.keys.clear();
+    this.drawerTouch = null; this.bagTouch = null; this.keys.clear();
     this.game.setMove(0, 0); this.game.moveTarget = null;
   }
   // battle-view.js closeBattleDrawer + toggle()

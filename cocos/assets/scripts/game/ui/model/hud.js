@@ -13,12 +13,13 @@ import { STAGES } from "../../../../../../src/content.js";
 import { project } from "../../../../../../src/space.js";
 import { boonInfo } from "../../../../../../src/boons.js";
 import { BURST_MAX, BURST_DURATION } from "../../../../../../src/burst.js";
+import { battleDockY as dockY } from "./layout.js";
 
 export const C = {
-  ink: "#f3eff8", muted: "#b0b2cb", jade: "#b9b6ef", gold: "#efb09b",
-  panel: "#202a43f2", line: "#aeb3d23b", red: "#f4aa96",
+  ink: "#423224", muted: "#72563d", jade: "#69507b", gold: "#97501e",
+  panel: "#faf0dbf2", line: "#b58b553b", red: "#c84b27",
 };
-export const dockY = (v) => (v.viewportHeight || 800) - 72;
+export { dockY };
 export const gearY = (v) => dockY(v) - 292;
 export const moreY = (v) => dockY(v) - 362;
 export const skillsY = (v) => dockY(v) - 159;
@@ -385,7 +386,7 @@ export function boonModel(g, ui) {
         rank: `第${c.rank}重 / 上限${b.max}重`,
         lines,
         fusionReady: !!c.fusionReady,
-        color: b.cls ? clsColor : "#f2c96b",
+        color: b.cls ? clsColor : "#b97522",
         tap: () => g.chooseBoon(i),
       };
     }),
@@ -416,7 +417,7 @@ export function unleashModel(g, ui) {
     ready: b.gauge >= BURST_MAX && b.active <= 0,
     activeRemain: Math.max(0, b.active),
     activeTotal: BURST_DURATION + (g.boonFx?.burstExtra || 0),
-    color: g.cls?.color || "#ffd98a",
+    color: g.cls?.color || "#a65b1f",
     tap: () => g.unleash(),
   };
 }

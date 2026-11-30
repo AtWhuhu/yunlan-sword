@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { Game } from "../src/engine.js";
 import { UiState, createMirror } from "../cocos/assets/scripts/game/ui/model/state.js";
 import { pointerDown, pointerMove, pointerUp } from "../cocos/assets/scripts/game/ui/model/input.js";
+import { BAG_COLUMNS, BAG_PAGE_SIZE, bagModel, navModel } from "../cocos/assets/scripts/game/ui/model/menus.js";
 import {
   hudModel, objectiveModel, dockModel, gearDrawerModel, skillsModel, moreModel,
   quickEquipModel, noticesModel, dialogModel, resultModel, wrapTokens,
@@ -18,6 +19,32 @@ function setup() {
   const ui = new UiState(g, { viewportHeight: 800 });
   return { g, ui };
 }
+test("portrait inventory uses four columns and both docks respect the bottom inset", () => {
+  const { g, ui } = setup();
+  const item = g.profile.inventory[0];
+  g.profile.inventory.push(...Array.from({ length: 13 }, (_, i) => ({ ...item, uid: `warm-gold-${i}` })));
+  ui.open("bag");
+  const bag = bagModel(g, ui);
+  assert.equal(BAG_COLUMNS, 4);
+  assert.equal(bag.items.length, BAG_PAGE_SIZE);
+  assert.equal(new Set(bag.items.map(({ x }) => x)).size, 4);
+  assert.equal(new Set(bag.items.map(({ y }) => y)).size, 3);
+  assert.equal(bag.nextDisabled, false);
+  let taps = 0;
+  ui.registerHotspot({ id: "item0", x: 26, y: 478, w: 62, h: 62, action: () => { taps++; } });
+  pointerDown(ui, 1, 50, 500);
+  pointerMove(ui, 1, 50, 448);
+  pointerUp(ui, 1);
+  assert.equal(ui.page, 1);
+  assert.equal(taps, 0);
+  pointerDown(ui, 2, 50, 500);
+  pointerUp(ui, 2);
+  assert.equal(taps, 1);
+  const menuTop = navModel(g, ui).top, battleTop = dockY(ui);
+  ui.bottomPad = 24;
+  assert.equal(navModel(g, ui).top, menuTop - 24);
+  assert.equal(dockY(ui), battleTop - 24);
+});
 test("dock toggles gear/more/skills exclusively; gear+more pause, skills does not", () => {
   const { g, ui } = setup();
   ui.toggleDrawer("gear");
@@ -217,7 +244,7 @@ test("boonModel renders the draft cards, fusion badge and tap actions", async ()
   assert.equal(m.choices[1].fusionReady, false);
   assert.match(m.choices[0].rank, /第1重/);
   assert.match(m.choices[2].rank, /第2重.*上限3/);
-  assert.equal(m.choices[2].color, "#f2c96b");
+  assert.equal(m.choices[2].color, "#b97522");
   assert.equal(m.choices[0].color, g.cls.color);
   assert.ok(m.choices.every((c) => c.lines.length >= 1));
   m.choices[1].tap();

@@ -41,7 +41,9 @@ async function artAssets() {
   return assets;
 }
 test('Creator staging retains every source byte and all rules/layout inputs',async()=>{
-  const m=await manifest();assert.equal(Object.keys(m.resources).length,17);
+  const m=await manifest();assert.equal(Object.keys(m.resources).length,20);
+  for(const name of ['sunriseCamp','sunriseForge','sunriseStone'])
+    assert.deepEqual(m.resources[name],{bundle:'world',path:name});
   for(const r of m.assets) {
     const source=await readFile(new URL('../'+r.source,import.meta.url));
     const target=await readFile(new URL('../'+r.target,import.meta.url));

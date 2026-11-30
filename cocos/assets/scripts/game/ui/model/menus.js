@@ -31,16 +31,16 @@ import { REGIONS } from "../../../../../../src/content.js";
 import { systemRoomIndex } from "./layout.js";
 
 export const P = {
-  ink: "#f3eff8",
-  muted: "#b0b2cb",
-  silver: "#c8cbe4",
-  coral: "#ee9b88",
-  deep: "#171e34",
-  line: "#aeb3d23b",
+  ink: "#423224",
+  muted: "#72563d",
+  silver: "#6b513a",
+  coral: "#a45a23",
+  deep: "#fff8e7",
+  line: "#b58b553b",
   violet: "#b9a6ed",
-  gold: "#efb09b",
-  red: "#f4aa96",
-  jade: "#b9b6ef",
+  gold: "#97501e",
+  red: "#c84b27",
+  jade: "#69507b",
 };
 export const QUALITY_COLORS = QUALITY.map((q) => q.color);
 
@@ -115,10 +115,14 @@ export const NAV_TABS = [
   ["cultivation", "修行", "orbit"],
   ["forge", "工坊", "forge"],
 ];
-export function navModel(g, ui) {
+export function navTop(ui) {
   const off = ui.contentOffset ? ui.contentOffset() : 0;
+  return (ui.viewportHeight || 800) - off - (ui.bottomPad || 0) - 65;
+}
+
+export function navModel(g, ui) {
   return {
-    top: (ui.viewportHeight || 800) - off - 56,
+    top: navTop(ui),
     tabs: NAV_TABS.map(([id, label, icon], i) => ({
       id,
       label,
@@ -198,16 +202,24 @@ const tileModel = (g, ui, item, slot) => ({
   nameColor: item ? QUALITY_COLORS[item.tier] || P.silver : P.silver,
   tap: item ? () => (ui.itemId = item.uid) : null,
 });
+export const BAG_COLUMNS = 4;
+export const BAG_PAGE_SIZE = BAG_COLUMNS * 3;
+export const BAG_GRID_TOP = 478;
+export const BAG_GRID_BOTTOM = 703;
+
+export const bagPages = (g, ui) => Math.max(1, Math.ceil(bagItems(g, ui).items.length / BAG_PAGE_SIZE));
+
 export function bagModel(g, ui) {
   const p = g.profile;
   const { bag, items } = bagItems(g, ui);
-  const perPage = 15,
+  const perPage = BAG_PAGE_SIZE,
     pages = Math.max(1, Math.ceil(items.length / perPage));
   ui.page = clamp(ui.page, 0, pages - 1);
   const left = ["weapon", "crown", "ring"],
     right = ["robe", "boots", "charm"];
   return {
     shell: shellModel(g, ui, "行囊", "器 藏 山 海 · 锋 芒 自 成"),
+    previewName: items[ui.page * perPage]?.name || "",
     coins: p.coins.toLocaleString("zh-CN"),
     heroIndex: Math.floor(g.cls.hero / 4),
     clsRealm: `${g.cls.name} · ${REALMS[p.realm]}`,
@@ -251,8 +263,8 @@ export function bagModel(g, ui) {
     items: items
       .slice(ui.page * perPage, ui.page * perPage + perPage)
       .map((item, i) => ({
-        x: 24 + (i % 5) * 79,
-        y: 478 + Math.floor(i / 5) * 73,
+        x: 26 + (i % BAG_COLUMNS) * 99,
+        y: BAG_GRID_TOP + Math.floor(i / BAG_COLUMNS) * 73,
         item: tileModel(g, ui, item, item.slot),
       })),
     empty: !items.length,
@@ -452,8 +464,8 @@ export function detailModel(g, ui) {
         gem = key && GEM_TYPES[key.split(":")[0]];
       return {
         x: 84 + i * 128,
-        color: gem?.color || "#6e718e",
-        iconColor: gem?.color || "#5c5f7a",
+        color: gem?.color || "#bd9c6d",
+        iconColor: gem?.color || "#bd9c6d",
         label: gem ? `${gem.name} ${key.split(":")[1]}阶` : "空孔位",
         labelColor: gem?.color || P.muted,
         tier: key ? Math.min(5, +key.split(":")[1] - 1) : -1,

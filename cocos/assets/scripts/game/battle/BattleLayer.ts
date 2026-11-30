@@ -666,7 +666,12 @@ export class BattleLayer {
       const s = this.tiles[i], t = list[i];
       s.node.active = true;
       if (terrain?.width) {
-        s.spriteFrame = frameFor(terrain, (tx % 2) * 512, Math.floor(tx / 2) * 512, 512, 512);
+        const sunrise = tx === 0 ? this.assets.sunriseStone : null;
+        s.spriteFrame = sunrise?.width
+          ? frameFor(sunrise, 0, 0, 512, 512)
+          : frameFor(terrain, (tx % 2) * 512, Math.floor(tx / 2) * 512, 512, 512);
+        s.node.setScale(sunrise && (t.x / tile) % 2 !== 0 ? -1 : 1,
+          sunrise && (t.y / tile) % 2 !== 0 ? -1 : 1);
         // Legacy dest is tile*sx+1 wide from the top-left corner.
         const dw = tile * GROUND.sx + 1, dh = tile * GROUND.sy + 1;
         ui(s.node, dw, dh);
@@ -828,6 +833,7 @@ export class BattleLayer {
     // Overlay fog + damage flash.
     ui(this.overlayFog.node, W, vh);
     this.overlayFog.node.setPosition(W / 2, -(vh / 2));
+    this.overlayFog.color = g.region.terrain === 0 ? new Color(255, 236, 175, 72) : new Color(11, 32, 47, 119);
     ui(this.overlayFlash.node, W, vh);
     this.overlayFlash.node.setPosition(W / 2, -(vh / 2));
     this.overlayFlash.color = new Color(211, 77, 50, Math.round(255 * frame.flash));
