@@ -116,13 +116,13 @@ test('cleave ricochet turns from the swept contact and damages the next foe on a
   assert.equal(g.projectiles.length, 5);
   g.projectiles = [g.projectiles[2]];
   const [shot] = g.projectiles;
-  g.updateProjectiles(.10);
+  g.updateProjectiles(.18);
   assert.equal(first.hp, 90);
   assert.equal(second.hp, 100);
   assert.equal(shot.redirects, 0);
   assert.equal(shot.x, first.x);
   assert.ok(shot.angle < -1);
-  g.updateProjectiles(.10);
+  g.updateProjectiles(.22);
   assert.equal(second.hp, 90);
   assert.ok(g.effects.some(f => f.type === 'skillContact' && f.x === second.x && f.y === second.y));
 });
@@ -187,9 +187,11 @@ for (const cls of CLASSES) for (const [index, skill] of cls.skills.entries()) {
     g.hitEnemy = (e, amount) => { e.hp -= amount; };
     if (skill.id === 'chain') {
       const first = enemy(target.x, target.y);
-      const second = enemy(target.x + dx * 220, target.y + dy * 220);
+      const second = enemy(target.x + dx * 200, target.y + dy * 200);
       const outside = enemy(second.x + dx * 280, second.y + dy * 280);
       cast();
+      assert.equal(first.hp, 100, 'chain waits for arc hop before dealing damage');
+      for (let i = 0; i < 6; i++) g.updateWaves(0.05);
       const bolts = g.effects.filter(f => f.type === 'lightning');
       assert.deepEqual(bolts.map(f => [f.x, f.y, f.tx, f.ty]),
         [[p.x, p.y, first.x, first.y], [first.x, first.y, second.x, second.y]]);
@@ -204,22 +206,24 @@ for (const cls of CLASSES) for (const [index, skill] of cls.skills.entries()) {
     const thrust = skill.id === 'thrust', spin = skill.id === 'spin';
     let inside, outside;
     if (thrust || spin) {
-      const a = thrust ? forward(355, 55) : forward(357);
-      const b = thrust ? forward(355, 64) : forward(367);
+      const a = thrust ? forward(305, 43) : forward(247);
+      const b = thrust ? forward(305, 52) : forward(257);
       inside = enemy(a.x, a.y);
       outside = enemy(b.x, b.y);
     }
     cast();
     if (thrust || spin) {
+      assert.equal(inside.hp, 100, `${skill.id} should not deal instant damage before wave contact`);
+      for (let i = 0; i < 8; i++) g.updateWaves(0.05);
       assert.equal(inside.hp, 90);
       assert.equal(outside.hp, 100);
       const f = g.effects.find(f => f.type === skill.id);
       if (spin) {
-        assert.equal(f.r, 360);
+        assert.equal(f.r, 250);
         assert.ok(render().some(pr => pr.tex === 'ring' && ellipse(pr, at(p.x, p.y), f.r)));
         assert.ok(render().some(pr => pr.tex === 'disc' && pr.plain && ellipse(pr, at(p.x, p.y), f.r)));
       } else {
-        assert.deepEqual([f.r, f.width, f.back], [360, 58, 25]);
+        assert.deepEqual([f.r, f.width, f.back], [310, 46, 25]);
         const a = forward(-f.back, f.width), b = forward(f.r, f.width);
         assert.ok(render().some(pr => pr.tex === 'ray' &&
           anchor(pr, at((a.x + b.x) / 2, (a.y + b.y) / 2)) &&
@@ -238,7 +242,7 @@ for (const cls of CLASSES) for (const [index, skill] of cls.skills.entries()) {
       assert.equal(inside.hp, 100);
       assert.ok(render().some(pr => pr.tex === 'soft' && ellipse(pr, at(s.x, s.y), s.width)));
       g.camera.y -= 65;
-      for (let i = 0; i < 2 && inside.hp === 100; i++) g.updateProjectiles(0.05);
+      for (let i = 0; i < 4 && inside.hp === 100; i++) g.updateProjectiles(0.05);
       assert.equal(inside.hp, 90);
       assert.equal(outside.hp, 100);
       assert.ok(render().some(pr => pr.tex === 'atlas' && pr.frame?.index === 3 && anchor(pr, at(x, y))));
@@ -260,6 +264,9 @@ for (const cls of CLASSES) for (const [index, skill] of cls.skills.entries()) {
     inside = enemy(center.x + a.r - 2, center.y);
     outside = enemy(center.x + a.r + 3, center.y);
     g.updateAreas(a.clock + .01);
+    if (skill.id === 'orbit') {
+      for (let i = 0; i < 6 && inside.hp === 100; i++) g.updateAreas(0.05);
+    }
     assert.ok(inside.hp < 100);
     assert.equal(outside.hp, 100);
     if (a.once) {

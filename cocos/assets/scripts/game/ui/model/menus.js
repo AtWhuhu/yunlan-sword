@@ -28,6 +28,7 @@ import { growthLevel } from "../../../../../../src/growth.js";
 import {
   STORY_CHAPTERS,
   nextStoryNode,
+  storyReady,
   storyStatus,
 } from "../../../../../../src/story.js";
 import { clamp } from "../../../../../../src/world.js";
@@ -109,6 +110,55 @@ export function homeModel(g, ui) {
   };
   m.retryTap = () => ui.assets.retry?.();
   return m;
+}
+
+// ---------------------------------------------------------------- camp
+export const CAMP_BUILDINGS = [
+  { id: "map", panel: "map", title: "秘境阵台", sub: "六境历练 · 入境", icon: "map", palette: "gold", nx: 0.50, ny: 0.22 },
+  { id: "cultivation", panel: "cultivation", title: "悟道灵泉", sub: "破境 · 法诀 · 转修", icon: "mind", palette: "mint", upgradeKey: "cultivation", nx: 0.21, ny: 0.36 },
+  { id: "story", panel: "story", title: "云岚行记", sub: "主线 · 领赏", icon: "story", palette: "coral", nx: 0.79, ny: 0.36 },
+  { id: "progression", panel: "progression", title: "进阶剑阁", sub: "飞剑 · 经脉 · 试炼", icon: "flight", palette: "gold", upgradeKey: "progression", nx: 0.50, ny: 0.49 },
+  { id: "forge", panel: "forge", title: "炼器工坊", sub: "淬火 · 合成 · 灵晶", icon: "forge", palette: "coral", upgradeKey: "workshop", nx: 0.22, ny: 0.58 },
+  { id: "growth", panel: "growth", title: "养成灵阁", sub: "灵宠 · 法宝 · 心法", icon: "pet", palette: "mint", upgradeKey: "growth", nx: 0.78, ny: 0.60 },
+  { id: "bag", panel: "bag", title: "宗门藏库", sub: "行囊 · 装备 · 宝库", icon: "robe", palette: "paper", upgradeKey: "bag", nx: 0.25, ny: 0.76 },
+  { id: "farming", panel: "farming", title: "巡猎剑台", sub: "巡猎 · 挂机", icon: "coins", palette: "paper", nx: 0.75, ny: 0.78 },
+];
+
+export function campModel(g, ui) {
+  const p = g.profile;
+  const stageIdx = clamp(p?.unlocked ?? g.stageId ?? 0, 0, STAGES.length - 1);
+  const stage = STAGES[stageIdx];
+  const region = REGIONS[stage.region];
+  return {
+    title: "云岚宗",
+    clsRealm: p ? `${g.cls.name} · ${REALMS[p.realm]}` : g.cls.title,
+    power: g.stats.power.toLocaleString("zh-CN"),
+    coins: p ? p.coins.toLocaleString("zh-CN") : "0",
+    ore: p ? p.ore.toLocaleString("zh-CN") : "0",
+    stageLabel: `${region.name} · ${stage.name}`,
+    buildings: CAMP_BUILDINGS.map((b) => {
+      let upgrade = false;
+      if (p) {
+        if (b.id === "story") upgrade = storyReady(p);
+        else if (b.id === "farming") upgrade = !!(p.farming?.last?.unread || p.farming?.pending?.kind === "offline");
+        else if (b.upgradeKey) upgrade = ui.hasUpgrade(b.upgradeKey);
+      }
+      return {
+        ...b,
+        upgrade,
+        tap: () => ui.open(b.panel),
+      };
+    }),
+    enterTap: () => {
+      const target = STAGES[Math.min(47, p?.unlocked || 0)];
+      ui.confirmEntry(target, () => { if (g.enter(target.id)) ui.close(); });
+    },
+    homeTap: () => {
+      ui.close();
+      g.home();
+    },
+    settingsTap: () => ui.open("settings"),
+  };
 }
 
 // ---------------------------------------------------------------- nav

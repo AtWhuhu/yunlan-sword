@@ -1029,7 +1029,7 @@ export class BattleHud {
   update(dt: number, lowQuality: boolean, sensor: { x: number; y: number } | null) {
     if (!this.enabled) { this.node.active = false; return; }
     const g = this.ui.game, ui = this.ui;
-    const native = (g.mode === 'playing' || g.mode === 'victory' || g.mode === 'dead') && !ui.panel;
+    const native = ((g.mode === 'playing' && !g.inCamp) || g.mode === 'victory' || g.mode === 'dead') && !ui.panel;
     this.node.active = native;
     if (!native) return;
     const hudOn = g.mode === 'playing' && !g.paused;

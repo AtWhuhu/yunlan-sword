@@ -377,11 +377,12 @@ function describeArea(g, a, pos, D, index) {
   const d = blank('area:' + index, 'area', 0);
   const color = a.kind === 'storm' ? '#9255ef' : D.QUALITY[a.tier ?? 1]?.color || g.cls.color;
   const p = pos(a.x, a.y);
-  if (!a.done) ring(d, p.x, p.y, a.r * D.GROUND.sx, a.r * D.GROUND.sy,
+  const radius = a.curR ?? a.r;
+  if (!a.done) ring(d, p.x, p.y, radius * D.GROUND.sx, radius * D.GROUND.sy,
     color + (a.kind === 'storm' ? 'ee' : '99'), color + (a.kind === 'storm' ? '47' : '1a'), a.kind === 'storm' ? 4.2 : 2.2);
   if (a.kind === 'orbit') {
-    ring(d, p.x, p.y, a.r * 0.88 * D.GROUND.sx, a.r * 0.88 * D.GROUND.sy, color + '88', null, 2);
-    d.glows.push({ x: p.x, y: p.y - 16, r: a.r * D.GROUND.sx * 0.7, color: '#8cffd0', alpha: 0.22 });
+    ring(d, p.x, p.y, radius * 0.88 * D.GROUND.sx, radius * 0.88 * D.GROUND.sy, color + '88', null, 2);
+    d.glows.push({ x: p.x, y: p.y - 16, r: radius * D.GROUND.sx * 0.7, color: '#8cffd0', alpha: 0.22 });
   }
   return d;
 }

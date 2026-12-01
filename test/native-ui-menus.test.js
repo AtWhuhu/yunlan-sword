@@ -6,7 +6,7 @@ import { Game } from "../src/engine.js";
 import { UiState } from "../cocos/assets/scripts/game/ui/model/state.js";
 import { pointerDown, pointerUp } from "../cocos/assets/scripts/game/ui/model/input.js";
 import {
-  homeModel, navModel, shellModel, bagModel, bagItems, vaultModel, lootFilterModel,
+  homeModel, campModel, CAMP_BUILDINGS, navModel, shellModel, bagModel, bagItems, vaultModel, lootFilterModel,
   salvageModel, detailModel, settingsModel, helpModel, farmingResultModel,
   NAV_TABS,
 } from "../cocos/assets/scripts/game/ui/model/menus.js";
@@ -596,5 +596,51 @@ test("cultivation internal dots propagate via ui.hasUpgrade and gemMerge tab put
   assert.equal(gm.tabs.find((t) => t.label === "灵晶合成").dot, true);
   assert.equal(gm.gems.rows[0].dot, true);
   assert.equal(gm.gems.rows[0].disabled, false);
+});
+
+test("static camp exposes 8 building portals, upgrade dots, topOffset alignment, and quick entry", () => {
+  const { g, ui } = setup();
+  g.returnCamp();
+  assert.equal(g.inCamp, true);
+  ui.topPad = 44;
+  assert.equal(ui.contentOffset(), 44);
+
+  const m = campModel(g, ui);
+  assert.equal(m.buildings.length, 8);
+  assert.deepEqual(
+    m.buildings.map((b) => b.panel),
+    ["map", "cultivation", "story", "progression", "forge", "growth", "bag", "farming"],
+  );
+  assert.equal(CAMP_BUILDINGS.length, 8);
+
+  for (const b of m.buildings) {
+    b.tap();
+    assert.equal(ui.panel, b.panel);
+    ui.back();
+    assert.equal(ui.panel, null);
+  }
+
+  // Upgrade badges surface on bag (better equippable gear), story (claimable chapter), and farming (unread report)
+  better(g, "weapon", 0);
+  if (!g.profile.completed.includes(0)) g.profile.completed.push(0);
+  g.profile.unlocked = Math.max(g.profile.unlocked, 1);
+  g.profile.farming.last = { kind: "offline", unread: true, stageId: 0, elapsed: 60, kills: 5, budget: 0, spent: 0, refunded: 0, earned: 10, kept: 0, sold: 0, potionsUsed: 0, reason: "完成", rewards: { cultivation: 0, ore: 0, essence: 0, gems: 0, potions: 0 } };
+  ui.upgrades = null;
+  const badged = campModel(g, ui);
+  assert.equal(badged.buildings.find((b) => b.id === "bag").upgrade, true);
+  assert.equal(badged.buildings.find((b) => b.id === "story").upgrade, true);
+  assert.equal(badged.buildings.find((b) => b.id === "farming").upgrade, true);
+
+  badged.settingsTap();
+  assert.equal(ui.panel, "settings");
+  ui.back();
+
+  badged.enterTap();
+  assert.equal(g.inCamp, false);
+  assert.equal(ui.panel, null);
+
+  g.returnCamp();
+  campModel(g, ui).homeTap();
+  assert.equal(g.mode, "home");
 });
 

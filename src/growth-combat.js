@@ -140,9 +140,9 @@ export function castArtifact(g) {
         skill: "seal",
         damage: g.stats.atk * (1.25 + level * 0.16),
         boosted: true,
-        width: 24,
-        life: 0.85,
-        speed: 740,
+        width: 20,
+        life: 0.95,
+        speed: 520,
         pierce: 12,
       });
   } else {
@@ -178,8 +178,11 @@ export function castArtifact(g) {
         kind: "spin",
         ...center,
         r: radius,
-        life: 0.2 + i * 0.35,
-        max: 0.2 + i * 0.35,
+        curR: 28,
+        expand: true,
+        hits: [],
+        life: 0.36 + i * 0.35,
+        max: 0.36 + i * 0.35,
         clock: i * 0.35,
         once: true,
         damage: g.stats.atk * (0.9 + level * 0.12),
@@ -239,12 +242,30 @@ export function growthKill(g, enemy) {
       x: enemy.x, y: enemy.y,
       r: 104 + (awakened ? g.growth.burstRange : 0) + (enemy.sealMarked ? 18 : 0),
       damage: g.stats.atk * ((awakened ? 0.9 + g.growth.burstAmp : 0.72) + (awakened && enemy.sealMarked ? 0.22 : 0)),
+      delay: 0.11,
     });
 }
 
 export const MAX_DEATH_BURSTS_PER_FRAME = 8;
 
-export function processDeathBursts(g) {
+export function processDeathBursts(g, dt) {
+  if (dt !== undefined) {
+    const pending = [];
+    let fired = 0;
+    for (const item of g.deathBursts) {
+      if (item.delay > 0) item.delay -= dt;
+      if (item.delay <= 0 && fired < MAX_DEATH_BURSTS_PER_FRAME) {
+        fired++;
+        // Tag as deathBurst so fx.js renders at most 2 subtle ripples instead of per-mob skill casts.
+        g.effect("spin", item.x, item.y, { r: item.r, color: "#ffb180", life: 0.28, max: 0.28, deathBurst: true });
+        g.radialDamage(item.x, item.y, item.r, item.damage, 0, true);
+      } else {
+        pending.push(item);
+      }
+    }
+    g.deathBursts = pending;
+    return;
+  }
   for (let i = 0; i < MAX_DEATH_BURSTS_PER_FRAME && g.deathBursts.length; i++) {
     const {x, y, r, damage} = g.deathBursts.shift();
     // Tag as deathBurst so fx.js renders at most 2 subtle ripples instead of per-mob skill casts.

@@ -45,7 +45,7 @@ export class UiState {
     this.recovery = null; this.upgrades = null;
   }
   contentOffset() {
-    if (!this.panel && (this.game.mode === "playing" || this.game.mode === "victory" || this.game.mode === "dead")) return 0;
+    if (!this.panel && !this.game.inCamp && (this.game.mode === "playing" || this.game.mode === "victory" || this.game.mode === "dead")) return 0;
     return this.topPad || 0;
   }
   hasUpgrade(action, ...ids) {
@@ -226,7 +226,7 @@ export class UiState {
     this.keyboardMove();
   }
   keyboardMove() {
-    if (!this.game.active || this.panel) return;
+    if (!this.game.active || this.game.inCamp || this.panel) return;
     const k = this.keys;
     this.game.setMove(
       +(k.has("KeyD") || k.has("ArrowRight")) - +(k.has("KeyA") || k.has("ArrowLeft")),

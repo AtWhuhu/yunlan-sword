@@ -873,6 +873,7 @@ test("th_chain adds extra jumps and repeats on bosses", () => {
   const orig = g.hitEnemy.bind(g);
   g.hitEnemy = (e, d, o) => { hitSpy.push(e.id); return orig(e, d, o); };
   g.cast(0);
+  for (let i = 0; i < 20; i++) g.updateWaves(0.05);
   const base = hitSpy.length;
   g.runBoons.ranks.th_chain = 2;
   g.boonFx = boonEffects(g.runBoons);
@@ -880,6 +881,7 @@ test("th_chain adds extra jumps and repeats on bosses", () => {
   g.player.stamina = g.stats.stamina;
   hitSpy.length = 0;
   g.cast(0);
+  for (let i = 0; i < 30; i++) g.updateWaves(0.05);
   assert.ok(hitSpy.length >= base + 4, `${hitSpy.length} vs ${base}`);
 });
 test("cm_crit widens crit chance and multiplier", () => {

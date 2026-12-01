@@ -9,7 +9,7 @@ import { BAG_COLUMNS, BAG_PAGE_SIZE, bagModel, navModel } from "../cocos/assets/
 import {
   hudModel, objectiveModel, dockModel, gearDrawerModel, skillsModel, moreModel,
   quickEquipModel, noticesModel, dialogModel, resultModel, wrapTokens,
-  pausedModel,
+  pausedModel, interactModel, movementHintModel,
   objectiveToken, dockY, gearY,
 } from "../cocos/assets/scripts/game/ui/model/hud.js";
 
@@ -158,15 +158,21 @@ test("dock model: potion action, gear/skills/more toggles, upgrade flags", () =>
   m.onGear(); assert.equal(ui.battleGearOpen, true);
   m.onSkills(); assert.equal(ui.battleSkillsOpen, true);
 });
-test("normal battles have no objective auto-navigation; camp retains it", () => {
+test("normal battles and static camp have no auto-navigation, and camp blocks world drag & interact prompt", () => {
   const { g, ui } = setup();
   const battle = objectiveModel(g, ui);
   assert.equal(battle.navAction, null);
   assert.equal(battle.navLabel, null);
-  let moved = null; const real = g.moveTo.bind(g); g.moveTo = (x, y) => { moved = [x, y]; return real(x, y); };
   g.returnCamp();
-  objectiveModel(g, ui).navAction();
-  assert.ok(moved);
+  const campObj = objectiveModel(g, ui);
+  assert.equal(campObj.navAction, null);
+  assert.equal(campObj.navLabel, null);
+  assert.equal(interactModel(g, ui), null);
+  assert.equal(movementHintModel(g, ui), null);
+  pointerDown(ui, 31, 216, 400);
+  pointerMove(ui, 31, 260, 440);
+  assert.deepEqual(g.move, { x: 0, y: 0 });
+  pointerUp(ui, 31);
 });
 test("hudModel exposes bars/power/avatar; skillsModel has cooldown fractions", () => {
   const { g, ui } = setup();

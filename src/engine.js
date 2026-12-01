@@ -407,6 +407,7 @@ export class Game {
     this.growthHealClock = 0;
     this.deathBursts = [];
     this.pendingEchoes = [];
+    this.activeWaves = [];
     this.enemyNavBudget = { remaining: 32 };
     this.ambientClock = 14;
     this.attackClock = 0.2;
@@ -1047,7 +1048,7 @@ export class Game {
     }
   }
   effect(type, x, y, options = {}) {
-    this.effects.push({
+    const item = {
       type,
       x,
       y,
@@ -1055,7 +1056,9 @@ export class Game {
       max: 0.45,
       color: this.cls.color,
       ...options,
-    });
+    };
+    this.effects.push(item);
+    return item;
   }
   // Throttle normal mob killBurst concurrency and spacing; elites and bosses always trigger.
   emitKillBurst(e) {
@@ -1177,17 +1180,17 @@ export class Game {
         this.shoot(angle, {
           kind: "wave",
           pierce: 5,
-          life: 0.65,
-          speed: 620,
+          life: 0.72,
+          speed: 500,
           damage: this.stats.atk * 0.55,
-          width: 27,
+          width: 24,
         });
       if (this.boonFx.pierceShot)
         this.shoot(angle, {
           kind: "wave",
           pierce: 8,
-          life: 0.8,
-          speed: 700,
+          life: 0.85,
+          speed: 560,
           damage: this.stats.atk * this.boonFx.pierceShot,
           width: 22,
         });
@@ -1195,10 +1198,10 @@ export class Game {
       this.shoot(angle, {
         damage: this.stats.atk * 0.7,
         kind: this.profile.classId === "thunder" ? "orb" : "sword",
-        width: this.profile.classId === "thunder" ? 19 : 21,
+        width: this.profile.classId === "thunder" ? 19 : 20,
         pierce: trait === "pierce" ? (this.profile.classId === "thunder" ? 4 : 5) : 1,
-        life: trait === "pierce" ? 0.85 : 0.56,
-        speed: this.profile.classId === "thunder" ? 520 : 720,
+        life: trait === "pierce" ? 0.95 : 0.65,
+        speed: this.profile.classId === "thunder" ? 500 : 580,
       });
     if (trait === "echo" && this.basicCount % 3 === 0) {
       this.areas.push({
@@ -1333,13 +1336,13 @@ export class Game {
       for (const a of angles)
         this.shoot(angle + a, {
           damage,
-          width: 29 * spread,
+          width: 22 * spread,
           skill: id,
           redirects: 1,
           mark,
           shard: true,
-          speed: 920,
-          life: 0.85,
+          speed: 520,
+          life: 0.95,
           pierce: 18,
           boosted: true,
         });
@@ -1358,8 +1361,8 @@ export class Game {
             width: 20,
             kind: "sword",
             skill: id,
-            speed: 820,
-            life: 0.9,
+            speed: 540,
+            life: 1.05,
             pierce: 3,
             boosted: true,
             targetId: t?.id,
@@ -1375,110 +1378,137 @@ export class Game {
         r: 140 * spread * this.boonFx.orbitScale,
         life: (echo ? 2 : 7) + (this.boonFx.fusion === "wanjian" ? 3 : 0),
         max: (echo ? 2 : 7) + (this.boonFx.fusion === "wanjian" ? 3 : 0),
-        clock: 0,
+        clock: 0.08,
+        hitCd: {},
+        phase: this.visualTime * 4.8,
+        prevAngle: this.visualTime * 4.8,
         damage: damage * this.boonFx.orbitDamage,
         mark,
         follow: true,
       });
     if (id === "meteor") {
-      const viewX = W / (2 * GROUND.sx), viewY = (this.viewportHeight || H) / (2 * GROUND.sy);
       const { width, height } = this.world.layout;
-      const cx = clamp(target.x, this.camera.x - viewX * .18, this.camera.x + viewX * .18);
-      const cy = clamp(target.y, this.camera.y - viewY * .26, this.camera.y + viewY * .26);
-      const landings = [{ x: target.x, y: target.y }];
-      for (let row = -1; row <= 1; row++)
-        for (let col = -1; col <= 1; col++) {
-          if (!row && !col) continue;
-          const x = cx + col * viewX * .70, y = cy + row * viewY * .62 + col * 37;
-          if (Math.abs(x) < width / 2 && Math.abs(y) < height / 2)
-            landings.push({ x, y });
-        }
+      const cx = clamp(target.x, -width / 2 + 80, width / 2 - 80);
+      const cy = clamp(target.y, -height / 2 + 80, height / 2 - 80);
+      const offsets = [
+        [0, 0],
+        [-115, -75],
+        [115, -75],
+        [-115, 75],
+        [115, 75],
+      ];
+      const landings = [];
+      for (const [ox, oy] of offsets) {
+        const x = cx + ox, y = cy + oy;
+        if (Math.abs(x) < width / 2 && Math.abs(y) < height / 2)
+          landings.push({ x, y });
+      }
       for (const [i, landing] of landings.entries())
         this.areas.push({
           kind: "meteor",
           ...landing,
-          r: 152 * spread,
-          life: 1.1 + i * 0.13,
-          max: 1.1 + i * 0.13,
-          clock: 0.49 + i * 0.13,
-          damage: damage * (i ? .62 : 1),
+          r: 128 * spread,
+          life: 1.05 + i * 0.14,
+          max: 1.05 + i * 0.14,
+          clock: 0.45 + i * 0.14,
+          damage: damage * (i ? 0.72 : 1),
           mark,
           once: true,
         });
     }
     if (id === "chain") {
-      let from = p;
-      const hit = new Set();
-      const jumps = 8 + Number(relay) + this.boonFx.chainExtra;
-      for (let i = 0; i < jumps; i++) {
-        const next = this.enemies
-          .filter(
-            (e) =>
-              e.hp > 0 &&
-              e.aggro !== "return" &&
-              e.id !== from.id &&
-              (!hit.has(e.id) || (this.boonFx.chainBossRepeat && e.boss)) &&
-              range(e, from) < (i ? 250 : 440) * spread,
-          )
-          .sort((a, b) => range(a, from) - range(b, from))[0];
-        if (!next) break;
-        this.effect("lightning", from.x, from.y, {
-          tx: next.x,
-          ty: next.y,
-          life: 0.42,
-          max: 0.42,
-          chain: i > 0,
-        });
-        this.hitEnemy(next, damage, { mark });
-        next.slow = 2;
-        if (!next.boss) hit.add(next.id);
-        from = next;
-      }
+      this.activeWaves.push({
+        kind: "chain",
+        fromX: p.x,
+        fromY: p.y,
+        fromId: null,
+        remaining: 8 + Number(relay) + this.boonFx.chainExtra,
+        jumped: 0,
+        hit: new Set(),
+        delay: 0.045,
+        interval: 0.065,
+        firstRange: 380 * spread,
+        hopRange: 220 * spread,
+        damage,
+        mark,
+        tier: Math.min(5, level),
+      });
     }
     if (id === "storm")
       this.areas.push({
         kind: "storm",
         x: clamp(target.x, this.camera.x - 110, this.camera.x + 110),
         y: clamp(target.y, this.camera.y - 210, this.camera.y + 210),
-        r: 465 * spread * this.boonFx.stormScale,
+        r: 240 * spread * this.boonFx.stormScale,
         life: echo ? 2 : 6,
         max: echo ? 2 : 6,
-        clock: 0,
+        clock: 0.26,
         damage: damage * .73,
         mark,
       });
-    if (id === "judgment")
+    if (id === "judgment") {
+      const pool = this.enemies.filter((e) => e.hp > 0 && e.aggro !== "return" && range(e, p) <= 400 * spread);
       for (let i = 0; i < 9 + this.boonFx.judgeExtra; i++) {
-        const next =
-          this.enemies[
-            Math.floor(this.random() * Math.max(1, this.enemies.length))
-          ] || target;
+        const next = pool.length
+          ? pool[Math.floor(this.random() * pool.length)]
+          : { x: target.x + (this.random() - 0.5) * 140, y: target.y + (this.random() - 0.5) * 140 };
         this.areas.push({
           kind: "judgment",
           x: next.x,
           y: next.y,
           r: 85 * spread * this.boonFx.judgeScale,
-          life: 0.6 + i * 0.14,
-          max: 0.6 + i * 0.14,
-          clock: 0.22 + i * 0.14,
+          life: 0.65 + i * 0.13,
+          max: 0.65 + i * 0.13,
+          clock: 0.28 + i * 0.13,
           damage,
           mark,
           once: true,
         });
       }
+    }
     if (id === "thrust") {
       const start = { x: p.x, y: p.y };
-      const r = 360 * spread * this.boonFx.thrustScale, width = 58 * spread, back = 25;
-      this.lineDamage(start, angle, r, width, damage * this.boonFx.thrustDamage, mark, back);
-      this.effect("thrust", start.x, start.y, { angle, r, width, back, life: 0.4, max: 0.4 });
+      const r = 310 * spread * this.boonFx.thrustScale, width = 46 * spread, back = 25;
+      const fx = this.effect("thrust", start.x, start.y, {
+        angle, r, curLen: 32, width, back, life: 0.4, max: 0.4,
+      });
+      this.activeWaves.push({
+        kind: "thrust",
+        x: start.x,
+        y: start.y,
+        angle,
+        r,
+        curLen: 32,
+        speed: r / 0.24,
+        width,
+        back,
+        life: 0.34,
+        damage: damage * this.boonFx.thrustDamage,
+        mark,
+        hits: [],
+        fx,
+      });
       if (!automatic) for (let i = 0; i < 9; i++)
         moveBody(this.world, p, Math.cos(angle) * 20, Math.sin(angle) * 20);
       if (!echo) p.invincible = 0.45;
     }
     if (id === "spin") {
-      const r = 360 * spread;
-      this.radialDamage(p.x, p.y, r, damage, 1.5, false, mark);
-      this.effect("spin", p.x, p.y, { r, skill: id, life: 0.8, max: 0.8 });
+      const r = 250 * spread;
+      const fx = this.effect("spin", p.x, p.y, { r, curR: 28, skill: id, life: 0.8, max: 0.8 });
+      this.activeWaves.push({
+        kind: "spin",
+        x: p.x,
+        y: p.y,
+        r,
+        curR: 28,
+        speed: r / 0.34,
+        life: 0.42,
+        damage,
+        slow: 1.5,
+        mark,
+        hits: [],
+        fx,
+      });
       if (!echo) p.shield = Math.max(p.shield, this.stats.hp * 0.17 * this.boonFx.spinShield);
       if (this.boonFx.spinPull) {
         const pullR = r * 1.4;
@@ -1501,10 +1531,10 @@ export class Game {
             damage,
             kind: "dragon",
             skill: id,
-            width: 48 * spread,
+            width: 32 * spread,
             mark,
-            life: 1.05,
-            speed: 780,
+            life: 1.15,
+            speed: 500,
             pierce: 40,
             boosted: true,
           });
@@ -1515,7 +1545,10 @@ export class Game {
           r: 120 * spread,
           life: 4,
           max: 4,
-          clock: 0,
+          clock: 0.08,
+          hitCd: {},
+          phase: this.visualTime * 4.8,
+          prevAngle: this.visualTime * 4.8,
           damage: damage * 0.4,
           mark,
           follow: true,
@@ -1532,10 +1565,10 @@ export class Game {
           kind: "dragon",
           skill: id,
           targetId: a === 0 ? target.id : undefined,
-          width: 48 * spread,
+          width: 32 * spread,
           mark,
-          life: 1.05,
-          speed: 870,
+          life: 1.2,
+          speed: 500,
           pierce: 40,
           boosted: true,
         });
@@ -1568,7 +1601,7 @@ export class Game {
     if(this.cooldowns.every(c=>c<=0))this.autoCastGap=0;
     if((this.autoCastGap||0)<=0) {
       for(let i=0;i<3;i++) {
-        const sk=this.cls.skills[i],radius={orbit:240,spin:205,thrust:360}[sk.id]||440,
+        const sk=this.cls.skills[i],radius={orbit:210,spin:220,thrust:300,storm:320}[sk.id]||380,
           target=this.nearest(radius);
         if(!target || (this.entryGrace>0 && target.aggro!=="chase"))continue;
         if(this.profile.skillLevels[this.profile.classId][i]>0 && this.cooldowns[i]<=0 && this.player.stamina>=sk.cost) {
@@ -2823,10 +2856,10 @@ export class Game {
     }
     if (this.inCamp)
       return {
-        title: "云岚宗 · 整装再启",
-        detail: "灵泉休息 · 工坊锻造 · 传送阵历练",
+        title: "云岚宗",
+        detail: "点选宗门建筑进入各处功能",
         ratio: 0,
-        target: this.world.objects.find((o) => o.type === "portal"),
+        target: null,
       };
     const m = this.mission,
       s = this.stage;
@@ -3606,6 +3639,29 @@ export class Game {
     }
   }
   updateProjectiles(dt) {
+    const angleSwept = (theta, a0, a1, pad = 0.24) => {
+      const mid = (a0 + a1) * 0.5;
+      const half = Math.abs(a1 - a0) * 0.5 + pad;
+      const diff = ((((theta - mid) % TAU) + TAU + Math.PI) % TAU) - Math.PI;
+      return Math.abs(diff) <= half;
+    };
+    const emitContact = (x, y, angle, r, tier, color) => {
+      const contacts = [];
+      let crowded = false;
+      for (let ci = 0; ci < this.effects.length; ci++) {
+        const f = this.effects[ci];
+        if (f.type === "skillContact") {
+          contacts.push(ci);
+          if (f.life > 0.16 && Math.hypot(f.x - x, f.y - y) < 55) crowded = true;
+        }
+      }
+      if (!crowded) {
+        if (contacts.length >= 2) this.effects.splice(contacts[0], 1);
+        this.effect("skillContact", x, y, {
+          angle, r, tier, color, life: 0.22, max: 0.22,
+        });
+      }
+    };
     for (const shot of this.projectiles) {
       if (shot.delay > 0) {
         shot.delay -= dt;
@@ -3629,86 +3685,233 @@ export class Game {
         }
         continue;
       }
+      const vx = shot.x - from.x,
+        vy = shot.y - from.y,
+        vLenSq = vx * vx + vy * vy || 1;
+      const touched = [];
       for (const e of this.enemies) {
         if (e.hp <= 0 || shot.hits.includes(e.id)) continue;
-        const vx = shot.x - from.x,
-          vy = shot.y - from.y,
-          t = clamp(
-            ((e.x - from.x) * vx + (e.y - from.y) * vy) /
-              (vx * vx + vy * vy || 1),
-            0,
-            1,
-          );
+        const t = clamp(
+          ((e.x - from.x) * vx + (e.y - from.y) * vy) / vLenSq,
+          0,
+          1,
+        );
         if (
           Math.hypot(e.x - from.x - vx * t, e.y - from.y - vy * t) <
           e.radius + shot.width
         ) {
-          const { x, y, hp } = e;
-          this.hitEnemy(e, shot.damage, { angle: shot.angle, mark: shot.mark, shard: shot.shard, forceCrit: shot.forceCrit });
-          if (shot.skill && e.hp < hp) {
-            // Keep at most 2 concurrent skillContact sparks and avoid stacking within 55px.
-            const contacts = [];
-            let crowded = false;
-            for (let ci = 0; ci < this.effects.length; ci++) {
-              const f = this.effects[ci];
-              if (f.type === "skillContact") {
-                contacts.push(ci);
-                if (f.life > 0.16 && Math.hypot(f.x - x, f.y - y) < 55) crowded = true;
-              }
-            }
-            if (!crowded) {
-              if (contacts.length >= 2) this.effects.splice(contacts[0], 1);
-              this.effect("skillContact", x, y, {
-                angle: shot.angle, r: shot.width, tier: shot.tier,
-                color: shot.kind === "dragon" ? "#ffb26b" : "#9af0c4", life: 0.22, max: 0.22,
-              });
-            }
-          }
-          shot.hits.push(e.id);
-          if (shot.redirects > 0 && shot.hits.length < shot.pierce) {
-            const next = this.enemies
-              .filter(n => n.hp > 0 && !shot.hits.includes(n.id) && n.aggro !== "return" &&
-                range(n, e) > 55 && range(n, e) < 270)
-              .sort((a, b) => range(a, e) - range(b, e))[0];
-            if (next) {
-              shot.redirects--;
-              shot.x = from.x + vx * t;
-              shot.y = from.y + vy * t;
-              shot.angle = Math.atan2(next.y - shot.y, next.x - shot.x);
-              break;
-            }
-          }
-          if (shot.kind === "orb" && shot.boosted) {
-            const next = this.enemies.find(
-              (n) => n.hp > 0 && n.id !== e.id && range(n, e) < 160,
-            );
-            if (next) {
-              this.effect("lightning", e.x, e.y, {
-                tx: next.x,
-                ty: next.y,
-                life: 0.22,
-                max: 0.22,
-                chain: true,
-              });
-              this.hitEnemy(next, shot.damage * 0.6);
-            }
-          }
-          if (shot.hits.length >= shot.pierce) {
-            shot.life = 0;
+          touched.push({ e, t });
+        }
+      }
+      touched.sort((a, b) => a.t - b.t);
+      for (const { e, t } of touched) {
+        if (e.hp <= 0 || shot.hits.includes(e.id)) continue;
+        const { x, y, hp } = e;
+        this.hitEnemy(e, shot.damage, { angle: shot.angle, mark: shot.mark, shard: shot.shard, forceCrit: shot.forceCrit });
+        if (shot.skill && e.hp < hp) {
+          emitContact(
+            x,
+            y,
+            shot.angle,
+            shot.width,
+            shot.tier,
+            shot.kind === "dragon" ? "#ffb26b" : "#9af0c4",
+          );
+        }
+        shot.hits.push(e.id);
+        if (shot.redirects > 0 && shot.hits.length < shot.pierce) {
+          const next = this.enemies
+            .filter(n => n.hp > 0 && !shot.hits.includes(n.id) && n.aggro !== "return" &&
+              range(n, e) > 55 && range(n, e) < 270)
+            .sort((a, b) => range(a, e) - range(b, e))[0];
+          if (next) {
+            shot.redirects--;
+            shot.x = from.x + vx * t;
+            shot.y = from.y + vy * t;
+            shot.angle = Math.atan2(next.y - shot.y, next.x - shot.x);
             break;
           }
+        }
+        if (shot.kind === "orb" && shot.boosted) {
+          const next = this.enemies.find(
+            (n) => n.hp > 0 && n.id !== e.id && range(n, e) < 160,
+          );
+          if (next) {
+            this.effect("lightning", e.x, e.y, {
+              tx: next.x,
+              ty: next.y,
+              life: 0.22,
+              max: 0.22,
+              chain: true,
+            });
+            this.hitEnemy(next, shot.damage * 0.6);
+          }
+        }
+        if (shot.hits.length >= shot.pierce) {
+          shot.life = 0;
+          break;
         }
       }
     }
     this.projectiles = this.projectiles.filter((s) => s.life > 0);
+    this._angleSwept = angleSwept;
+    this._emitContact = emitContact;
+  }
+  updateWaves(dt) {
+    if (!this.activeWaves || !this.activeWaves.length) return;
+    const nextWaves = [];
+    for (const w of this.activeWaves) {
+      if (w.kind === "thrust") {
+        w.life -= dt;
+        w.curLen = Math.min(w.r, w.curLen + w.speed * dt);
+        if (w.fx) w.fx.curLen = w.curLen;
+        const dx = Math.cos(w.angle), dy = Math.sin(w.angle);
+        const touched = [];
+        for (const e of this.enemies) {
+          if (e.hp <= 0 || w.hits.includes(e.id)) continue;
+          const x = e.x - w.x, y = e.y - w.y;
+          const forward = x * dx + y * dy;
+          const side = Math.abs(x * dy - y * dx);
+          if (forward > -w.back && forward <= w.curLen && side < w.width + e.radius) {
+            touched.push({ e, forward });
+          }
+        }
+        touched.sort((a, b) => a.forward - b.forward);
+        for (const { e } of touched) {
+          w.hits.push(e.id);
+          this.hitEnemy(e, w.damage, { angle: w.angle, mark: w.mark });
+        }
+        if (w.life > 0) nextWaves.push(w);
+        continue;
+      }
+      if (w.kind === "spin") {
+        w.life -= dt;
+        w.curR = Math.min(w.r, w.curR + w.speed * dt);
+        if (w.fx) w.fx.curR = w.curR;
+        const touched = [];
+        for (const e of this.enemies) {
+          if (e.hp <= 0 || w.hits.includes(e.id)) continue;
+          const d = range(e, w);
+          if (d <= w.curR + e.radius) touched.push({ e, d });
+        }
+        touched.sort((a, b) => a.d - b.d);
+        for (const { e } of touched) {
+          w.hits.push(e.id);
+          this.hitEnemy(e, w.damage, { mark: w.mark });
+          if (w.slow) e.slow = Math.max(e.slow, w.slow);
+        }
+        if (w.life > 0) nextWaves.push(w);
+        continue;
+      }
+      if (w.kind === "chain") {
+        w.delay -= dt;
+        if (w.delay <= 0 && w.remaining > 0) {
+          const from = { x: w.fromX, y: w.fromY };
+          const maxDist = w.jumped === 0 ? w.firstRange : w.hopRange;
+          const next = this.enemies
+            .filter(
+              (e) =>
+                e.hp > 0 &&
+                e.aggro !== "return" &&
+                e.id !== w.fromId &&
+                (!w.hit.has(e.id) || (this.boonFx.chainBossRepeat && e.boss)) &&
+                range(e, from) < maxDist,
+            )
+            .sort((a, b) => range(a, from) - range(b, from))[0];
+          if (!next) continue;
+          this.effect("lightning", from.x, from.y, {
+            tx: next.x,
+            ty: next.y,
+            life: 0.42,
+            max: 0.42,
+            tier: w.tier,
+            chain: w.jumped > 0,
+          });
+          this.hitEnemy(next, w.damage, { mark: w.mark });
+          next.slow = Math.max(next.slow, 2);
+          if (!next.boss) w.hit.add(next.id);
+          w.fromX = next.x;
+          w.fromY = next.y;
+          w.fromId = next.id;
+          w.jumped++;
+          w.remaining--;
+          w.delay = w.interval;
+        }
+        if (w.remaining > 0) nextWaves.push(w);
+      }
+    }
+    this.activeWaves = nextWaves;
   }
   updateAreas(dt) {
+    const angleSwept = this._angleSwept || ((theta, a0, a1, pad = 0.24) => {
+      const mid = (a0 + a1) * 0.5;
+      const half = Math.abs(a1 - a0) * 0.5 + pad;
+      const diff = ((((theta - mid) % TAU) + TAU + Math.PI) % TAU) - Math.PI;
+      return Math.abs(diff) <= half;
+    });
     for (const a of this.areas) {
       a.life -= dt;
       a.clock -= dt;
       if (a.follow) {
         a.x = this.player.x;
         a.y = this.player.y;
+      }
+      if (a.kind === "orbit") {
+        const hitCd = a.hitCd || (a.hitCd = {});
+        for (const id of Object.keys(hitCd)) {
+          hitCd[id] -= dt;
+          if (hitCd[id] <= 0) delete hitCd[id];
+        }
+        const a0 = a.phase ?? a.prevAngle ?? this.visualTime * 4.8;
+        const a1 = a0 + dt * 4.8;
+        a.prevAngle = a0;
+        a.phase = a1;
+        if (a.clock <= 0 && !a.done) {
+          for (const e of this.enemies) {
+            if (e.hp <= 0 || hitCd[e.id] > 0) continue;
+            const d = range(e, a);
+            if (d > a.r + e.radius) continue;
+            const theta = Math.atan2(e.y - a.y, e.x - a.x);
+            let touched = d < 32;
+            if (!touched) {
+              for (let i = 0; i < 8; i++) {
+                const off = (i * TAU) / 8;
+                if (angleSwept(theta, a0 + off, a1 + off, 0.24)) {
+                  touched = true;
+                  break;
+                }
+              }
+            }
+            if (touched) {
+              hitCd[e.id] = 0.45;
+              const prevHp = e.hp;
+              this.hitEnemy(e, a.damage, { mark: a.mark });
+              if (this._emitContact && e.hp < prevHp) {
+                this._emitContact(e.x, e.y, theta + Math.PI / 2, 22, a.tier, "#9af0c4");
+              }
+            }
+          }
+        }
+        continue;
+      }
+      if (a.expand) {
+        if (a.clock <= 0 && !a.done) {
+          a.curR = Math.min(a.r, (a.curR ?? 28) + (a.r / 0.24) * dt);
+          const hits = a.hits || (a.hits = []);
+          for (const e of this.enemies) {
+            if (e.hp <= 0 || hits.includes(e.id)) continue;
+            if (range(e, a) <= a.curR + e.radius) {
+              hits.push(e.id);
+              this.hitEnemy(e, a.damage, { mark: a.mark });
+            }
+          }
+          if (a.curR >= a.r) {
+            a.done = true;
+            this.burst(a.x, a.y, "#ccffe2", 8, 1.15);
+            this.emit("impact", { crit: false });
+          }
+        }
+        continue;
       }
       if (a.kind === "storm" && this.boonFx.fusion === "leiyu") {
         a.fusionClock = (a.fusionClock ?? 0.2) - dt;
@@ -4061,8 +4264,9 @@ export class Game {
     }
     this.updateEnemies(dt, this.enemyNavBudget);
     this.updateProjectiles(dt);
+    this.updateWaves(dt);
     this.updateAreas(dt);
-    processDeathBursts(this);
+    processDeathBursts(this, dt);
     this.finishCombatFeedback();
     this.updateMission(dt);
     this.gatherClock = Math.max(0, (this.gatherClock || 0) - dt);
@@ -4174,6 +4378,7 @@ export class Game {
     this.enemies = [];
     this.projectiles = [];
     this.areas = [];
+    this.activeWaves = [];
     this.hazards = [];
     this.moveTarget = null;
     this.moveRoute = [];

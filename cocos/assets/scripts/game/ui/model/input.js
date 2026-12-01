@@ -25,7 +25,7 @@ export function pointerDown(v, id, x, y) {
   // Consumed by a registered UI hotspot: dispatch the widget action here
   // (legacy render.js click semantics; one dispatch path for touch + mouse).
   if (hit) { if (hit.action) hit.action(); return; }
-  if (!v.game.active || v.panel || v.dialog || v.itemId) return;
+  if (!v.game.active || v.game.inCamp || v.panel || v.dialog || v.itemId) return;
   if (v.worldTouch) return;
   v.worldTouch = { id, x, y, dragged: false };
 }

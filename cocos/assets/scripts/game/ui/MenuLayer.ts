@@ -472,6 +472,129 @@ class HomeScreen {
   }
 }
 
+// ------------------------------------------------------------------ camp
+class CampScreen {
+  readonly g: Grp;
+  private bg: UiSprite | null = null;
+  private bgAsset: any = null;
+  private realmL: UiLabel; private coinL: UiLabel; private oreL: UiLabel;
+  private homeBoard: ReturnType<typeof inkBoard>; private homeIcon: UiIcon; private homeL: UiLabel; private homeHit: HitArea;
+  private setBoard: ReturnType<typeof inkBoard>; private setIcon: UiIcon; private setL: UiLabel; private setHit: HitArea;
+  private enterBoard: ReturnType<typeof inkBoard>; private enterL: UiLabel; private enterSub: UiLabel; private enterHit: HitArea;
+  private spots: {
+    board: ReturnType<typeof inkBoard>;
+    icon: UiIcon;
+    title: UiLabel;
+    sub: UiLabel;
+    dot: UiSprite;
+    hit: HitArea;
+    nx: number;
+    ny: number;
+  }[] = [];
+  private layoutKey = '';
+  constructor(parent: Node, skin: UiSkin, fonts: any, ui: any, assets: any) {
+    this.g = grp(parent, 'camp');
+    const { spr, ico, lab, btn, hit } = this.g;
+    this.bgAsset = assets?.sectMap || assets?.sunriseCamp || null;
+    if (this.bgAsset?.width) {
+      this.bg = new UiSprite(spr, frameFor(this.bgAsset, 0, 0, this.bgAsset.width, this.bgAsset.height));
+    }
+    // Top bar: sect badge + resources + home / settings actions
+    inkBoard(spr, 10, 10, 174, 58, GOLD, false, true);
+    text(lab, fonts, 19, INK, 22, 29, '云岚宗', 'left', true);
+    this.realmL = label(lab, fonts, 10, INK); this.realmL.place(22, 51);
+
+    inkBoard(spr, 190, 10, 128, 58, PAPER, false);
+    const coinIc = new UiIcon(ico, skin, assets, 20); coinIc.node.setPosition(206, -26); coinIc.set('coins', 20, '#ffffff', null);
+    this.coinL = label(lab, fonts, 12, INK, 'right', true); this.coinL.place(307, 26);
+    const oreIc = new UiIcon(ico, skin, assets, 20); oreIc.node.setPosition(206, -52); oreIc.set('crystal', 20, '#ffffff', null);
+    this.oreL = label(lab, fonts, 12, INK, 'right', true); this.oreL.place(307, 52);
+
+    this.homeBoard = inkBoard(spr, 324, 10, 46, 58, MINT, true);
+    this.homeIcon = new UiIcon(ico, skin, assets, 24); this.homeIcon.node.setPosition(347, -28); this.homeIcon.set('home', 24, '#ffffff', null);
+    this.homeL = text(lab, fonts, 10, INK, 347, 52, '归山', 'center', true);
+    this.homeHit = new HitArea(hit, ui, 'campHome', { x: 324, y: 10, w: 46, h: 58 }, () => {});
+
+    this.setBoard = inkBoard(spr, 376, 10, 46, 58, PAPER, true);
+    this.setIcon = new UiIcon(ico, skin, assets, 24); this.setIcon.node.setPosition(399, -28); this.setIcon.set('charm', 24, '#ffffff', null);
+    this.setL = text(lab, fonts, 10, INK, 399, 52, '设置', 'center', true);
+    this.setHit = new HitArea(hit, ui, 'campSettings', { x: 376, y: 10, w: 46, h: 58 }, () => {});
+
+    const palettes: Record<string, InkPalette> = { gold: GOLD, mint: MINT, coral: CORAL, paper: PAPER };
+    for (const b of M.CAMP_BUILDINGS) {
+      const pal = palettes[b.palette] || PAPER;
+      const board = inkBoard(spr, 0, 0, 118, 42, pal, true);
+      const icon = new UiIcon(ico, skin, assets, 24);
+      const title = label(lab, fonts, 12, INK, 'left', true);
+      const sub = label(lab, fonts, 8.5, '#72563d', 'left');
+      const dot = new UiSprite(spr, skin.circle.frame, { color: '#c84b27' });
+      dot.node.active = false;
+      const area = new HitArea(hit, ui, `camp_${b.id}`, { x: 0, y: 0, w: 120, h: 92 }, () => {});
+      this.spots.push({ board, icon, title, sub, dot, hit: area, nx: b.nx, ny: b.ny });
+    }
+
+    this.enterBoard = inkBoard(btn, 20, 720, 392, 54, GOLD, true, true);
+    this.enterL = text(this.enterBoard.face, fonts, 18, INK, 196, 19, '前往历练', 'center', true);
+    this.enterSub = label(this.enterBoard.face, fonts, 10, '#72563d', 'center');
+    this.enterSub.place(196, 38);
+    this.enterHit = new HitArea(hit, ui, 'campEnter', { x: 20, y: 720, w: 392, h: 54 }, () => {});
+  }
+  update(m: any, vh: number, off: number, bottomPad = 0) {
+    this.realmL.set(`${m.clsRealm} · 武力 ${m.power}`);
+    this.coinL.set(m.coins);
+    this.oreL.set(m.ore);
+    this.enterSub.set(m.stageLabel);
+    this.homeHit.action = () => inkPress(this.homeBoard, m.homeTap, [this.homeIcon.node, this.homeL.node]);
+    this.setHit.action = () => inkPress(this.setBoard, m.settingsTap, [this.setIcon.node, this.setL.node]);
+    this.enterHit.action = () => inkPress(this.enterBoard, m.enterTap);
+
+    const key = `${vh}:${off}:${bottomPad}`;
+    const needLayout = this.layoutKey !== key;
+    if (needLayout) {
+      this.layoutKey = key;
+      const mw = this.bgAsset?.width || 864, mh = this.bgAsset?.height || 1548;
+      const scale = Math.max(W / mw, vh / mh);
+      const w = mw * scale, h = mh * scale;
+      const imgLeft = (W - w) / 2;
+      const imgTop = -off + (vh - h) / 2;
+      if (this.bg) this.bg.place(imgLeft, imgTop, w, h);
+
+      const bottomBarY = vh - off - bottomPad - 64;
+      this.enterBoard.node.setPosition(20, -bottomBarY);
+      this.enterHit.entry.y = bottomBarY;
+      this.enterHit.node.setPosition(216, -(bottomBarY + 27));
+
+      this.spots.forEach((sp, i) => {
+        const b = m.buildings[i];
+        const rawX = imgLeft + b.nx * w;
+        const rawY = imgTop + b.ny * h;
+        const cx = Math.max(66, Math.min(W - 66, rawX));
+        const cy = Math.max(108, Math.min(bottomBarY - 38, rawY));
+        const bx = cx - 59, by = cy + 6;
+        sp.board.node.setPosition(bx, -by);
+        sp.board.face.setPosition(0, 0);
+        sp.board.face.setScale(1, 1, 1);
+        sp.icon.node.setPosition(bx + 18, -(by + 20));
+        sp.title.place(bx + 34, by + 13);
+        sp.sub.place(bx + 34, by + 28);
+        sp.dot.place(bx + 109, by + 3, 9, 9);
+        const rx = cx - 60, ry = cy - 42;
+        sp.hit.entry.x = rx; sp.hit.entry.y = ry;
+        sp.hit.node.setPosition(rx + 60, -(ry + 46));
+      });
+    }
+
+    m.buildings.forEach((b: any, i: number) => {
+      const sp = this.spots[i];
+      sp.icon.set(b.icon, 24, '#ffffff', null);
+      sp.title.set(b.title);
+      sp.sub.set(b.sub);
+      sp.dot.node.active = !!b.upgrade;
+      sp.hit.action = () => inkPress(sp.board, b.tap, [sp.icon.node, sp.title.node, sp.sub.node]);
+    });
+  }
+}
+
 // ---------------------------------------------------------------- panels
 class BagScreen {
   readonly g: Grp;
@@ -971,7 +1094,7 @@ export class MenuLayer {
   readonly node: Node;
   enabled = true; // probe toggle: false pins the layer hidden for legacy captures
   private ui: any; private skin: UiSkin; private fonts: any; private assets: any;
-  private backdrop: Backdrop; private home: HomeScreen; private nav: NavBar;
+  private backdrop: Backdrop; private home: HomeScreen; private camp: CampScreen; private nav: NavBar;
   private paper: UiSprite; private previousPage: string | null = null;
   private bag: BagScreen; private vault: VaultScreen; private lootFilter: LootFilterScreen;
   private salvage: SalvageScreen; private settings: SettingsScreen; private help: HelpScreen;
@@ -989,6 +1112,7 @@ export class MenuLayer {
     this.paper = new UiSprite(this.node, skin.solid.frame, { color: '#fff1cf' });
     this.backdrop = new Backdrop(this.node, skin, assets, textures);
     this.home = new HomeScreen(this.node, skin, fonts, ui, assets);
+    this.camp = new CampScreen(this.node, skin, fonts, ui, assets);
     this.bag = new BagScreen(this.node, skin, fonts, ui, assets);
     this.vault = new VaultScreen(this.node, skin, fonts, ui, assets);
     this.lootFilter = new LootFilterScreen(this.node, skin, fonts, ui, assets);
@@ -1014,17 +1138,20 @@ export class MenuLayer {
     const g = this.ui.game, ui = this.ui;
     const panel = ui.panel;
     const homeMode = g.mode === 'home' && !panel;
-    this.node.active = homeMode || !!panel || !!ui.itemId;
+    const campMode = g.mode === 'playing' && !!g.inCamp && !panel;
+    this.node.active = homeMode || campMode || !!panel || !!ui.itemId;
     if (!this.node.active) { this.previousPage = null; return; }
     const off = ui.topPad || 0, vh = ui.viewportHeight || 800;
     this.node.setPosition(0, -off, 0);
-    this.paper.node.active = homeMode || !!panel;
+    this.paper.node.active = homeMode || campMode || !!panel;
     this.paper.place(0, -off - 24, W, vh + 48);
     const t = g.visualTime || 0;
     this.backdrop.update(vh, off, t, this.assets.sunriseCamp);
     this.backdrop.node.active = homeMode;
     this.home.g.root.active = homeMode;
     if (homeMode) this.home.update(M.homeModel(g, ui), ui, this.backdrop.platform, t);
+    this.camp.g.root.active = campMode;
+    if (campMode) this.camp.update(M.campModel(g, ui), vh, off, ui.bottomPad || 0);
     this.bag.g.root.active = panel === 'bag';
     this.vault.g.root.active = panel === 'vault';
     this.lootFilter.g.root.active = panel === 'lootFilter';
@@ -1056,7 +1183,7 @@ export class MenuLayer {
     if (this.growth.g.root.active) this.growth.update(shell(M2.growthModel(g, ui)), ui);
     if (this.progression.g.root.active) this.progression.update(shell(M2.progressionModel(g, ui)), ui);
     if (this.gearGuide.g.root.active) this.gearGuide.update(shell(M2.gearGuideModel(g, ui)), ui);
-    const page = homeMode ? 'home' : panel;
+    const page = homeMode ? 'home' : campMode ? 'camp' : panel;
     if (page && page !== this.previousPage) {
       const root = this.node.children.find(n => n.active && n.name === page);
       if (root) {

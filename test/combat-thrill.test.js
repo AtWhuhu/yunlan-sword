@@ -130,7 +130,7 @@ test("equipped seals change actual projectiles, coverage, echo, links and marked
   p.skillSeals.sword[0] = ["split","reach","echo"];
   g.cast(0);
   assert.equal(g.projectiles.length, 6);
-  assert.ok(g.projectiles[0].width > 29);
+  assert.ok(g.projectiles[0].width > 22);
   const {stamina} = g.player, cooldown = g.cooldowns[0], damage = g.projectiles[0].damage;
   g.updateSkillEchoes(.45);
   assert.equal(g.projectiles.length, 6);
@@ -144,6 +144,7 @@ test("equipped seals change actual projectiles, coverage, echo, links and marked
   lightning.profile.skillSeals.thunder[0] = ["relay","shatter"];
   for (let i = 0; i < 10; i++) mob(lightning, i*8, -100);
   lightning.cast(0);
+  for (let i = 0; i < 20; i++) lightning.updateWaves(0.05);
   const marked = lightning.enemies.filter(e => e.sealMarked);
   assert.equal(marked.length, 9);
   const nearby = marked[1], hp = nearby.hp;
@@ -229,6 +230,77 @@ test("spawn waves escalate density and frequency over in-stage time and spawn in
   g.uiPaused = true;
   g.update(0.05);
   assert.equal(g.shake, 0);
+});
+
+test("skills only damage enemies after physical wave/projectile/blade/chain contact", () => {
+  // 1. Cleave projectile hits front row before reaching back row
+  const sw = battle("sword");
+  const front = mob(sw, 110, 0), back = mob(sw, 290, 0);
+  sw.cast(0);
+  assert.equal(front.hp, front.maxHP);
+  assert.equal(back.hp, back.maxHP);
+  for (let i = 0; i < 5; i++) sw.updateProjectiles(0.05);
+  assert.ok(front.hp < front.maxHP, "front enemy hit after projectile arrival");
+  assert.equal(back.hp, back.maxHP, "back enemy stays untouched mid-flight");
+  for (let i = 0; i < 8; i++) sw.updateProjectiles(0.05);
+  assert.ok(back.hp < back.maxHP, "back enemy hit after projectile travels to it");
+
+  // 2. Orbit swords only cut when a blade sweeps past the enemy's angle
+  sw.enemies = []; sw.areas = []; sw.cooldowns = [0, 0, 0]; sw.player.stamina = sw.stats.stamina;
+  const ringMob = mob(sw, 130, 0);
+  sw.cast(1);
+  assert.equal(ringMob.hp, ringMob.maxHP, "orbit does not instant-kill on cast");
+  for (let i = 0; i < 6; i++) sw.updateAreas(0.05);
+  assert.ok(ringMob.hp < ringMob.maxHP, "orbit damages enemy once sword blade sweeps across it");
+
+  // 3. Thrust spear wave extends forward gradually
+  const sp = battle("spear");
+  sp.profile.skillLevels.spear = [1, 1, 1];
+  const near = mob(sp, 95, 0), far = mob(sp, 275, 0);
+  sp.cast(0);
+  assert.equal(near.hp, near.maxHP);
+  assert.equal(far.hp, far.maxHP);
+  sp.updateWaves(0.08);
+  assert.ok(near.hp < near.maxHP, "near enemy hit first as spear advances");
+  assert.equal(far.hp, far.maxHP, "far enemy untouched until spear reaches tip");
+  for (let i = 0; i < 4; i++) sp.updateWaves(0.05);
+  assert.ok(far.hp < far.maxHP, "far enemy hit once spear wave reaches end");
+
+  // 4. Spin wave expands radially outward
+  sp.enemies = []; sp.activeWaves = []; sp.cooldowns = [0, 0, 0]; sp.player.stamina = sp.stats.stamina;
+  const inner = mob(sp, 75, 0), outer = mob(sp, 220, 0);
+  sp.cast(1);
+  assert.equal(inner.hp, inner.maxHP);
+  assert.equal(outer.hp, outer.maxHP);
+  sp.updateWaves(0.09);
+  assert.ok(inner.hp < inner.maxHP, "inner enemy hit as ring expands past it");
+  assert.equal(outer.hp, outer.maxHP, "outer enemy untouched before ring arrives");
+  for (let i = 0; i < 6; i++) sp.updateWaves(0.05);
+  assert.ok(outer.hp < outer.maxHP, "outer enemy hit once ring expands to radius");
+
+  // 5. Chain lightning hops sequentially rather than wiping pack on frame 0
+  const th = battle("thunder");
+  const c1 = mob(th, 120, 0), c2 = mob(th, 270, 0), c3 = mob(th, 410, 0);
+  th.cast(0);
+  assert.equal(c1.hp, c1.maxHP);
+  assert.equal(c2.hp, c2.maxHP);
+  assert.equal(c3.hp, c3.maxHP);
+  th.updateWaves(0.05);
+  assert.ok(c1.hp < c1.maxHP, "first arc hits c1");
+  assert.equal(c2.hp, c2.maxHP, "c2 untouched until next hop");
+  th.updateWaves(0.07);
+  assert.ok(c2.hp < c2.maxHP, "second arc reaches c2");
+  assert.equal(c3.hp, c3.maxHP, "c3 waits for third hop");
+  th.updateWaves(0.07);
+  assert.ok(c3.hp < c3.maxHP, "third arc reaches c3");
+
+  // 6. Realm death bursts detonate after a short delay rather than same-frame chain clear
+  const b = mob(sw, 0, 0);
+  sw.deathBursts.push({ x: b.x, y: b.y, r: 100, damage: 50, delay: 0.11 });
+  processDeathBursts(sw, 0.05);
+  assert.equal(b.hp, b.maxHP, "delayed death burst waits before detonating");
+  processDeathBursts(sw, 0.07);
+  assert.ok(b.hp < b.maxHP, "death burst detonates once delay elapses");
 });
 
 

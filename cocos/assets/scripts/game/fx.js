@@ -189,13 +189,14 @@ function castEchoPrims(list, f, t, pos, brightArena = false) {
 }
 
 function thrustPrims(list, f, pos, color, fade) {
+  const reach = f.curLen ?? f.r;
   const dx = Math.cos(f.angle), dy = Math.sin(f.angle);
   const at = (ahead, side = 0, height = 0) =>
     pos(f.x + ahead * dx - side * dy, f.y + ahead * dy + side * dx, height);
-  const front = at(f.r, 0, 24), rear = at(-f.back, 0, 24);
+  const front = at(reach, 0, 24), rear = at(-f.back, 0, 24);
   const len = Math.hypot(front.x - rear.x, front.y - rear.y);
   const angle = Math.atan2(front.y - rear.y, front.x - rear.x);
-  const l = at(f.r, -f.width), r = at(f.r, f.width);
+  const l = at(reach, -f.width), r = at(reach, f.width);
   const halfW = Math.abs((r.x - l.x) * Math.sin(angle) - (r.y - l.y) * Math.cos(angle)) / 2;
   const x = (front.x + rear.x) / 2, y = (front.y + rear.y) / 2;
   spearCone(list, x, y, len, halfW, angle, color + '99', '#fff2cc', fade);
@@ -329,16 +330,18 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
         flipbook(prims, 'vfxImpact', hitP.x, hitP.y, 96, t, 0, '#b97aff', 0.9, true, 64);
       }
     } else if (f.type === 'thrust') {
+      const reach = f.curLen ?? f.r ?? 260;
       thrustPrims(prims, f, pos, color, fade);
       const dx = Math.cos(f.angle || 0), dy = Math.sin(f.angle || 0);
-      const front = pos(f.x + (f.r || 260) * dx, f.y + (f.r || 260) * dy, 24);
+      const front = pos(f.x + reach * dx, f.y + reach * dy, 24);
       const rear = pos(f.x - (f.back || 25) * dx, f.y - (f.back || 25) * dy, 24);
       const ang = Math.atan2(front.y - rear.y, front.x - rear.x);
-      const len = Math.max(150, Math.hypot(front.x - rear.x, front.y - rear.y) * 1.18);
+      const len = Math.max(80, Math.hypot(front.x - rear.x, front.y - rear.y) * 1.18);
       flipbook(prims, 'vfxThrust', (rear.x + front.x) * 0.5, (rear.y + front.y) * 0.5, len, t, ang, '#ff9d3b', 1, true, 168);
       flipbook(prims, 'vfxThrust', (rear.x + front.x) * 0.5, (rear.y + front.y) * 0.5, len * 0.96, t, ang, '#fff3c4', 0.85, false, 148);
     } else if (f.type === 'spin') {
-      const rx = f.r * GROUND.sx, ry = f.r * GROUND.sy;
+      const effR = f.deathBurst ? f.r : (f.curR ?? f.r);
+      const rx = effR * GROUND.sx, ry = effR * GROUND.sy;
       if (f.deathBurst) {
         // Render at most 2 compact ember ripples well-spaced so mass kills never look like per-mob skills
         if (renderedDeathBursts.length < 2 && renderedDeathBursts.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= 70)) {

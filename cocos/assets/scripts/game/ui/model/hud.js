@@ -62,8 +62,8 @@ export function objectiveModel(g, ui) {
   const m = {
     title: o.title,
     lines: wrapTokens(o.detail.match(objectiveToken) || [], 238, 13),
-    navLabel: g.mission.finished ? "捷报" : g.inCamp ? "引路" : null,
-    navAction: (g.mission.finished || g.inCamp) ? () => guideBattle(g, ui) : null,
+    navLabel: g.mission.finished ? "捷报" : null,
+    navAction: g.mission.finished ? () => guideBattle(g, ui) : null,
     questAction: () => ui.open(g.inCamp ? "map" : "story"),
   };
   const boss = g.enemies.find((e) => e.boss && e.hp > 0);
@@ -112,9 +112,8 @@ export function objectiveModel(g, ui) {
 }
 export function guideBattle(g, ui) {
   if (g.mission.finished) { g.mode = "victory"; return; }
-  if (g.inCamp && storyReady(g.profile)) { ui.open("story"); return; }
+  if (g.inCamp) { ui.open(storyReady(g.profile) ? "story" : "map"); return; }
   const o = g.objective(), target = o.waypoint || o.target;
-  if (g.inCamp && target && range(target, g.player) < 145) { ui.open("map"); return; }
   if (target) { g.moveTo(target.x, target.y); return; }
   if (g.mission.farm && !g.farmRun) { ui.open("bag"); return; }
   g.notify(g.mission.challenge ? "守住此处，等待下一波来敌"
@@ -216,17 +215,8 @@ export function quickEquipModel(g, ui) {
     label: `装备 +${gain}`, tap: () => g.quickEquip(item.uid),
   };
 }
-export function interactModel(g, ui) {
-  if (!g.inCamp || ui.battleGearOpen || ui.battleMoreOpen || ui.battleSkillsOpen) return null;
-  const near = g.world.objects.find((o) => range(o, g.player) < 145);
-  if (!near) return null;
-  const panel = near.type === "forge" ? "forge" : near.type === "spring" ? "cultivation" : "map";
-  return {
-    label: near.type === "forge" ? "打开工坊" : near.type === "spring" ? "灵泉修行" : "选择历练",
-    y: (ui.viewportHeight || 800) - 167,
-    upgrade: ui.hasUpgrade(near.type === "forge" ? "workshop" : near.type === "spring" ? "cultivation" : "map"),
-    tap: () => ui.open(panel),
-  };
+export function interactModel() {
+  return null;
 }
 export function pickupModel(g, ui) {
   if (g.profile.settings.pickup || ui.battleGearOpen || ui.battleMoreOpen) return null;
@@ -234,11 +224,11 @@ export function pickupModel(g, ui) {
   return { y: (ui.viewportHeight || 800) - 180, tap: () => g.collectNearby() };
 }
 export function movementHintModel(g, ui) {
-  return g.active && !g.profile.movementHintSeen && !ui.battleGearOpen && !ui.battleMoreOpen && !ui.battleSkillsOpen
+  return !g.inCamp && g.active && !g.profile.movementHintSeen && !ui.battleGearOpen && !ui.battleMoreOpen && !ui.battleSkillsOpen
     ? { y: (ui.viewportHeight || 800) - 202 } : null;
 }
 export function noticesModel(g, ui) {
-  const battle = g.mode === "playing" && !ui.panel && !ui.itemId;
+  const battle = g.mode === "playing" && !g.inCamp && !ui.panel && !ui.itemId;
   const stageBanner = g.region && g.stage ? `${g.region.name} · ${g.stage.name}` : "";
   const source = battle
     ? g.notices.slice(-1)
