@@ -224,6 +224,7 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
   const prims = [];
   const texts = [];
   const cls = g.cls?.color || '#ffffff';
+  const renderedDeathBursts = [];
   for (const f of g.effects) {
     const t = clamp(1 - f.life / f.max, 0, 1), p = pos(f.x, f.y);
     const color = f.skill === 'spin' ? '#ff531c'
@@ -235,22 +236,25 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       continue;
     }
     if (f.type === 'hitSlash') {
-      const s = (f.r || 36) * (1.0 + t * 0.35);
+      const s = (f.r || 28) * (0.78 + t * 0.22);
       const ang = f.angle || 0;
-      solid(prims, 'impactSlash', p.x, p.y - 22, s * 0.9, s * 0.9, ang, f.crit ? '#ffe282' : '#ffffff', Math.min(1, fade * 1.3));
-      flipbook(prims, 'vfxCross', p.x, p.y - 24, s * 1.1, t, ang, f.crit ? '#ffe074' : '#7ef4ff', 1, false);
-      if (f.crit)
-        flipbook(prims, 'vfxSparks', p.x, p.y - 20, s * 1.5, t, ang * 0.5, '#ffcf54', 0.95, false);
+      solid(prims, 'impactSlash', p.x, p.y - 20, s * 0.72, s * 0.72, ang, f.crit ? '#ffe282' : '#ffffff', Math.min(1, fade * 1.15));
+      if (f.crit) {
+        flipbook(prims, 'vfxCross', p.x, p.y - 22, s * 0.85, t, ang, '#ffe074', 0.9, false);
+        flipbook(prims, 'vfxSparks', p.x, p.y - 18, s * 1.05, t, ang * 0.5, '#ffcf54', 0.9, false);
+      }
       continue;
     }
     if (f.type === 'killBurst') {
-      const r = (f.r || 48) * (0.9 + t * 0.6);
-      const col = f.color || cls;
-      flipbook(prims, 'vfxImpact', p.x, p.y - 10, r * 1.45, t, 0, f.elite ? '#ffaa3b' : '#56e8ff', 0.92, true, r * 0.92);
-      flipbook(prims, 'vfxSparks', p.x, p.y - 20, r * 1.4, t, 0, f.elite ? '#ffe48a' : '#d8fffa', 0.95, false);
+      const r = (f.r || 36) * (0.85 + t * 0.45);
       if (f.elite) {
-        solid(prims, 'impactSlash', p.x, p.y - 18, r * 1.25, r * 1.25, t * 2.5, '#ffcf66', fade * 0.95);
-        flipbook(prims, 'vfxFireBurst', p.x, p.y - 26, r * 1.85, t, 0, '#ffae42', 1, true);
+        flipbook(prims, 'vfxImpact', p.x, p.y - 10, r * 1.4, t, 0, '#ffaa3b', 0.92, true, r * 0.9);
+        flipbook(prims, 'vfxSparks', p.x, p.y - 20, r * 1.35, t, 0, '#ffe48a', 0.95, false);
+        solid(prims, 'impactSlash', p.x, p.y - 18, r * 1.2, r * 1.2, t * 2.5, '#ffcf66', fade * 0.95);
+        flipbook(prims, 'vfxFireBurst', p.x, p.y - 26, r * 1.8, t, 0, '#ffae42', 1, true);
+      } else {
+        // Normal mob death: compact spark pop only, never a full skill shockwave
+        flipbook(prims, 'vfxSparks', p.x, p.y - 18, r * 1.05, t, 0, '#d8fffa', 0.82, false);
       }
       continue;
     }
@@ -268,16 +272,22 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
         for (let i = 0; i + 1 < pts.length; i++) {
           const a = pts[i], b = pts[i + 1], len = Math.hypot(b.x - a.x, b.y - a.y);
           if (len < 0.5) continue;
-          solid(prims, 'ray', (a.x + b.x) / 2, (a.y + b.y) / 2, len + 11, 11,
-            Math.atan2(b.y - a.y, b.x - a.x), '#2c1258', fade * 0.72);
+          solid(prims, 'ray', (a.x + b.x) / 2, (a.y + b.y) / 2, len + 9, 9,
+            Math.atan2(b.y - a.y, b.x - a.x), '#2c1258', fade * 0.65);
         }
       }
       lightning(prims, from, to, g.visualTime, color, fade);
       const hitP = pos(f.tx, f.ty, 16);
-      solid(prims, 'impactSlash', hitP.x, hitP.y - 18, 86, 86, g.visualTime * 3, '#c88aff', fade * 0.9);
-      flipbook(prims, 'vfxLightning', hitP.x, hitP.y - 46, 168, t, 0, '#c68eff', 1, true);
-      flipbook(prims, 'vfxLightning', hitP.x, hitP.y - 46, 152, t, 0, '#ffffff', 0.85, false);
-      flipbook(prims, 'vfxImpact', hitP.x, hitP.y, 118, t, 0, '#b97aff', 0.95, true, 76);
+      if (f.chain) {
+        // Secondary chain jumps show a crisp electric spark instead of a full sky-strike column per enemy
+        solid(prims, 'impactSlash', hitP.x, hitP.y - 16, 44, 44, g.visualTime * 3, '#c88aff', fade * 0.78);
+        flipbook(prims, 'vfxSparks', hitP.x, hitP.y - 18, 58, t, 0, '#e3c4ff', 0.85, false);
+      } else {
+        solid(prims, 'impactSlash', hitP.x, hitP.y - 18, 76, 76, g.visualTime * 3, '#c88aff', fade * 0.88);
+        flipbook(prims, 'vfxLightning', hitP.x, hitP.y - 44, 146, t, 0, '#c68eff', 1, true);
+        flipbook(prims, 'vfxLightning', hitP.x, hitP.y - 44, 132, t, 0, '#ffffff', 0.85, false);
+        flipbook(prims, 'vfxImpact', hitP.x, hitP.y, 96, t, 0, '#b97aff', 0.9, true, 64);
+      }
     } else if (f.type === 'thrust') {
       thrustPrims(prims, f, pos, color, fade);
       const dx = Math.cos(f.angle || 0), dy = Math.sin(f.angle || 0);
@@ -290,9 +300,11 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
     } else if (f.type === 'spin') {
       const rx = f.r * GROUND.sx, ry = f.r * GROUND.sy;
       if (f.deathBurst) {
-        // 筑基爆体仅用紧凑冲击环与火星微闪，避免每只怪都像放了一记大招旋风斩
-        shockRing(prims, p.x, p.y, rx * (0.55 + t * 0.45), ry * (0.55 + t * 0.45), color, '#fff0c4', 2.4, fade * 0.9);
-        flipbook(prims, 'vfxImpact', p.x, p.y - 8, rx * 1.35, t, 0, '#ffbe6b', fade * 0.85, true, ry * 1.35);
+        // Render at most 2 compact ember ripples well-spaced so mass kills never look like per-mob skills
+        if (renderedDeathBursts.length < 2 && renderedDeathBursts.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= 70)) {
+          renderedDeathBursts.push(p);
+          shockRing(prims, p.x, p.y, rx * (0.42 + t * 0.28), ry * (0.42 + t * 0.28), color, '#fff0c4', 1.8, fade * 0.68);
+        }
       } else if (brightArena && f.skill === 'spin') {
         const ringAlpha = Math.min(1, fade * 1.35);
         const pulse = 0.97 + 0.07 * Math.sin(t * 16);
@@ -334,18 +346,14 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
         flipbook(prims, 'vfxSlash', p.x, p.y - 22, rx * 2.6, t, ang, '#56e8ff', 0.95, false);
       }
     } else if (f.type === 'skillContact') {
+      // Compact blade-contact spark only; never draw ground discs or shockwaves per hit enemy
+      const s = Math.min(44, (f.r || 24) * (0.95 + t * 0.3));
       if (brightArena) {
-        const s = f.r * (1.6 + t * 0.65);
-        solid(prims, 'disc', p.x, p.y, f.r * 1.25, f.r * 0.62, 0, '#0a2b44', fade * 0.28, 'ground');
-        solid(prims, 'impactSlash', p.x, p.y - 24, s * 1.15, s * 1.15, f.angle || 0, '#ffffff', Math.min(1, fade * 1.3));
-        flipbook(prims, 'vfxImpact', p.x, p.y - 14, s * 1.45, t, 0, '#ffae3b', 1, true, s * 0.95);
-        flipbook(prims, 'vfxCross', p.x, p.y - 26, s * 1.6, t, f.angle || 0, '#fff4b8', 1, false);
-        flipbook(prims, 'vfxSparks', p.x, p.y - 24, s * 1.75, t, (f.angle || 0) + 0.5, '#7cf4ff', 0.9, false);
+        solid(prims, 'impactSlash', p.x, p.y - 20, s * 1.1, s * 1.1, f.angle || 0, '#fff7d6', Math.min(1, fade * 1.1));
+        flipbook(prims, 'vfxSparks', p.x, p.y - 20, s * 1.3, t, (f.angle || 0) + 0.4, f.color || '#7cf4ff', 0.85, false);
       } else {
-        starFlare(prims, p.x, p.y - 26, f.r * (.78 + t * .38), f.angle, f.color, fade);
-        spellStamp(prims, 3, p.x, p.y, f.r * 1.7, f.r * .9, 0, fade * .63);
-        flipbook(prims, 'vfxCross', p.x, p.y - 24, f.r * 2.2, t, f.angle || 0, '#fff6cc', 1, false);
-        flipbook(prims, 'vfxSparks', p.x, p.y - 22, f.r * 2.1, t, 0, f.color || '#ffffff', 0.85, false);
+        spellStamp(prims, 3, p.x, p.y, s * 1.0, s * 0.55, 0, fade * 0.42);
+        flipbook(prims, 'vfxSparks', p.x, p.y - 20, s * 1.3, t, (f.angle || 0) + 0.4, f.color || '#ffffff', 0.85, false);
       }
     } else if (['meteor', 'judgment'].includes(f.type)) {
       const rx = f.r * GROUND.sx, ry = f.r * GROUND.sy;
@@ -645,8 +653,8 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       const ct = clamp(1 - t.life / (t.max || 0.7), 0, 1);
       if (ct < 0.72) {
         critBurstCount++;
-        flipbook(prims, 'vfxCrit', p.x, p.y - 12, 124, ct / 0.72, 0, '#ffcf54', 0.95, true);
-        flipbook(prims, 'vfxCrit', p.x, p.y - 12, 112, ct / 0.72, 0, '#ffffff', 0.8, false);
+        flipbook(prims, 'vfxCrit', p.x, p.y - 12, 86, ct / 0.72, 0, '#ffcf54', 0.9, true);
+        flipbook(prims, 'vfxCrit', p.x, p.y - 12, 76, ct / 0.72, 0, '#ffffff', 0.75, false);
       }
     }
     if (t.channel === 'skill') {

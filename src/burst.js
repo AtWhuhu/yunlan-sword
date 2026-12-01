@@ -21,7 +21,7 @@ export const BURST_BUFF = Object.freeze({
 export const PARRY_WINDOW = 0.35;
 export const PARRY_INVINCIBLE = 0.85;
 export const PARRY_COOLDOWN = 1.2;
-export const UNLEASH_RADIUS = 680;
+export const UNLEASH_RADIUS = 860;
 export const UNLEASH_DAMAGE = 7.5;
 
 export function newBurstState() {

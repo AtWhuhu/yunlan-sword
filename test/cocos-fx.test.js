@@ -316,3 +316,21 @@ test('parry renders vfxParry, deathBurst avoids vfxSpin, crit starbursts cap at 
   assert.ok(prims.some(p => p.frame?.image === 'vfxAura' && p.layer === 'ground'));
 });
 
+test('mass deathBursts cap rendered ripples at 2 and chained lightning skips per-mob sky columns', () => {
+  const g = game({
+    effects: [
+      ...Array.from({ length: 8 }, (_, i) => ({
+        type: 'spin', x: i * 160, y: 120, r: 105, life: 0.2, max: 0.28, deathBurst: true,
+      })),
+      { type: 'lightning', x: 0, y: 0, tx: 100, ty: 40, life: 0.25, max: 0.42, chain: true },
+      { type: 'skillContact', x: 140, y: 80, r: 29, angle: 0.3, life: 0.14, max: 0.22 },
+    ],
+  });
+  const { prims } = describeFx(g, pos, GROUND, QUALITY, () => 1, 432, true);
+  assert.ok(!prims.some(p => p.frame?.image === 'vfxLightning'), 'chained lightning jumps should not render sky-strike columns per mob');
+  assert.ok(!prims.some(p => p.frame?.image === 'vfxImpact'), 'normal deathBurst and skillContact must not render big vfxImpact explosions');
+  const burstY = pos(0, 120).y;
+  assert.equal(prims.filter(p => p.tex === 'ring' && p.y === burstY).length, 4, 'at most 2 deathBurst shockRings rendered');
+});
+
+

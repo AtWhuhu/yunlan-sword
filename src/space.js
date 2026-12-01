@@ -1,5 +1,5 @@
 // World coordinates are on the ground plane. Height is rendered, never used for hits.
-export const GROUND = { x: 216, y: 342, sx: 0.78, sy: 0.58 };
+export const GROUND = { x: 216, y: 342, sx: 0.62, sy: 0.46 };
 export function project(x, y, z = 0, camera = { x: 0, y: 0 }) {
   return {
     x: GROUND.x + (x - camera.x) * GROUND.sx,

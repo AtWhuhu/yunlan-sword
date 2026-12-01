@@ -107,58 +107,58 @@ function describeHero(g, pos, D) {
   const d = blank('hero', 'hero', g.player.y);
   const p = pos(g.player.x, g.player.y);
   const moving = Math.hypot(g.move.x, g.move.y) > 0.1 || g.moveTarget;
-  const bob = moving ? Math.abs(Math.sin(g.player.step)) * 5 : Math.sin(g.visualTime * 2) * 1.2;
+  const bob = moving ? Math.abs(Math.sin(g.player.step)) * 4.5 : Math.sin(g.visualTime * 2) * 1;
   const flight = D.mountedFlight(g.profile);
-  d.shadow = { x: p.x, y: p.y + 2, rx: 22, alpha: 0.4 };
+  d.shadow = { x: p.x, y: p.y + 2, rx: 19, alpha: 0.4 };
   d.castShadow = true;
   if (flight) {
     const angle = Math.atan2(Math.sin(g.facing) * D.GROUND.sy, Math.cos(g.facing) * D.GROUND.sx);
     d.icons.push({ image: 'cloudwakeGrowth', index: { leaf: 0, ember: 1, stone: 2 }[g.profile.progression.flight] ?? 0,
-      cols: 3, x: p.x, y: p.y - 5 + Math.sin(g.visualTime * 3) * 2, size: 99, angle,
+      cols: 3, x: p.x, y: p.y - 4 + Math.sin(g.visualTime * 3) * 2, size: 84, angle,
       outline: 'cloudwakeGrowthOutlines', tier: 4 });
   }
-  ring(d, p.x, p.y, 29, 14, '#d6f2c48c', '#a2e5bf12');
+  ring(d, p.x, p.y, 24, 11, '#d6f2c48c', '#a2e5bf12');
   if (g.swordIntent > 0) {
     const intent = g.swordIntent;
-    ring(d, p.x, p.y, 31 + intent * 9, 15 + intent * 4,
+    ring(d, p.x, p.y, 26 + intent * 8, 12 + intent * 3.5,
       `rgba(255,226,151,${(intent * 0.86).toFixed(3)})`, `rgba(255,202,128,${(intent * 0.18).toFixed(3)})`, 1 + intent * 2);
   }
-  if (g.player.shield > 0) ring(d, p.x, p.y - 40, 39, 53, '#f4d696a9', '#ffe2a91a', 2);
+  if (g.player.shield > 0) ring(d, p.x, p.y - 34, 33, 45, '#f4d696a9', '#ffe2a91a', 2);
   const pose = g.attackAnim > 0.3 ? 3 : g.attackAnim > 0.07 ? 1 : Math.sin(g.facing) < -0.35 ? 2 : 0;
   let alpha = g.player.invincible > 0.5 || g.player.dodge > 0 ? 0.68 : 1;
   if (g.flash > 0) alpha = 0.68;
   d.sprite = atlasSprite('heroes', g.cls.hero + pose, 4, 256, 320, p.x,
-    p.y - 2 - bob - Math.min(D.castLift(g.visualTime, g.castVisual), Math.max(0, p.y - 270)) - (flight ? 8 : 0),
-    104, pose === 3 ? Math.cos(g.facing) >= 0 : Math.cos(g.facing) < 0, alpha,
+    p.y - 2 - bob - Math.min(D.castLift(g.visualTime, g.castVisual), Math.max(0, p.y - 270)) - (flight ? 7 : 0),
+    88, pose === 3 ? Math.cos(g.facing) >= 0 : Math.cos(g.facing) < 0, alpha,
     moving ? 1 + Math.sin(g.player.step * 2) * 0.015 : 1, true);
   const weapon = g.profile.inventory.find(i => i.uid === g.profile.equipped.weapon);
-  if (weapon) d.glows.push({ x: p.x + Math.cos(g.facing) * 22, y: p.y - 45 + Math.sin(g.facing) * 8,
-    r: 27, color: D.QUALITY[weapon.tier]?.color || '#ffffff', alpha: 0.5 });
+  if (weapon) d.glows.push({ x: p.x + Math.cos(g.facing) * 19, y: p.y - 38 + Math.sin(g.facing) * 7,
+    r: 23, color: D.QUALITY[weapon.tier]?.color || '#ffffff', alpha: 0.5 });
   if (g.profile.classId === 'sword')
     for (let i = 0; i < 2; i++) {
       const a = g.visualTime * 1.9 + i * Math.PI;
       d.icons.push({ image: 'cloudwakeIcons', index: 0, cols: 4,
-        x: p.x + Math.cos(a) * 31, y: p.y - 43 + Math.sin(a) * 11, size: 20, angle: a - 0.8,
+        x: p.x + Math.cos(a) * 26, y: p.y - 36 + Math.sin(a) * 9, size: 17, angle: a - 0.8,
         outline: 'cloudwakeIconOutlines', tier: -1 });
     }
-  bar(d, p.x - 20, p.y + 10, 40, 4, g.player.hp / g.stats.hp, '#b9b6ef');
+  bar(d, p.x - 18, p.y + 8, 36, 4, g.player.hp / g.stats.hp, '#b9b6ef');
   const title = D.TITLES.find(t => t.id === g.profile.progression?.title);
-  if (title) label(d, p.x, p.y - 94, title.name, 9, '#efdba0');
+  if (title) label(d, p.x, p.y - 80, title.name, 9, '#efdba0');
   return d;
 }
 
 function describeEnemy(g, e, pos, D) {
   const dead = e.hp <= 0;
-  const size = enemySize(e);
+  const size = Math.round(enemySize(e) * 0.84);
   const d = blank(actorKey('enemy', e), 'enemy', e.y);
   const p = pos(e.x, e.y);
   if (p.x < -120 || p.x > 432 + 120 || p.y < -20 || p.y > 2000) { d.culled = true; return d; }
-  const bob = dead ? 0 : Math.abs(Math.sin(g.visualTime * 5 + e.id)) * (e.boss ? 2 : 4);
+  const bob = dead ? 0 : Math.abs(Math.sin(g.visualTime * 5 + e.id)) * (e.boss ? 2 : 3.5);
   const maxLife = e.max || 0.48;
   const alpha = dead ? Math.max(0, Math.min(1, (e.life / maxLife) * 1.25)) : 1;
   const liftZ = dead ? Math.max(0, e.z || 0) : 0;
   const hitPop = !dead && e.hitPop > 0 ? Math.min(1, e.hitPop / 0.16) : 0;
-  const jitterX = hitPop > 0 ? Math.sin(g.visualTime * 110 + e.id) * hitPop * 4.5 : 0;
+  const jitterX = hitPop > 0 ? Math.sin(g.visualTime * 110 + e.id) * hitPop * 4 : 0;
   const squash = dead
     ? Math.max(0.42, 0.92 - (1 - e.life / maxLife) * 0.45)
     : hitPop > 0
@@ -170,10 +170,10 @@ function describeEnemy(g, e, pos, D) {
   if (!dead && e.aggro === 'idle' && g.nearest(400)?.id === e.id)
     ring(d, p.x, p.y, (e.boss ? 450 : e.elite ? 310 : e.skin === 3 ? 240 : 185) * D.GROUND.sx,
       (e.boss ? 450 : e.elite ? 310 : e.skin === 3 ? 240 : 185) * D.GROUND.sy, '#dccb8144', '#bbae6510');
-  if (!dead && e.aggro === 'return') label(d, p.x, p.y - size - 18, '回巢', 10, '#bdd4d1');
-  else if (!dead && e.alert > 0) label(d, p.x, p.y - size - 19, '!', 18, '#ffbc83', '700');
+  if (!dead && e.aggro === 'return') label(d, p.x, p.y - size - 16, '回巢', 10, '#bdd4d1');
+  else if (!dead && e.alert > 0) label(d, p.x, p.y - size - 17, '!', 16, '#ffbc83', '700');
   else if (!dead && e.aggro === 'idle' && !e.elite && !e.boss)
-    d.glows.push({ x: p.x, y: p.y - size + 3, r: 2.5, color: '#acbeb3', alpha: 0.9 });
+    d.glows.push({ x: p.x, y: p.y - size + 3, r: 2.2, color: '#acbeb3', alpha: 0.9 });
   const boat = !dead && g.stage.type === 'escort'
     ? g.world.objects.find(o => o.type === 'escort') : null;
   const hittingBoat = !!boat && (D.range(e, boat) < 72 || (e.escortHit || 0) > 0);
@@ -187,7 +187,7 @@ function describeEnemy(g, e, pos, D) {
     ring(d, p.x, p.y, (e.radius + 9) * D.GROUND.sx, (e.radius + 9) * D.GROUND.sy, '#ffe19b', '#b4774240', 3);
   if (e.aimShot) {
     const to = pos(e.x + Math.cos(e.aimShot.angle) * 400, e.y + Math.sin(e.aimShot.angle) * 400, 18);
-    line(d, p.x, p.y - 18, to.x, to.y, 2, '#f7b4ac99');
+    line(d, p.x, p.y - 16, to.x, to.y, 2, '#f7b4ac99');
     ring(d, p.x, p.y, 27 * D.GROUND.sx, 27 * D.GROUND.sy, '#eaa4d5', '#ce99d52a');
   }
   const args = e.boss ? ['bosses', g.stage.region, 3, 320, 320]
@@ -197,14 +197,14 @@ function describeEnemy(g, e, pos, D) {
   if (e.flash > 0) d.flash = atlasSprite(...args, p.x + jitterX, p.y - bob - liftZ, drawSize * 1.03, Math.cos(e.facing || 0) > 0, Math.min(1, e.flash * 6.5));
   if (!dead && !e.boss && (e.hp < e.maxHP || e.elite || e.goalId || e.guardFor || hittingBoat || e.vanguard)) {
     const vOp = e.vanguard ? D.MAP_OPENERS[e.vanguardRegion ?? g.stage.region] : null;
-    bar(d, p.x - (e.elite ? 27 : 16), p.y - size + 5, e.elite ? 54 : 32, 4, e.hp / e.maxHP,
+    bar(d, p.x - (e.elite ? 24 : 14), p.y - size + 4, e.elite ? 48 : 28, 3.5, e.hp / e.maxHP,
       hittingBoat ? '#ff7b6b' : vOp ? vOp.color : e.elite ? '#f2c17f' : '#b1d29d');
-    if (hittingBoat) label(d, p.x, p.y - size - 7, '攻舟', 9, '#ff9b8e', '600');
-    else if (e.vanguard && e.vanguardName) label(d, p.x, p.y - size - 7, e.vanguardName, 9, vOp?.color || '#efb09b', '600');
+    if (hittingBoat) label(d, p.x, p.y - size - 6, '攻舟', 9, '#ff9b8e', '600');
+    else if (e.vanguard && e.vanguardName) label(d, p.x, p.y - size - 6, e.vanguardName, 9, vOp?.color || '#efb09b', '600');
     else if (!e.guardFor && (e.elite || e.goalId))
-      label(d, p.x, p.y - size - 7, e.goalId ? '目标守卫' : e.huntCaptain ? '督战使' : '领主', 9, '#efb09b');
+      label(d, p.x, p.y - size - 6, e.goalId ? '目标守卫' : e.huntCaptain ? '督战使' : '领主', 9, '#efb09b');
     if (e.guardFor) {
-      const y = Math.max(p.y - size - 35, 40);
+      const y = Math.max(p.y - size - 32, 40);
       d.badges.push({ x: p.x - 39, y, w: 78, h: 22, fill: '#27243bee', stroke: '#ffe19b',
         text: '◆ 护阵使', textSize: 11, textColor: '#ffe19b', weight: '600' });
     }
@@ -217,9 +217,10 @@ function describeProp(g, prop, pos, D) {
   const s = pos(prop.x, prop.y);
   if (s.x < -170 || s.x > 432 + 170 || s.y < -50 || s.y > 2000) { d.culled = true; return d; }
   const hero = pos(g.player.x, g.player.y);
-  const obscures = prop.y > g.player.y && Math.abs(s.x - hero.x) < prop.size * 0.35 && s.y - hero.y < prop.size * 0.7;
-  d.shadow = { x: s.x, y: s.y, rx: prop.size * 0.28, alpha: 0.2 };
-  d.sprite = atlasSprite('props', prop.type, 4, 256, 320, s.x, s.y, prop.size, false, obscures ? 0.32 : 1);
+  const propH = Math.round(prop.size * 0.84);
+  const obscures = prop.y > g.player.y && Math.abs(s.x - hero.x) < propH * 0.35 && s.y - hero.y < propH * 0.7;
+  d.shadow = { x: s.x, y: s.y, rx: propH * 0.28, alpha: 0.2 };
+  d.sprite = atlasSprite('props', prop.type, 4, 256, 320, s.x, s.y, propH, false, obscures ? 0.32 : 1);
   return d;
 }
 
@@ -431,9 +432,10 @@ export function describeActor(actor, g, pos, D, W) {
 // Ground tile range that must be covered — mirrors scene.js ground().
 export function tileRange(camera, viewportHeight, GROUND) {
   const tile = 256;
+  const halfX = Math.max(350, Math.ceil(216 / GROUND.sx) + tile);
   return {
-    startX: Math.floor((camera.x - 350) / tile),
-    endX: Math.ceil((camera.x + 350) / tile),
+    startX: Math.floor((camera.x - halfX) / tile),
+    endX: Math.ceil((camera.x + halfX) / tile),
     startY: Math.floor((camera.y - viewportHeight / 2 / GROUND.sy - 256) / tile),
     endY: Math.ceil((camera.y + viewportHeight / 2 / GROUND.sy + 256) / tile),
   };

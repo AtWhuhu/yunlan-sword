@@ -191,3 +191,38 @@ test("hit knockback, corpse launch, throttled killBurst, deathBurst tagging, and
   assert.ok(g.spawnClock > 2, "stationary player delays normal pack spawn instead of 0.65s rush");
 });
 
+test("spawn waves escalate density and frequency over in-stage time and spawn in separated clusters", () => {
+  const g = new Game(null, seeded(909));
+  g.start();
+  g.enter(1, { freeEntry: true });
+  g.entryGrace = 0;
+  g.hasEngaged = true;
+  g.profile.settings.autoSkills = false;
+  g.attackClock = Infinity;
+
+  // Early wave (t = 5s) after player moves away from last pack anchor
+  g.enemies = [];
+  g.mission.time = 5;
+  g.lastPackPlayerPos = { x: g.player.x, y: g.player.y + 200 };
+  g.spawnClock = 0;
+  g.update(0.05);
+  const earlyCount = g.enemies.length;
+  const earlyClock = g.spawnClock;
+
+  // Late wave (t = 95s) after player moves again: higher enemy count and faster wave interval
+  g.enemies = [];
+  g.mission.time = 95;
+  g.lastPackPlayerPos = { x: g.player.x, y: g.player.y + 200 };
+  g.spawnClock = 0;
+  g.update(0.05);
+  const lateCount = g.enemies.length;
+  const lateClock = g.spawnClock;
+
+  assert.ok(lateCount > earlyCount, `expected lateCount (${lateCount}) > earlyCount (${earlyCount})`);
+  assert.ok(lateClock < earlyClock, `expected lateClock (${lateClock}) < earlyClock (${earlyClock})`);
+  // All late-wave mobs spawn well beyond close-range ring distance
+  const avgDist = g.enemies.reduce((s, e) => s + range(e, g.player), 0) / g.enemies.length;
+  assert.ok(avgDist >= 300, `expected clusters farther from player, avgDist=${avgDist.toFixed(1)}`);
+});
+
+

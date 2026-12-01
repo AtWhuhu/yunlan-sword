@@ -494,7 +494,7 @@ export class Game {
           peaceful: true,
           pack: true,
         });
-      // Populate dense roaming camps across the expanded six-realm map (skip during farming so camp spawns do not consume farm budget).
+      // Populate distinct roaming camps across the expanded six-realm map (skip during farming so camp spawns do not consume farm budget).
       if (!farming) {
         const prevRandom = this.random;
         this.random = seeded(this.stageId * 997 + 37);
@@ -502,7 +502,7 @@ export class Game {
           for (let i = 0; i < 6; i++)
             this.spawn({
               x: this.player.x + (i - 2.5) * 52,
-              y: this.player.y - 335,
+              y: this.player.y - 340,
               skin: i % 3,
               peaceful: true,
               pack: true,
@@ -510,17 +510,18 @@ export class Game {
           const anchors = [
             ...this.world.layout.points,
             ...this.world.layout.route,
+            ...(this.world.layout.road || []),
             ...(this.stage.type === "boss" ? [] : [this.world.layout.boss]),
-          ].filter((pt) => range(pt, this.player) >= 440);
+          ].filter((pt) => range(pt, this.player) >= 420);
           const picked = [];
           for (const pt of anchors) {
-            if (picked.every((q) => range(pt, q) >= 340)) picked.push(pt);
-            if (picked.length >= 8) break;
+            if (picked.every((q) => range(pt, q) >= 320)) picked.push(pt);
+            if (picked.length >= 10) break;
           }
           for (const center of picked) {
-            for (let k = 0; k < 7; k++) {
-              const a = (k * TAU) / 7 + this.random() * 0.55;
-              const r = 55 + this.random() * 90;
+            for (let k = 0; k < 5; k++) {
+              const a = (k * TAU) / 5 + this.random() * 0.55;
+              const r = 45 + this.random() * 65;
               const cx = center.x + Math.cos(a) * r;
               const cy = center.y + Math.sin(a) * r;
               const pos = canStand(this.world, cx, cy) ? { x: cx, y: cy } : center;
@@ -968,26 +969,38 @@ export class Game {
   }
   spawnPack(count, options = {}) {
     const rush = !!options.rush;
-    const bearing = rush
-      ? this.facing + (this.random() - 0.5) * 2.2
-      : this.random() * TAU;
-    for (let i = 0; i < count; i++) {
-      const jitter = this.random() - 0.5;
-      const angle = rush
-        ? bearing + ((i + 0.5 + jitter * 0.6) / count - 0.5) * Math.min(TAU, count * 0.22)
-        : this.stage.region === 0
-          ? bearing + ((i + .5 + jitter * .45) / count - .5) * Math.min(TAU, count * .24)
-          : bearing + jitter * .9;
-      const radius = rush
-        ? 225 + this.random() * 75
-        : 260 + this.random() * 100;
-      this.spawn({
-        x: this.player.x + Math.cos(angle) * radius,
-        y: this.player.y + Math.sin(angle) * radius,
-        peaceful: true,
-        pack: true,
-        rush,
-      });
+    const clusters = Math.max(
+      1,
+      Math.min(count, options.clusters ?? (count >= 24 ? 4 : count >= 14 ? 3 : count >= 8 ? 2 : 1)),
+    );
+    const moving = Math.hypot(this.move.x, this.move.y) > 0.1 || !!this.moveTarget;
+    const base = moving ? this.facing : this.random() * TAU;
+    const maxX = Math.max(120, this.world.layout.width / 2 - 140);
+    const maxY = Math.max(120, this.world.layout.height / 2 - 160);
+    for (let c = 0; c < clusters; c++) {
+      const n = Math.floor(count / clusters) + (c < count % clusters ? 1 : 0);
+      const dir =
+        clusters === 1
+          ? base + (this.random() - 0.5) * 0.9
+          : rush
+            ? base + (c * TAU) / clusters + (this.random() - 0.5) * 0.55
+            : base + ((c + 0.5) / clusters - 0.5) * 2.7 + (this.random() - 0.5) * 0.38;
+      const dist = rush
+        ? 350 + this.random() * 140
+        : 360 + this.random() * 190;
+      const cx = clamp(this.player.x + Math.cos(dir) * dist, -maxX, maxX);
+      const cy = clamp(this.player.y + Math.sin(dir) * dist, -maxY, maxY);
+      for (let k = 0; k < n; k++) {
+        const a = (k * TAU) / Math.max(1, n) + this.random() * 0.55;
+        const r = n <= 1 ? 0 : 42 + (k % 3) * 28 + this.random() * 34;
+        this.spawn({
+          x: cx + Math.cos(a) * r,
+          y: cy + Math.sin(a) * r,
+          peaceful: true,
+          pack: true,
+          rush,
+        });
+      }
     }
   }
   nearest(max = 450, point = this.player) {
@@ -1044,20 +1057,25 @@ export class Game {
       ...options,
     });
   }
-  // 控制普通小怪死亡爆发的并发上限，精英与首领必定触发
+  // Throttle normal mob killBurst concurrency and spacing; elites and bosses always trigger.
   emitKillBurst(e) {
     if (this.effects.length >= 75) return;
     if (!e.boss && !e.elite) {
       let count = 0;
-      for (const f of this.effects) if (f.type === "killBurst" && !f.elite) count++;
-      if (count >= 3) return;
+      for (const f of this.effects) {
+        if (f.type === "killBurst" && !f.elite) {
+          count++;
+          if (Math.hypot(f.x - e.x, f.y - e.y) < 75) return;
+        }
+      }
+      if (count >= 2) return;
     }
     this.effect("killBurst", e.x, e.y, {
-      r: e.boss ? 120 : e.elite ? 74 : 32,
+      r: e.boss ? 115 : e.elite ? 70 : 26,
       elite: !!(e.elite || e.boss),
       color: e.boss ? "#ffdf9d" : this.cls.color,
-      life: e.boss ? 0.42 : e.elite ? 0.30 : 0.24,
-      max: e.boss ? 0.42 : e.elite ? 0.30 : 0.24,
+      life: e.boss ? 0.42 : e.elite ? 0.30 : 0.22,
+      max: e.boss ? 0.42 : e.elite ? 0.30 : 0.22,
     });
   }
   floating(text, x, y, color = "#fff5d0", large = false, channel = null, priority = 0) {
@@ -1407,8 +1425,9 @@ export class Game {
         this.effect("lightning", from.x, from.y, {
           tx: next.x,
           ty: next.y,
-          life: 0.5,
-          max: 0.5,
+          life: 0.42,
+          max: 0.42,
+          chain: i > 0,
         });
         this.hitEnemy(next, damage, { mark });
         next.slow = 2;
@@ -1966,15 +1985,21 @@ export class Game {
     this.burst(e.x, e.y, crit ? "#ffd791" : this.cls.color, crit ? 11 : 6, crit ? 1.35 : 1);
     if (!(secondary && !crit) && this.effects.length < 70) {
       let hitSlashCount = 0;
-      for (const f of this.effects) if (f.type === "hitSlash") hitSlashCount++;
-      if (hitSlashCount < 4)
+      let crowded = false;
+      for (const f of this.effects) {
+        if (f.type === "hitSlash") {
+          hitSlashCount++;
+          if (!crit && Math.hypot(f.x - e.x, f.y - e.y) < 60) crowded = true;
+        }
+      }
+      if (hitSlashCount < 2 && !crowded)
         this.effect("hitSlash", e.x, e.y, {
           angle: hitAngle,
-          r: crit ? 48 : 30,
+          r: crit ? 38 : 24,
           crit,
           color: crit ? "#ffd97d" : this.cls.color,
-          life: crit ? 0.22 : 0.16,
-          max: crit ? 0.22 : 0.16,
+          life: crit ? 0.2 : 0.14,
+          max: crit ? 0.2 : 0.14,
         });
     }
     if (this.stats.leech)
@@ -2100,13 +2125,17 @@ export class Game {
       );
     if (this.boonFx.killBlast) {
       const kb = this.boonFx.killBlast;
-      this.effect("seal", e.x, e.y, {
-        r: kb.r,
-        life: 0.5,
-        max: 0.5,
-        color: kb.color,
-      });
-      this.burst(e.x, e.y, kb.color, 10, 1.2);
+      let blasts = 0;
+      for (const f of this.effects) if (f.killBlast) blasts++;
+      if (blasts < 2)
+        this.effect("seal", e.x, e.y, {
+          r: kb.r,
+          life: 0.42,
+          max: 0.42,
+          color: kb.color,
+          killBlast: true,
+        });
+      this.burst(e.x, e.y, kb.color, 6, 1.1);
       this.radialDamage(e.x, e.y, kb.r, this.stats.atk * kb.damage, 0, true);
     }
     this.profile.stats.kills++;
@@ -3610,15 +3639,23 @@ export class Game {
           const { x, y, hp } = e;
           this.hitEnemy(e, shot.damage, { angle: shot.angle, mark: shot.mark, shard: shot.shard, forceCrit: shot.forceCrit });
           if (shot.skill && e.hp < hp) {
-            // 同屏最多保留 4 个技能命中爆点，淘汰最旧一条以防穿透清怪时满屏叠大特效
+            // Keep at most 2 concurrent skillContact sparks and avoid stacking within 55px.
             const contacts = [];
-            for (let ci = 0; ci < this.effects.length; ci++)
-              if (this.effects[ci].type === "skillContact") contacts.push(ci);
-            if (contacts.length >= 4) this.effects.splice(contacts[0], 1);
-            this.effect("skillContact", x, y, {
-              angle: shot.angle, r: shot.width, tier: shot.tier,
-              color: shot.kind === "dragon" ? "#ffb26b" : "#9af0c4", life: 0.24, max: 0.24,
-            });
+            let crowded = false;
+            for (let ci = 0; ci < this.effects.length; ci++) {
+              const f = this.effects[ci];
+              if (f.type === "skillContact") {
+                contacts.push(ci);
+                if (f.life > 0.16 && Math.hypot(f.x - x, f.y - y) < 55) crowded = true;
+              }
+            }
+            if (!crowded) {
+              if (contacts.length >= 2) this.effects.splice(contacts[0], 1);
+              this.effect("skillContact", x, y, {
+                angle: shot.angle, r: shot.width, tier: shot.tier,
+                color: shot.kind === "dragon" ? "#ffb26b" : "#9af0c4", life: 0.22, max: 0.22,
+              });
+            }
           }
           shot.hits.push(e.id);
           if (shot.redirects > 0 && shot.hits.length < shot.pierce) {
@@ -3644,6 +3681,7 @@ export class Game {
                 ty: next.y,
                 life: 0.22,
                 max: 0.22,
+                chain: true,
               });
               this.hitEnemy(next, shot.damage * 0.6);
             }
@@ -3690,8 +3728,9 @@ export class Game {
               this.effect("lightning", t.x, t.y, {
                 tx: n.x,
                 ty: n.y,
-                life: 0.4,
-                max: 0.4,
+                life: 0.35,
+                max: 0.35,
+                chain: true,
               });
               this.hitEnemy(n, a.damage * 0.5, { mark: a.mark });
             }
@@ -3710,8 +3749,9 @@ export class Game {
             this.effect("lightning", e.x, e.y - 220, {
               tx: e.x,
               ty: e.y,
-              life: 0.35,
-              max: 0.35,
+              life: 0.32,
+              max: 0.32,
+              chain: true,
             });
             this.hitEnemy(e, a.damage * 0.6, { mark: a.mark });
           }
@@ -3938,35 +3978,75 @@ export class Game {
       this.world.objects.some((o) => o.type === "altar" && !o.done && range(o, p) < 160);
     const escorting = this.stage.type === "escort" && !this.mission.farm;
     const defensiveWave = this.hasEngaged && this.entryGrace <= 0 && (survival || holdingAltar || escorting);
-    const rushActive = this.hasEngaged && this.entryGrace <= 0 && !this.mission.challenge && !this.mission.finished;
+    const activeWave = this.hasEngaged && this.entryGrace <= 0 && !this.mission.challenge && !this.mission.finished;
     const movedDist = this.lastPackPlayerPos ? range(p, this.lastPackPlayerPos) : 999;
     const liveCount = this.enemies.reduce((n, e) => n + (e.hp > 0 ? 1 : 0), 0);
-    const stationaryWait = !defensiveWave && !this.farmRun && movedDist < 85 && liveCount >= 8;
-    if (rushActive && !boss && !stationaryWait && this.mission.time >= 1.2 && Number.isFinite(this.spawnClock) && this.spawnClock > 1.1 && this.enemies.length < 82) {
+    // Non-defensive, non-farming stages require movement to spawn fresh packs (no stand-still ring farming).
+    const stationaryWait = !defensiveWave && !this.farmRun && movedDist < 120 && liveCount >= 4;
+    // Escalate cluster count, pack density, and wave frequency smoothly over 0..90s in-stage time.
+    const timeRamp = activeWave ? clamp(this.mission.time / 90, 0, 1) : 0;
+    const maxCap = activeWave ? Math.round(74 + timeRamp * 12) : 68;
+    if (
+      activeWave &&
+      !boss &&
+      !stationaryWait &&
+      (movedDist >= 120 || defensiveWave || this.farmRun) &&
+      this.mission.time >= 1.2 &&
+      Number.isFinite(this.spawnClock) &&
+      this.spawnClock > 1.3 &&
+      this.enemies.length < maxCap
+    ) {
       let nearby = 0;
       for (const e of this.enemies)
-        if (e.hp > 0 && range(e, p) < 430) nearby++;
-      if (nearby < (movedDist >= 85 || defensiveWave ? 16 : 8)) this.spawnClock = 1.1;
+        if (e.hp > 0 && range(e, p) < 520) nearby++;
+      if (nearby < (defensiveWave || this.farmRun ? 14 : 10)) this.spawnClock = 1.3;
     }
     if (
       this.spawnClock <= 0 &&
       !this.mission.challenge &&
-      this.enemies.length < (rushActive ? 82 : 68) &&
       !this.mission.finished
     ) {
       const firstHunt = this.stageId === 0;
       if (stationaryWait) {
         this.spawnClock = 2.5;
-      } else if (rushActive) {
-        this.lastPackPlayerPos = { x: p.x, y: p.y };
-        this.spawnClock = boss ? 4.5 : survival ? 2.4 : firstHunt ? 2.8 : 2.6;
-        const count = boss ? 7 : survival ? 24 : firstHunt ? 22 : 24 + Math.floor(this.stage.region / 2) * 4;
-        this.spawnPack(count, { rush: true });
       } else {
-        this.lastPackPlayerPos = { x: p.x, y: p.y };
-        this.spawnClock = boss ? 6.4 : survival ? 4.2 : firstHunt ? 6.8 : 6.4;
-        const count = boss ? 5 : survival ? 14 : firstHunt ? 10 : 12 + Math.floor(this.stage.region / 2) * 3;
-        this.spawnPack(count, { rush: false });
+        // Recycle distant idle roaming mobs left far behind so fresh clusters can spawn ahead.
+        if (this.enemies.length >= 70) {
+          this.enemies = this.enemies.filter(
+            (e) =>
+              e.hp <= 0 ||
+              e.boss ||
+              e.elite ||
+              e.goalId ||
+              e.vanguard ||
+              e.guardFor ||
+              e.aggro !== "idle" ||
+              range(e, p) <= 1350,
+          );
+        }
+        if (this.enemies.length < maxCap) {
+          this.lastPackPlayerPos = { x: p.x, y: p.y };
+          if (activeWave) {
+            const clusters = boss ? 1 : 2 + Math.floor(timeRamp * 2.2);
+            const baseCount = boss
+              ? 6 + Math.round(timeRamp * 4)
+              : (firstHunt ? 14 : 16 + Math.floor(this.stage.region / 2) * 2) +
+                Math.round(timeRamp * 16);
+            this.spawnClock = boss
+              ? +(5.4 - timeRamp * 1.2).toFixed(2)
+              : defensiveWave
+                ? +(3.6 - timeRamp * 1.6).toFixed(2)
+                : +(4.4 - timeRamp * 1.9).toFixed(2);
+            this.spawnPack(baseCount, {
+              rush: defensiveWave || !!this.farmRun,
+              clusters,
+            });
+          } else {
+            this.spawnClock = boss ? 6.4 : survival ? 4.2 : firstHunt ? 6.8 : 6.4;
+            const count = boss ? 5 : survival ? 14 : firstHunt ? 10 : 12 + Math.floor(this.stage.region / 2) * 3;
+            this.spawnPack(count, { rush: false });
+          }
+        }
       }
     }
     this.updateEnemies(dt, this.enemyNavBudget);
