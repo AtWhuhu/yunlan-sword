@@ -672,58 +672,134 @@ class BoonOverlay {
   }
 }
 
-// 「无双」 round burst button: base disc + one dedicated RADIAL-filled ring
-// (single batch-break node by design), class-colored while bursting.
+// 「无双」 ornate Xianxia ultimate medallion button: rotating sunburst halo +
+// animated aura ring + dark jade/gold medallion + radial charge ring + pulse wave.
 class UnleashButton {
-  root: Node; fill: Sprite; glow: UiSprite; label: UiLabel; shadow: UiLabel; hit: HitArea;
-  constructor(p: Node, skin: UiSkin, fonts: any, ui: any, x: number, y: number) {
+  root: Node; sunburst: UiSprite; aura: UiSprite; parry: UiSprite;
+  fill: Sprite; core: UiSprite; rim: UiSprite;
+  label: UiLabel; shadow: UiLabel; sub: UiLabel; hit: HitArea;
+  constructor(p: Node, skin: UiSkin, fonts: any, ui: any, private assets: any, x: number, y: number) {
     this.root = new Node('unleashBtn'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
-    this.root.setPosition(x + 30, -y - 30);
-    x = y = -30;
-    this.glow = new UiSprite(this.root, skin.circle.frame, { color: '#f5cc59' });
-    this.glow.place(x - 4, y - 4, 68, 68);
-    this.glow.s.color = col('#f5cc59', 0);
-    const disc = new UiSprite(this.root, skin.circleBtn.frame);
-    disc.place(x + 2, y + 2, 56, 56);
+    this.root.setPosition(x + 38, -y - 38);
+    // Outer rotating sunburst halo (full charge / active)
+    this.sunburst = new UiSprite(this.root, skin.circle.frame, { color: '#ffd966' });
+    this.sunburst.place(0, 0, 118, 118, 0.5, 0.5); this.sunburst.node.active = false;
+    // Animated spirit aura flame behind the medallion
+    this.aura = new UiSprite(this.root, skin.circle.frame, { color: '#ffcb52' });
+    this.aura.place(0, 0, 102, 102, 0.5, 0.5); this.aura.node.active = false;
+    // Dark ornate outer backing ring
+    const outer = new UiSprite(this.root, skin.circle.frame, { color: '#261a14ee' });
+    outer.place(0, 0, 78, 78, 0.5, 0.5);
+    // Radial charge progress ring (bold outer gauge)
     const fn = new Node('unleashFill'); fn.layer = Layers.Enum.UI_2D;
     const ut = fn.addComponent(UITransform);
-    ut.setContentSize(64, 64); ut.setAnchorPoint(0.5, 0.5);
-    fn.setPosition(x + 30, -(y + 30), 0); fn.parent = this.root;
+    ut.setContentSize(76, 76); ut.setAnchorPoint(0.5, 0.5);
+    fn.setPosition(0, 0, 0); fn.parent = this.root;
     this.fill = fn.addComponent(Sprite);
     this.fill.spriteFrame = skin.ring.frame;
     this.fill.type = Sprite.Type.FILLED;
     this.fill.fillType = Sprite.FillType.RADIAL;
+    this.fill.fillStart = 0.25;
     this.fill.fillRange = 0;
-    this.fill.color = col('#e2b64a');
-    this.shadow = new UiLabel(this.root, { size: 15, bold: true, align: 'center', color: '#fff3dd', sans: fonts.sans, onDark: true });
-    this.shadow.place(x + 31, y + 31); this.shadow.set('无双');
-    this.label = new UiLabel(this.root, { size: 15, bold: true, align: 'center', sans: fonts.sans });
-    this.label.place(x + 30, y + 30); this.label.set('无双');
-    this.hit = new HitArea(this.root, ui, 'unleash', { x, y, w: 60, h: 60 }, () => {});
+    this.fill.color = col('#f5c142');
+    // Inner jade/gold medallion disc + decorative gold rim
+    this.core = new UiSprite(this.root, skin.circle.frame, { color: '#2f241e' });
+    this.core.place(0, 0, 62, 62, 0.5, 0.5);
+    this.rim = new UiSprite(this.root, skin.circleLine.frame, { color: '#e5b84b' });
+    this.rim.place(0, 0, 64, 64, 0.5, 0.5);
+    const innerRim = new UiSprite(this.root, skin.circleLine.frame, { color: '#fff0be88' });
+    innerRim.place(0, 0, 56, 56, 0.5, 0.5);
+    // Ready pulse ring wave
+    this.parry = new UiSprite(this.root, skin.circle.frame, { color: '#fff3ba' });
+    this.parry.place(0, 0, 96, 96, 0.5, 0.5); this.parry.node.active = false;
+    // Center typography: bold "无双" + live percentage / 可释 / countdown
+    this.shadow = new UiLabel(this.root, { size: 17, bold: true, align: 'center', color: '#1b0f08', serif: fonts.serif, serifFlag: true, sans: fonts.sans, onDark: true });
+    this.shadow.place(1, -5); this.shadow.set('无双');
+    this.label = new UiLabel(this.root, { size: 17, bold: true, align: 'center', serif: fonts.serif, serifFlag: true, sans: fonts.sans, onDark: true });
+    this.label.place(0, -6); this.label.set('无双');
+    this.sub = new UiLabel(this.root, { size: 10, bold: true, align: 'center', sans: fonts.sans, onDark: true });
+    this.sub.place(0, 14); this.sub.set('0%');
+    this.hit = new HitArea(this.root, ui, 'unleash', { x: -40, y: -40, w: 80, h: 80 }, () => {});
   }
   update(m: any, t: number) {
     this.root.active = !!m;
     this.hit.active = !!m;
     if (!m) return;
-    let glowA = 0, s = 1, txt = '#6b513a';
+    let s = 1, txt = '#f2deb6', subTxt = `${Math.floor(m.ratio * 100)}%`, subCol = '#cbb082';
+    const sunImg = this.assets?.vfxSunburst;
+    const auraImg = this.assets?.vfxAura;
+    const parryImg = this.assets?.vfxParry;
     if (m.activeRemain > 0) {
       this.fill.fillRange = Math.min(1, m.activeRemain / (m.activeTotal || 1));
       this.fill.color = col(m.color);
-      txt = '#423224';
+      this.core.tint('#3b2214');
+      this.rim.tint(m.color);
+      txt = '#fff8dc';
+      subTxt = `${m.activeRemain.toFixed(1)}s`;
+      subCol = '#ffe38a';
+      s = 1.04 + 0.04 * Math.sin(t * 10);
+      if (sunImg?.width) {
+        const idx = Math.floor(((t * 0.7) % 1) * 64), cell = sunImg.width / 8;
+        this.sunburst.s.spriteFrame = frameFor(sunImg, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+        this.sunburst.node.angle = -(t * 55) % 360;
+        this.sunburst.tint(m.color, 0.72);
+        this.sunburst.node.active = true;
+      } else this.sunburst.node.active = false;
+      if (auraImg?.width) {
+        const idx = Math.floor(((t * 0.9) % 1) * 64), cell = auraImg.width / 8;
+        this.aura.s.spriteFrame = frameFor(auraImg, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+        this.aura.tint(m.color, 0.85);
+        this.aura.node.active = true;
+      } else this.aura.node.active = false;
+      this.parry.node.active = false;
+    } else if (m.ready) {
+      this.fill.fillRange = 1;
+      this.fill.color = col('#ffd447');
+      this.core.tint('#5c3012');
+      this.rim.tint('#ffe37d');
+      txt = '#fff9df';
+      subTxt = '可释放';
+      subCol = '#ffe26a';
+      s = 1.05 + 0.07 * Math.sin(t * 7);
+      if (sunImg?.width) {
+        const idx = Math.floor(((t * 0.55) % 1) * 64), cell = sunImg.width / 8;
+        this.sunburst.s.spriteFrame = frameFor(sunImg, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+        this.sunburst.node.angle = -(t * 36) % 360;
+        this.sunburst.tint('#ffd65c', 0.68 + 0.2 * Math.sin(t * 6));
+        this.sunburst.node.active = true;
+      } else this.sunburst.node.active = false;
+      if (auraImg?.width) {
+        const idx = Math.floor(((t * 0.75) % 1) * 64), cell = auraImg.width / 8;
+        this.aura.s.spriteFrame = frameFor(auraImg, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+        this.aura.tint('#ffbe3b', 0.85);
+        this.aura.node.active = true;
+      } else this.aura.node.active = false;
+      if (parryImg?.width) {
+        const cyc = (t * 0.9) % 1;
+        const idx = Math.min(17, Math.floor(cyc * 18)), cell = parryImg.width / 8;
+        this.parry.s.spriteFrame = frameFor(parryImg, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+        this.parry.tint('#fff0a8', (1 - cyc) * 0.8);
+        this.parry.node.active = true;
+      } else this.parry.node.active = false;
     } else {
       this.fill.fillRange = m.ratio;
-      this.fill.color = col(m.ready ? '#ffcb44' : '#e2b64a');
-      txt = m.ready ? '#49391c' : '#36574d';
-      if (m.ready) {
-        s = 1 + 0.06 * Math.sin(t * 6);
-        glowA = 0.22 + 0.18 * Math.sin(t * 6);
-      }
+      this.fill.color = col(m.ratio > 0.7 ? '#f4c244' : '#c6993d');
+      this.core.tint('#2a2320');
+      this.rim.tint('#b89248');
+      this.sunburst.node.active = false;
+      this.parry.node.active = false;
+      if (m.ratio >= 0.65 && auraImg?.width) {
+        const idx = Math.floor(((t * 0.45) % 1) * 64), cell = auraImg.width / 8;
+        this.aura.s.spriteFrame = frameFor(auraImg, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+        this.aura.tint('#e5b44c', (m.ratio - 0.65) * 1.4);
+        this.aura.node.active = true;
+      } else this.aura.node.active = false;
     }
     this.root.setScale(s, s, 1);
-    this.glow.s.color = col('#f5cc59', glowA);
     this.shadow.set('无双');
     this.label.set('无双', txt);
+    this.sub.set(subTxt, subCol);
     this.hit.action = m.tap;
   }
 }
@@ -940,8 +1016,8 @@ export class BattleHud {
     const qb = new UiButton(qr, this.skin, fonts, 'quickEquip', { x: 276, y: 7, w: 110, h: 38 });
     this.quick = { root: qr, iconBg: qib, icon: qi, text: qt, sub: qs, btn: qb };
     this.notices = new NoticeStack(p, this.skin, fonts);
-    this.unleash = new UnleashButton(p, this.skin, fonts, ui, 356,
-      (ui.viewportHeight || 800) - 72 - 170);
+    this.unleash = new UnleashButton(p, this.skin, fonts, ui, assets, 340,
+      (ui.viewportHeight || 800) - 72 - 182);
     this.paused = new PausedOverlay(p, this.skin, fonts);
     this.result = new ResultScreen(p, this.skin, fonts, assets);
     this.trial = new TrialResult(p, this.skin, fonts, assets);

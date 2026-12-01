@@ -909,6 +909,12 @@ export class BattleLayer {
     this.overlayFog.color = g.region.terrain === 0 ? new Color(255, 236, 175, 0) : new Color(11, 32, 47, 37);
     ui(this.overlayFlash.node, W, vh);
     this.overlayFlash.node.setPosition(W / 2, -(vh / 2));
-    this.overlayFlash.color = new Color(211, 77, 50, Math.round(255 * frame.flash));
+    const uFlash = Math.max(0, Math.min(1, (g.unleashFlash || 0) / 0.52));
+    if (uFlash > 0.01) {
+      const a = Math.round(255 * Math.min(0.46, uFlash * uFlash * 0.55));
+      this.overlayFlash.color = new Color(255, 238, 176, a);
+    } else {
+      this.overlayFlash.color = new Color(211, 77, 50, Math.round(255 * frame.flash));
+    }
   }
 }

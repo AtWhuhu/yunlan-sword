@@ -101,7 +101,11 @@ test("unleash refuses below 100, then blasts: hitstop, damage, cleared shots and
   assert.ok(g.burstState.active >= BURST_DURATION - 1e-9);
   assert.ok(g.hitstop >= 0.2);
   assert.ok(near.hp < nearHp, "radial blast damaged enemy in radius");
+  assert.equal(near.hp, 0, "full-screen unleash clears normal mobs in range");
   assert.equal(far.hp, farHp, "enemy outside radius untouched");
+  assert.ok(UNLEASH_RADIUS >= 600, "unleash covers full screen");
+  assert.ok(g.unleashFlash > 0, "unleash triggers screen flash");
+  assert.ok(g.effects.filter((f) => f.type === "unleashStrike").length >= 8, "unleash spawns multi-strike barrage");
   assert.equal(g.projectiles.find((s) => s.id === 9991).life, 0);
   assert.ok(!g.hazards.some((h) => h.delay > 0), "pending hazards cleared");
   assert.ok(g.hazards.includes(landedHazard), "landed hazard kept");

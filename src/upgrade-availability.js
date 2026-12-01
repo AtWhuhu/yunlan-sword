@@ -1,6 +1,6 @@
 import { CLASSES } from "./content.js";
 import {
-  equipped, forgeCost, itemPower, mergeCandidates, mergeEquipment, mergeGem, planSocket,
+  equipped, forgeCost, itemPower, mergeCandidates, mergeEquipment, mergeGem, planSocket, socketedGems,
 } from "./equipment.js";
 import { canEquipItem, forgeCap, mergeTierCap } from "./progression-caps.js";
 import { ARTIFACTS, MIND_NODES, PETS, planGrowth } from "./growth.js";
@@ -49,7 +49,13 @@ export function upgradeAvailability(p, equipmentGain) {
     if (!equipped(p, item.uid) && canEquipItem(p, item) && equipmentGain(item) > 0) mark("equip", item.uid);
     if (item.forge < fCap && afford(forgeCost(item), balance)) mark("forge", item.uid);
     for (const key of gems) {
-      if (planSocket(p, item.uid, key).error) continue;
+      const plan = planSocket(p, item.uid, key);
+      if (plan.error) continue;
+      const next = { ...item, gems: socketedGems(item, key, plan.replace) };
+      const better = equipped(p, item.uid)
+        ? gainsPower({ ...p, inventory: p.inventory.map((i) => (i === item ? next : i)) })
+        : itemPower(next) > itemPower(item);
+      if (!better) continue;
       add("socketGem", item.uid, key);
       mark("socket", item.uid);
     }

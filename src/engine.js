@@ -124,6 +124,7 @@ import {
   canStand,
   pathTo,
   terrainAt,
+  seeded,
 } from "./world.js";
 export { W, H, REALMS, CLASSES, STAGES, REGIONS };
 export const ESCORT_FOLLOW_RADIUS = 195;
@@ -419,6 +420,7 @@ export class Game {
     this.frameDeaths = 0;
     this.shake = 0;
     this.flash = 0;
+    this.unleashFlash = 0;
     this.hitstop = 0;
     this.combatTimer = 0;
     this.hasEngaged = false;
@@ -492,31 +494,47 @@ export class Game {
           peaceful: true,
           pack: true,
         });
-      // 在扩大后的六境大地图沿途多处预布巡逻妖群营地，走到哪里都有怪可割
-      const anchors = [
-        ...this.world.layout.points,
-        ...this.world.layout.route,
-        ...(this.stage.type === "boss" ? [] : [this.world.layout.boss]),
-      ].filter((pt) => range(pt, this.player) >= 480);
-      const picked = [];
-      for (const pt of anchors) {
-        if (picked.every((q) => range(pt, q) >= 420)) picked.push(pt);
-        if (picked.length >= 5) break;
-      }
-      for (const center of picked) {
-        for (let k = 0; k < 4; k++) {
-          const a = (k * TAU) / 4 + this.random() * 0.7;
-          const r = 65 + this.random() * 85;
-          const cx = center.x + Math.cos(a) * r;
-          const cy = center.y + Math.sin(a) * r;
-          const pos = canStand(this.world, cx, cy) ? { x: cx, y: cy } : center;
-          this.spawn({
-            x: pos.x,
-            y: pos.y,
-            skin: k % 4,
-            peaceful: true,
-            pack: true,
-          });
+      // Populate dense roaming camps across the expanded six-realm map (skip during farming so camp spawns do not consume farm budget).
+      if (!farming) {
+        const prevRandom = this.random;
+        this.random = seeded(this.stageId * 997 + 37);
+        try {
+          for (let i = 0; i < 6; i++)
+            this.spawn({
+              x: this.player.x + (i - 2.5) * 52,
+              y: this.player.y - 335,
+              skin: i % 3,
+              peaceful: true,
+              pack: true,
+            });
+          const anchors = [
+            ...this.world.layout.points,
+            ...this.world.layout.route,
+            ...(this.stage.type === "boss" ? [] : [this.world.layout.boss]),
+          ].filter((pt) => range(pt, this.player) >= 440);
+          const picked = [];
+          for (const pt of anchors) {
+            if (picked.every((q) => range(pt, q) >= 340)) picked.push(pt);
+            if (picked.length >= 8) break;
+          }
+          for (const center of picked) {
+            for (let k = 0; k < 7; k++) {
+              const a = (k * TAU) / 7 + this.random() * 0.55;
+              const r = 55 + this.random() * 90;
+              const cx = center.x + Math.cos(a) * r;
+              const cy = center.y + Math.sin(a) * r;
+              const pos = canStand(this.world, cx, cy) ? { x: cx, y: cy } : center;
+              this.spawn({
+                x: pos.x,
+                y: pos.y,
+                skin: k % 4,
+                peaceful: true,
+                pack: true,
+              });
+            }
+          }
+        } finally {
+          this.random = prevRandom;
         }
       }
     }
@@ -909,7 +927,7 @@ export class Game {
       if (Math.hypot(x - this.player.x, y - this.player.y) < safeRadius) return false;
       if (region !== 0) return true;
       const { width, height } = this.world.layout;
-      const minGap = options.rush ? 46 : 54;
+      const minGap = options.rush ? 36 : 54;
       return Math.abs(x) <= width / 2 - 56 && Math.abs(y) <= height / 2 - 70 &&
         !this.enemies.some(other => other.hp > 0 && Math.hypot(x - other.x, (y - other.y) * .78) < minGap);
     };
@@ -961,7 +979,7 @@ export class Game {
           ? bearing + ((i + .5 + jitter * .45) / count - .5) * Math.min(TAU, count * .24)
           : bearing + jitter * .9;
       const radius = rush
-        ? 290 + this.random() * 80
+        ? 225 + this.random() * 75
         : 260 + this.random() * 100;
       this.spawn({
         x: this.player.x + Math.cos(angle) * radius,
@@ -1787,27 +1805,56 @@ export class Game {
       return false;
     b.gauge = 0;
     b.active = BURST_DURATION + this.boonFx.burstExtra;
-    this.hitstop = Math.max(this.hitstop, 0.25);
-    this.shake = Math.max(this.shake, 0.35);
-    this.effect("unleash", this.player.x, this.player.y, {
+    this.hitstop = Math.max(this.hitstop, 0.26);
+    this.shake = Math.max(this.shake, 0.55);
+    this.unleashFlash = 0.52;
+    const style = this.profile.classId || "sword";
+    const p = this.player;
+    this.effect("unleash", p.x, p.y, {
       r: UNLEASH_RADIUS,
-      life: 0.4,
-      max: 0.4,
+      style,
+      life: 0.92,
+      max: 0.92,
     });
-    this.radialDamage(
-      this.player.x,
-      this.player.y,
-      UNLEASH_RADIUS,
-      this.stats.atk * UNLEASH_DAMAGE,
-    );
+    // Full-screen wipe: clear normal enemies in UNLEASH_RADIUS with forced crits and blast elites/bosses.
+    const baseDmg = this.stats.atk * UNLEASH_DAMAGE;
+    for (const e of [...this.enemies]) {
+      if (e.hp <= 0 || e.aggro === "return") continue;
+      if (range(e, p) < UNLEASH_RADIUS + (e.radius || 0)) {
+        const dmg = !e.boss && !e.elite ? Math.max(baseDmg, e.maxHP * 1.15) : baseDmg;
+        this.hitEnemy(e, dmg, {
+          angle: Math.atan2(e.y - p.y, e.x - p.x),
+          forceCrit: true,
+        });
+      }
+    }
+    // Class-specific multi-strike ultimate spectacle across the viewport.
+    const strikeCount = style === "spear" ? 8 : 10;
+    for (let i = 0; i < strikeCount; i++) {
+      const a = (i * TAU) / strikeCount + (i % 2 ? 0.16 : -0.08);
+      const dist = i < 4 ? 145 : 295;
+      const sx = p.x + Math.cos(a) * dist;
+      const sy = p.y + Math.sin(a) * dist * 1.15;
+      this.effect("unleashStrike", sx, sy, {
+        angle: a,
+        style,
+        r: i < 4 ? 115 : 138,
+        delay: (i % 4) * 0.05,
+        life: 0.72 + (i % 4) * 0.06,
+        max: 0.72 + (i % 4) * 0.06,
+      });
+    }
+    this.burst(p.x, p.y, this.cls.color, 36, 2.2);
     for (const s of this.projectiles)
-      if (s.owner === "enemy" && range(s, this.player) < UNLEASH_RADIUS)
+      if (s.owner === "enemy" && range(s, p) < UNLEASH_RADIUS)
         s.life = 0;
     this.hazards = this.hazards.filter(
-      (h) => !(h.delay > 0 && range(h, this.player) < UNLEASH_RADIUS),
+      (h) => !(h.delay > 0 && range(h, p) < UNLEASH_RADIUS),
     );
+    this.packVacuum = Math.max(this.packVacuum, 1.6);
     this.collectNearby(true);
-    this.floating("剑意无双", this.player.x, this.player.y, "#ffd98a", true);
+    const title = style === "thunder" ? "九霄天劫 · 无双" : style === "spear" ? "焚天龙焰 · 无双" : "万剑归宗 · 无双";
+    this.floating(title, p.x, p.y, "#ffd98a", true, "skill", 9);
     this.emit("unleash");
     return true;
   }
@@ -3748,6 +3795,7 @@ export class Game {
     if (this.autoSaveClock >= 5) this.saveNow();
     this.shake = Math.max(0, this.shake - dt);
     this.flash = Math.max(0, this.flash - dt);
+    this.unleashFlash = Math.max(0, (this.unleashFlash || 0) - dt);
     this.attackAnim = Math.max(0, this.attackAnim - dt);
     this.combatTimer = Math.max(0, this.combatTimer - dt);
     if (this.hitstop > 0) {
@@ -3864,7 +3912,7 @@ export class Game {
     this.attackClock -= dt;
     if (this.attackClock <= 0) {
       this.attackClock =
-        (0.72 * (1 - this.stats.haste)) /
+        (0.58 * (1 - this.stats.haste)) /
         (1 + this.swordIntent * 0.32) /
         (1 + (this.player.shield > 0 ? this.boonFx.furyHaste : 0)) /
         (1 + (burstOn ? BURST_BUFF.haste : 0));
@@ -3890,23 +3938,35 @@ export class Game {
       this.world.objects.some((o) => o.type === "altar" && !o.done && range(o, p) < 160);
     const escorting = this.stage.type === "escort" && !this.mission.farm;
     const defensiveWave = this.hasEngaged && this.entryGrace <= 0 && (survival || holdingAltar || escorting);
+    const rushActive = this.hasEngaged && this.entryGrace <= 0 && !this.mission.challenge && !this.mission.finished;
+    const movedDist = this.lastPackPlayerPos ? range(p, this.lastPackPlayerPos) : 999;
+    const liveCount = this.enemies.reduce((n, e) => n + (e.hp > 0 ? 1 : 0), 0);
+    const stationaryWait = !defensiveWave && !this.farmRun && movedDist < 85 && liveCount >= 8;
+    if (rushActive && !boss && !stationaryWait && this.mission.time >= 1.2 && Number.isFinite(this.spawnClock) && this.spawnClock > 1.1 && this.enemies.length < 82) {
+      let nearby = 0;
+      for (const e of this.enemies)
+        if (e.hp > 0 && range(e, p) < 430) nearby++;
+      if (nearby < (movedDist >= 85 || defensiveWave ? 16 : 8)) this.spawnClock = 1.1;
+    }
     if (
       this.spawnClock <= 0 &&
       !this.mission.challenge &&
-      this.enemies.length < 68 &&
+      this.enemies.length < (rushActive ? 82 : 68) &&
       !this.mission.finished
     ) {
       const firstHunt = this.stageId === 0;
-      const movedDist = this.lastPackPlayerPos ? range(p, this.lastPackPlayerPos) : 999;
-      const liveCount = this.enemies.reduce((n, e) => n + (e.hp > 0 ? 1 : 0), 0);
-      // 非防守类关卡且非挂机时，若原地不动且场内仍有足够巡逻怪，则延后刷怪避免站桩无限产怪
-      if (!defensiveWave && !this.farmRun && movedDist < 85 && liveCount >= 8) {
+      if (stationaryWait) {
         this.spawnClock = 2.5;
+      } else if (rushActive) {
+        this.lastPackPlayerPos = { x: p.x, y: p.y };
+        this.spawnClock = boss ? 4.5 : survival ? 2.4 : firstHunt ? 2.8 : 2.6;
+        const count = boss ? 7 : survival ? 24 : firstHunt ? 22 : 24 + Math.floor(this.stage.region / 2) * 4;
+        this.spawnPack(count, { rush: true });
       } else {
         this.lastPackPlayerPos = { x: p.x, y: p.y };
         this.spawnClock = boss ? 6.4 : survival ? 4.2 : firstHunt ? 6.8 : 6.4;
         const count = boss ? 5 : survival ? 14 : firstHunt ? 10 : 12 + Math.floor(this.stage.region / 2) * 3;
-        this.spawnPack(count, { rush: defensiveWave });
+        this.spawnPack(count, { rush: false });
       }
     }
     this.updateEnemies(dt, this.enemyNavBudget);

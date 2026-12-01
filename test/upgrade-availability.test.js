@@ -103,3 +103,26 @@ test("bag dots only mark unworn gear with better base stats; worn gear gets forg
   assert.equal(has("gearItem", weapon.uid), true);
   assert.equal(has("bag"), true);
 });
+
+test("socket dots stay off when a higher-rank pouch gem would break resonance and lower power", () => {
+  const random = seeded(29), p = newProfile("sword", random);
+  p.realm = 4;
+  p.completed = [0, 1, 2, 3, 4, 5];
+  const weapon = makeItem(p, random, 12, { tier: 3, slot: "weapon" });
+  weapon.gems = ["ruby:2", "ruby:2"];
+  const crown = makeItem(p, random, 12, { tier: 4, slot: "crown" });
+  crown.forge = 6;
+  crown.gems = ["jade:2", "jade:1", "jade:1"];
+  const robe = makeItem(p, random, 12, { tier: 4, slot: "robe" });
+  robe.forge = 6;
+  robe.gems = ["amber:2", "amber:2", "amber:2"];
+  p.inventory = [weapon, crown, robe];
+  p.equipped = { weapon: weapon.uid, crown: crown.uid, robe: robe.uid };
+  p.gems = { "amber:2": 1, "amber:1": 1, "jade:1": 2 };
+  const { has } = availability(p);
+  assert.equal(has("socketBest"), false);
+  assert.equal(has("socketGem", crown.uid, "amber:2"), false);
+  assert.equal(has("socket", crown.uid), false);
+  assert.equal(has("workshopSocket"), false);
+});
+

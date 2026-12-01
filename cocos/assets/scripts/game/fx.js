@@ -376,12 +376,67 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
         else forkArc(prims, p.x - 16, p.y - 265, p.x, p.y, g.visualTime, color, '#ffffff', fade);
       }
     } else if (f.type === 'unleash') {
-      const rr = (f.r || 260) * t;
-      ringPrim(prims, p.x, p.y, rr * GROUND.sx, rr * GROUND.sy, color, color + '28', 8 * (1 - t) + 2.5);
-      ringPrim(prims, p.x, p.y, rr * 0.8 * GROUND.sx, rr * 0.8 * GROUND.sy, '#ffffffdd', null, 3.2 * (1 - t) + 1);
-      solid(prims, 'craterBurst', p.x, p.y, rr * 1.4 * GROUND.sx, rr * 1.4 * GROUND.sy, 0, '#ffe394', fade * 0.85, 'ground');
-      flipbook(prims, 'vfxLevelUp', p.x, p.y - 32, Math.max(260, (f.r || 260) * 1.35), t, 0, '#ffcf5c', 1, true);
-      flipbook(prims, 'vfxLevelUp', p.x, p.y - 32, Math.max(240, (f.r || 260) * 1.25), t, 0, '#ffffff', 0.8, false);
+      const style = f.style || g.profile?.classId || 'sword';
+      const accent = style === 'thunder' ? '#b97aff' : style === 'spear' ? '#ff8b2b' : '#26ecff';
+      const coreCol = style === 'thunder' ? '#f0dcff' : style === 'spear' ? '#fff0b8' : '#e6ffff';
+      const ease = 1 - Math.pow(1 - t, 3);
+      const rr = (f.r || 680) * ease;
+      // Full-screen sacred rune array + ground crater + triple expanding shockwaves
+      solid(prims, 'runeSeal', p.x, p.y, Math.min(580, rr * 1.15) * GROUND.sx, Math.min(580, rr * 1.15) * GROUND.sy,
+        t * 1.4, '#ffd86b', Math.min(1, fade * 1.35), 'ground');
+      solid(prims, 'craterBurst', p.x, p.y, rr * 1.15 * GROUND.sx, rr * 1.15 * GROUND.sy,
+        0, '#ffe394', Math.min(1, fade * 1.1), 'ground');
+      ringPrim(prims, p.x, p.y, rr * GROUND.sx, rr * GROUND.sy, accent, accent + '26', 12 * (1 - t) + 3);
+      ringPrim(prims, p.x, p.y, rr * 0.84 * GROUND.sx, rr * 0.84 * GROUND.sy, '#ffffffea', null, 5.5 * (1 - t) + 1.5);
+      ringPrim(prims, p.x, p.y, rr * 0.62 * GROUND.sx, rr * 0.62 * GROUND.sy, '#ffd468dd', null, 4 * (1 - t) + 1);
+      // Central sky pillar + full-screen sunburst + level-up ascent ring
+      solid(prims, 'skyPillar', p.x, p.y - 210, (145 * (1 - t * 0.55)), 520, 0, coreCol, Math.min(1, fade * 1.25));
+      flipbook(prims, 'vfxSunburst', p.x, p.y - 28, 560 * (0.7 + ease * 0.65), t, t * 1.6, '#ffd86b', Math.min(1, fade * 1.3), false);
+      flipbook(prims, 'vfxLevelUp', p.x, p.y - 36, 420, t, 0, '#ffcf5c', 1, true);
+      flipbook(prims, 'vfxLevelUp', p.x, p.y - 36, 390, t, 0, '#ffffff', 0.88, false);
+      flipbook(prims, 'vfxImpact', p.x, p.y - 6, 480 * (0.65 + ease * 0.7), t, 0, accent, 0.95, true, 310 * (0.65 + ease * 0.7));
+      // 8-way radial sword arcs / lightning forks / flame waves
+      for (let i = 0; i < 8; i++) {
+        const a = (i * TAU) / 8 + t * 0.55;
+        const dist = 60 + rr * 0.52;
+        const ox = p.x + Math.cos(a) * dist * GROUND.sx;
+        const oy = p.y - 20 + Math.sin(a) * dist * GROUND.sy;
+        if (style === 'thunder') {
+          forkArc(prims, p.x, p.y - 38, ox, oy, g.visualTime + i * 1.7, '#a55bff', '#ffffff', fade);
+        } else if (style === 'spear') {
+          solid(prims, 'flameArc', ox, oy, 165, 165, a, '#ffffff', Math.min(1, fade * 1.2));
+        } else {
+          solid(prims, 'swordArc', ox, oy, 175, 175, a, '#ffffff', Math.min(1, fade * 1.2));
+        }
+      }
+      if (style === 'spear') {
+        solid(prims, 'flameRing', p.x, p.y, rr * 1.05 * GROUND.sx, rr * 1.05 * GROUND.sy, 0, '#ffffff', Math.min(1, fade * 1.2), 'ground');
+      }
+    } else if (f.type === 'unleashStrike') {
+      const style = f.style || g.profile?.classId || 'sword';
+      const delay = f.delay || 0;
+      const elapsed = (f.max || 0.72) - f.life;
+      if (elapsed < delay) continue;
+      const u = clamp((elapsed - delay) / Math.max(0.05, (f.max || 0.72) - delay), 0, 1);
+      const uf = 1 - u;
+      const rx = (f.r || 125) * GROUND.sx, ry = (f.r || 125) * GROUND.sy;
+      solid(prims, 'craterBurst', p.x, p.y, rx * (1.2 + u * 0.5), ry * (1.2 + u * 0.5), 0, '#ffe8a8', uf * 0.9, 'ground');
+      if (style === 'thunder') {
+        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 44, rx * 2.7, u, 0, '#c082ff', 1, true);
+        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 44, rx * 2.5, u, 0, '#ffffff', 0.85, false);
+        forkArc(prims, p.x - 18, p.y - 290, p.x, p.y, g.visualTime + (f.angle || 0), '#ac64ff', '#ffffff', uf);
+      } else if (style === 'spear') {
+        solid(prims, 'flameRing', p.x, p.y, rx * 1.9, ry * 1.9, 0, '#ffffff', uf * 0.95, 'ground');
+        flipbook(prims, 'vfxFireBurst', p.x, p.y - 24, rx * 2.4, u, 0, '#ffffff', 1, true);
+        flipbook(prims, 'vfxImpact', p.x, p.y - 4, rx * 2.2, u, 0, '#ff983c', 1, true, ry * 2.2);
+      } else {
+        const dropY = p.y - 36 - Math.max(0, 1 - u * 4.5) * 240;
+        solid(prims, 'skyPillar', p.x, p.y - 145, 78 * (1 - u * 0.55), 310, 0, '#d8fbff', uf * 0.95);
+        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 38, rx * 2.4, u, 0, '#3be2ff', 1, true);
+        flipbook(prims, 'vfxImpact', p.x, p.y - 4, rx * 2.1, u, 0, '#ffd878', 0.95, true, ry * 2.1);
+        blade(prims, p.x, dropY, 124, Math.PI / 2, uf);
+      }
+      flipbook(prims, 'vfxSparks', p.x, p.y - 22, rx * 2.1, u, f.angle || 0, '#ffe89c', 0.95, false);
     } else {
       ringPrim(prims, p.x, p.y, (f.r || 60) * (0.5 + t) * GROUND.sx, (f.r || 60) * (0.5 + t) * GROUND.sy, color, color + '18', 3.4 * (1 - t) + 1);
     }

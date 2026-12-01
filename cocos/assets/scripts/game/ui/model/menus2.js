@@ -346,7 +346,7 @@ export function forgeModel(g, ui) {
     gems: keys.slice(ui.page * 6, ui.page * 6 + 6).map((key, i) => {
       const [type, rank] = key.split(":"), gem = GEM_TYPES[type];
       return {
-        i, x: 24 + (i % 2) * 197, y: 440 + Math.floor(i / 2) * 56,
+        i, x: 24 + (i % 2) * 197, y: 444 + Math.floor(i / 2) * 52,
         selected: key === ui.selectedGem, color: gem.color, rank: +rank,
         title: `${gem.name} ${rank}阶 ×${p.gems[key]}`,
         sub: `${gem.label} +${statText(gem.stat, gem.base * 1.8 ** (+rank - 1))}`,

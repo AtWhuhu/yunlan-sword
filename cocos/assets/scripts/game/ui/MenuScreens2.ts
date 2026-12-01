@@ -54,28 +54,41 @@ class Row {
     this.bg = new UiSprite(l.spr, skin.plate.frame, { sliced: true }); this.bg.place(x, y, w, h);
     let tx = x + 15;
     if (iconSize) { this.icon = new UiIcon(l.ico, skin, assets, iconSize); this.icon.node.setPosition(x + 27, -(y + h / 2)); tx = x + 55; }
-    this.title = label(l.lab, fonts, 14, CI, 'left', true); this.title.place(tx, y + 19);
-    this.sub = label(l.lab, fonts, 10, CM); this.sub.place(tx, y + h - 16);
-    this.sub2 = label(l.lab, fonts, 9, CM); this.sub2.place(tx, y + h - 2);
+    this.title = label(l.lab, fonts, 14, CI, 'left', true); this.title.place(tx, y + 18);
+    this.sub = label(l.lab, fonts, 10, CM); this.sub.place(tx, y + 37);
+    this.sub2 = label(l.lab, fonts, 10, CG); this.sub2.place(tx, y + 52);
     this.letter = label(l.lab, fonts, 12, CI, 'center'); this.letter.place(x + 26, y + h / 2); this.letter.node.active = false;
     this.skin = skin;
     this.btn = new UiButton(l.spr, skin, fonts, `${idBase}Btn`, { x: x + w - 94, y: y + h / 2 - 15, w: 82, h: 30 }, { labelParent: l.lab, hitParent: l.hit });
     this.hit = new HitArea(l.hit, ui, idBase, { x, y, w: w - 100, h }, () => {});
+    this.tx = tx;
   }
+  private tx: number;
   set(m: any | null) {
     const on = !!m;
     this.bg.node.active = on;
-    [this.title, this.sub, this.sub2].forEach((s) => (s.node.active = on));
+    const hasSub2 = !!(on && m.sub2);
+    this.title.node.active = on;
+    this.sub.node.active = on;
+    this.sub2.node.active = hasSub2;
     if (this.icon) this.icon.node.active = on && !!m.icon;
     this.letter.node.active = on && !!m.letter;
     this.btn.setActive(on && !!m.btn);
     this.hit.node.active = !!m?.tap;
     this.hit.action = m?.tap || (() => {});
     if (!m) return;
+    if (hasSub2) {
+      this.title.place(this.tx, this.y + 15);
+      this.sub.place(this.tx, this.y + 34);
+      this.sub2.place(this.tx, this.y + 51);
+    } else {
+      this.title.place(this.tx, this.y + Math.round(this.h * 0.34));
+      this.sub.place(this.tx, this.y + Math.round(this.h * 0.70));
+    }
     this.bg.tint(m.fill || '#faf0db'); (this.bg as any).edge?.(m.edge);
     if (m.color) this.title.set(m.title ?? '', m.color); else this.title.set(m.title ?? '');
     this.sub.set(m.sub ?? '');
-    this.sub2.set(m.sub2 ?? '');
+    if (hasSub2) this.sub2.set(m.sub2 ?? '', m.sub2Color || CG);
     if (m.letter) this.letter.set(m.letter);
     if (this.icon && m.icon) this.icon.set(m.icon.slot || 'gem', m.iconSize || 30, m.icon.slot === 'gem' ? m.color : '#ffffff', m.icon.tier ?? null);
     if (m.btn) {
@@ -86,11 +99,17 @@ class Row {
 }
 
 class PagerB {
-  prev: UiButton; next: UiButton; l: UiLabel;
+  prev: UiButton; next: UiButton; l: UiLabel; private px: number;
   constructor(l: Grp, skin: UiSkin, fonts: any, y: number, x = 307) {
+    this.px = x;
     this.prev = new UiButton(l.spr, skin, fonts, 'pgPrev', { x, y, w: 25, h: 26 }, { labelParent: l.lab, hitParent: l.hit });
     this.next = new UiButton(l.spr, skin, fonts, 'pgNext', { x: x + 78, y, w: 25, h: 26 }, { labelParent: l.lab, hitParent: l.hit });
     this.l = label(l.lab, fonts, 10, '#6b513a', 'center'); this.l.place(x + 52, y + 13);
+  }
+  moveY(y: number) {
+    this.prev.moveTo(this.px + 12.5, y + 13);
+    this.next.moveTo(this.px + 78 + 12.5, y + 13);
+    this.l.place(this.px + 52, y + 13);
   }
   set(page: number, pages: number, prevTap: any, nextTap: any, skin: UiSkin) {
     const on = pages > 1;
@@ -412,37 +431,37 @@ export class ForgeScreen {
     this.cost2 = label(lab, fonts, 13, CM); this.cost2.place(231, 618);
     this.forgeB = new UiButton(spr, skin, fonts, 'forgeNow', { x: 23, y: 669, w: 386, h: 49 }, { labelParent: lab, hitParent: hit });
     this.forgeNote = label(lab, fonts, 10, CM, 'center'); this.forgeNote.place(216, 646);
-    // socket tab: equipped item preview + centered framed gem-socket pedestals + non-overlapping empty hint
-    this.sockItemBg = new UiSprite(spr, skin.plate.frame, { sliced: true }); this.sockItemBg.place(24, 282, 384, 58);
-    this.sockItemIcon = new UiIcon(ico, skin, assets, 42); this.sockItemIcon.node.setPosition(56, -311);
-    this.sockItemName = label(lab, fonts, 16, CI, 'left', true); this.sockItemName.place(88, 301);
-    this.sockItemSub = label(lab, fonts, 11, CM); this.sockItemSub.place(88, 323);
+    // socket tab: equipped item preview + centered framed gem-socket pedestals + non-overlapping gem grid
+    this.sockItemBg = new UiSprite(spr, skin.plate.frame, { sliced: true }); this.sockItemBg.place(24, 278, 384, 54);
+    this.sockItemIcon = new UiIcon(ico, skin, assets, 40); this.sockItemIcon.node.setPosition(54, -305);
+    this.sockItemName = label(lab, fonts, 16, CI, 'left', true); this.sockItemName.place(86, 296);
+    this.sockItemSub = label(lab, fonts, 11, CM); this.sockItemSub.place(86, 316);
     for (let i = 0; i < 3; i++) {
       const x = 44 + i * 120;
-      const bg = new UiSprite(spr, skin.plate.frame, { sliced: true }); bg.place(x, 358, 104, 88);
-      const well = new UiSprite(spr, skin.circle.frame, { color: '#e6d3ae' }); well.place(x + 52, 392, 44, 44, .5, .5);
-      const rim = new UiSprite(spr, skin.circleLine.frame, { color: '#8f6c3e' }); rim.place(x + 52, 392, 46, 46, .5, .5);
-      const ic = new UiIcon(ico, skin, assets, 30); ic.node.setPosition(x + 52, -392);
+      const bg = new UiSprite(spr, skin.plate.frame, { sliced: true }); bg.place(x, 344, 104, 82);
+      const well = new UiSprite(spr, skin.circle.frame, { color: '#e6d3ae' }); well.place(x + 52, 375, 42, 42, .5, .5);
+      const rim = new UiSprite(spr, skin.circleLine.frame, { color: '#8f6c3e' }); rim.place(x + 52, 375, 44, 44, .5, .5);
+      const ic = new UiIcon(ico, skin, assets, 28); ic.node.setPosition(x + 52, -375);
       const fx = new UiSprite(ico, skin.circle.frame, { color: '#ffffff' });
-      fx.place(x + 52, 392, 118, 118, .5, .5); fx.node.active = false;
-      const l = label(lab, fonts, 10, CM, 'center'); l.place(x + 52, 431);
-      const ha = new HitArea(hit, ui, `gemSlot${i}`, { x, y: 358, w: 104, h: 88 }, () => {});
+      fx.place(x + 52, 375, 112, 112, .5, .5); fx.node.active = false;
+      const l = label(lab, fonts, 10, CM, 'center'); l.place(x + 52, 412);
+      const ha = new HitArea(hit, ui, `gemSlot${i}`, { x, y: 344, w: 104, h: 82 }, () => {});
       this.slots.push({ bg, well, rim, ic, l, hit: ha, fx });
     }
-    this.sockEmptyBg = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); this.sockEmptyBg.place(48, 472, 336, 40);
-    this.sockEmptyL = label(lab, fonts, 12, CM, 'center'); this.sockEmptyL.place(216, 492);
+    this.sockEmptyBg = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); this.sockEmptyBg.place(48, 468, 336, 42);
+    this.sockEmptyL = label(lab, fonts, 12, CM, 'center'); this.sockEmptyL.place(216, 489);
     for (let i = 0; i < 6; i++) {
-      const bg = new UiSprite(spr, skin.rr.frame, { sliced: true }); bg.place(0, 0, 188, 47);
+      const bg = new UiSprite(spr, skin.rr.frame, { sliced: true }); bg.place(0, 0, 188, 46);
       const ic = new UiIcon(ico, skin, assets, 22);
       const t = label(lab, fonts, 11, CI); const s = label(lab, fonts, 10, CM);
       const dot = new UiSprite(spr, skin.circle.frame, { color: '#c84b27' }); dot.place(0, 0, 8, 8); dot.node.active = false;
-      const ha = new HitArea(hit, ui, `sockGem${i}`, { x: 0, y: 0, w: 188, h: 47 }, () => {});
+      const ha = new HitArea(hit, ui, `sockGem${i}`, { x: 0, y: 0, w: 188, h: 46 }, () => {});
       this.gemSel.push({ bg, ic, t, s, hit: ha, dot });
     }
-    this.sockHint = label(lab, fonts, 10, CG, 'center'); this.sockHint.place(216, 648);
-    this.sockNote = label(lab, fonts, 10, CM, 'center'); this.sockNote.place(216, 666);
-    this.sockB = new UiButton(spr, skin, fonts, 'socketNow', { x: 64, y: 681, w: 148, h: 38 }, { labelParent: lab, hitParent: hit });
-    this.sockBest = new UiButton(spr, skin, fonts, 'socketBest', { x: 220, y: 681, w: 148, h: 38 }, { labelParent: lab, hitParent: hit });
+    this.sockHint = label(lab, fonts, 10, CG, 'center'); this.sockHint.place(216, 638);
+    this.sockNote = label(lab, fonts, 10, CM, 'center'); this.sockNote.place(216, 656);
+    this.sockB = new UiButton(spr, skin, fonts, 'socketNow', { x: 42, y: 674, w: 164, h: 38 }, { labelParent: lab, hitParent: hit });
+    this.sockBest = new UiButton(spr, skin, fonts, 'socketBest', { x: 226, y: 674, w: 164, h: 38 }, { labelParent: lab, hitParent: hit });
   }
   update(m: any, ui: any) {
     this.shell.update(m.shell, ui.contentOffset());
@@ -480,8 +499,9 @@ export class ForgeScreen {
       b.setActive(!!r);
       if (r) { b.set({ label: r.label, kind: r.selected ? 'selected' : 'secondary', upgrade: r.dot, skin: this.skin }); (b as any).handler = r.tap; }
     });
-    // gems + socket pager share one pager; show whichever tab needs it
+    // gems + socket pager share one pager; keep socket pager above the bottom action buttons
     const pg = mm || m.gems || m.socket;
+    this.pager.moveY(m.socket ? 602 : 701);
     this.pager.set(pg ? pg.page : 0, pg ? pg.pages : 0, pg?.prevTap, pg?.nextTap, this.skin);
     // gem merge rows
     this.gemRows.forEach((r, i) => {
@@ -598,13 +618,13 @@ export class ForgeScreen {
       }
       this.lastSlotSigs[i] = sig;
       const sx = slotStartX + i * (slotW + slotGap);
-      w.bg.place(sx, 358, slotW, 88);
-      w.well.place(sx + 52, 392, 44, 44, .5, .5);
+      w.bg.place(sx, 344, slotW, 82);
+      w.well.place(sx + 52, 375, 42, 42, .5, .5);
       w.well.tint(s.rank ? '#fff6e0' : '#e4d0aa');
-      w.rim.place(sx + 52, 392, 46, 46, .5, .5);
+      w.rim.place(sx + 52, 375, 44, 44, .5, .5);
       w.rim.tint(s.rank ? s.color : '#8f6c3e');
-      w.ic.node.setPosition(sx + 52, -392);
-      w.ic.set('gem', 30, s.color, s.rank ? Math.min(5, s.rank - 1) : -1);
+      w.ic.node.setPosition(sx + 52, -375);
+      w.ic.set('gem', 28, s.color, s.rank ? Math.min(5, s.rank - 1) : -1);
       if (this.slotFxStart[i] > 0) {
         const dt = (performance.now() - this.slotFxStart[i]) / 520;
         const starSheet = this.fxAssets?.vfxStarPop;
@@ -612,7 +632,7 @@ export class ForgeScreen {
           const idx = Math.min(63, Math.floor(dt * 64));
           const cell = starSheet.width / 8;
           w.fx.s.spriteFrame = frameFor(starSheet, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
-          w.fx.place(sx + 52, 392, 118, 118, .5, .5);
+          w.fx.place(sx + 52, 375, 112, 112, .5, .5);
           w.fx.tint(s.color || '#ffe89c', Math.min(1, (1 - dt) * 1.4));
           w.fx.node.active = true;
         } else {
@@ -622,10 +642,10 @@ export class ForgeScreen {
       } else {
         w.fx.node.active = false;
       }
-      w.l.place(sx + 52, 431);
+      w.l.place(sx + 52, 412);
       w.l.set(s.label, s.rank ? s.color : CM);
-      w.hit.entry.x = sx; w.hit.entry.y = 358;
-      w.hit.node.setPosition(sx + 52, -(358 + 44), 0);
+      w.hit.entry.x = sx; w.hit.entry.y = 344;
+      w.hit.node.setPosition(sx + 52, -(344 + 41), 0);
       w.hit.action = s.tap || (() => {});
     });
     this.lastSlotItem = curSlotItem;
@@ -634,13 +654,13 @@ export class ForgeScreen {
       w.bg.node.active = w.ic.node.active = w.t.node.active = w.s.node.active = !!s;
       w.dot.node.active = !!s?.dot;
       if (!s) { w.hit.action = () => {}; return; }
-      w.bg.place(s.x, s.y, 188, 47); w.bg.tint(s.selected ? '#f0dfbd' : '#faf0db');
+      w.bg.place(s.x, s.y, 188, 46); w.bg.tint(s.selected ? '#f0dfbd' : '#faf0db');
       w.ic.node.setPosition(s.x + 22, -(s.y + 23)); w.ic.set('gem', 22, s.color, Math.min(5, s.rank - 1));
       w.t.place(s.x + 42, s.y + 15); w.t.set(s.title, s.color);
       w.s.place(s.x + 42, s.y + 33); w.s.set(s.sub);
-      w.dot.place(s.x + 180, s.y + 3, 8, 8);
+      w.dot.place(s.x + 178, s.y + 4, 8, 8);
       w.hit.entry.x = s.x; w.hit.entry.y = s.y;
-      w.hit.node.setPosition(s.x + 94, -(s.y + 23.5), 0);
+      w.hit.node.setPosition(s.x + 94, -(s.y + 23), 0);
       w.hit.action = s.tap;
     });
     const sockEmpty = sm?.empty;
