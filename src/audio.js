@@ -97,22 +97,22 @@ export class AudioMixer {
       this.playScream("die-boss", event.boss ? 0.56 : 0.42, 2);
       return;
     }
-    // 5 种妖物声线轮转且保证相邻两声不重复，配合错峰延迟形成此起彼伏的群怪惨叫浪潮
+    // Cycle through 5 bubble-pop/cloud-poof variants without repeating back-to-back.
     let variant = (this.screamCursor + (event.skin || 0)) % 5;
     if (variant === this.lastScreamVariant) variant = (variant + 1) % 5;
     this.lastScreamVariant = variant;
     this.screamCursor++;
     const key = `die-${variant + 1}`;
-    const stagger = 65 + ((this.screamCursor * 29) % 55);
+    const stagger = 48 + ((this.screamCursor * 23) % 36);
     if (now >= this.screamNextAt) {
       this.screamNextAt = now + stagger;
-      this.playScream(key, 0.36, 2);
+      this.playScream(key, 0.42, 2);
       return;
     }
     const delay = this.screamNextAt - now;
-    if (delay > 480) return;
+    if (delay > 360) return;
     this.screamNextAt += stagger;
-    const vol = Math.max(0.21, 0.36 - Math.floor(delay / 95) * 0.035);
+    const vol = Math.max(0.24, 0.42 - Math.floor(delay / 85) * 0.04);
     let timerId = null;
     timerId = this.schedule(() => {
       this.screamTimers.delete(timerId);
@@ -177,7 +177,7 @@ export class AudioMixer {
     if (!key) return;
     const now = this.now(),
       gap = {
-        impact: 65, crit: 75, swing: 180, crunch: 95, "pack-clear": 220,
+        impact: 55, crit: 65, swing: 170, crunch: 85, "pack-clear": 220,
         click: 45, tab: 60, panel: 80, error: 140, warn: 450,
         parry: 120, breakthrough: 200, reward: 160, defeat: 300,
       }[key] ?? 90;
@@ -190,14 +190,14 @@ export class AudioMixer {
       audio.src = `${this.prefix}sfx-${key}.mp3`;
       audio.loop = false;
       audio.volume = {
-        swing: 0.16, click: 0.22, tab: 0.24, panel: 0.26, error: 0.28, warn: 0.28,
-        coin: 0.34, gem: 0.40, crit: 0.40, card: 0.42, upgrade: 0.42, defeat: 0.44,
+        swing: 0.18, click: 0.22, tab: 0.24, panel: 0.26, error: 0.28, warn: 0.28,
+        coin: 0.34, gem: 0.40, impact: 0.42, crit: 0.48, card: 0.42, upgrade: 0.42, defeat: 0.44,
         combo: 0.45, skill: 0.45, reward: 0.46, parry: 0.48, evolve: 0.55, breakthrough: 0.55,
-      }[key] ?? 0.35;
+      }[key] ?? 0.36;
       this.pool.set(poolKey, audio);
     }
     const audio = this.pool.get(poolKey);
-    if (key === "crunch") audio.volume = Math.min(0.42, 0.19 + 0.03 * event.count);
+    if (key === "crunch") audio.volume = Math.min(0.48, 0.24 + 0.03 * event.count);
     try {
       if (audio.seek) audio.seek(0);
       else audio.currentTime = 0;

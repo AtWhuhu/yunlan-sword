@@ -218,6 +218,45 @@ export function capList(arr, max) {
   return arr && arr.length > max ? arr.slice(arr.length - max) : (arr || []);
 }
 
+// Q-style fluffy cloud pop: central puff swells then bursts into scattering cloudlets + bubble droplets.
+function cloudBurst(list, x, y, r, t, seed = 0, tint = '#ffffff') {
+  const ease = 1 - Math.pow(1 - t, 3);
+  const cy = y - 16 - ease * 10;
+  // Phase 1: compact central cloud ball swells quickly then pops open
+  if (t < 0.36) {
+    const u = t / 0.36;
+    const sz = r * (0.68 + u * 0.72);
+    solid(list, 'cloudPuff', x, cy, sz * 1.15, sz * 0.92, 0, tint, (1 - u * 0.85) * 0.96);
+  }
+  // Phase 2: 6 fluffy cloudlets scatter radially outward and shrink cleanly away
+  if (t > 0.04) {
+    const u = clamp((t - 0.04) / 0.96, 0, 1);
+    const out = 1 - Math.pow(1 - u, 2.4);
+    const sizeEnv = u < 0.25 ? 0.55 + (u / 0.25) * 0.45 : Math.max(0.05, 1 - (u - 0.25) / 0.75);
+    const alpha = Math.max(0, (1 - u * u) * 0.92);
+    for (let i = 0; i < 6; i++) {
+      const a = seed + (i * TAU) / 6 + (i % 2 ? 0.18 : -0.14);
+      const dist = r * (0.22 + out * (0.85 + (i % 3) * 0.16));
+      const px = x + Math.cos(a) * dist;
+      const py = cy + Math.sin(a) * dist * 0.72 - out * (8 + (i % 2) * 8);
+      const sz = r * (0.48 + (i % 2) * 0.14) * sizeEnv;
+      solid(list, 'cloudPuff', px, py, sz * 1.12, sz * 0.9, (i % 2 ? 0.15 : -0.15) * out, tint, alpha);
+    }
+    // 3 tiny soap-bubble droplets popping outward on the leading edge
+    if (u < 0.72) {
+      const ba = (1 - u / 0.72) * 0.88;
+      for (let i = 0; i < 3; i++) {
+        const a = seed + 0.52 + (i * TAU) / 3;
+        const dist = r * (0.45 + out * 1.25);
+        const bx = x + Math.cos(a) * dist;
+        const by = cy + Math.sin(a) * dist * 0.72 - out * 14;
+        const bs = Math.max(3, r * 0.16 * (1 - u * 0.6));
+        solid(list, 'disc', bx, by, bs, bs, 0, '#fffef8', ba);
+      }
+    }
+  }
+}
+
 // Main per-frame entry: returns {prims, rings, texts} in canvas space.
 export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena = false) {
   /** @type {FxPrimitive[]} */
@@ -236,25 +275,26 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       continue;
     }
     if (f.type === 'hitSlash') {
-      const s = (f.r || 28) * (0.78 + t * 0.22);
+      const s = (f.r || 28) * (0.82 + t * 0.28);
       const ang = f.angle || 0;
-      solid(prims, 'impactSlash', p.x, p.y - 20, s * 0.72, s * 0.72, ang, f.crit ? '#ffe282' : '#ffffff', Math.min(1, fade * 1.15));
+      // Crisp physical contact pop ring + directional slash spark
+      const ringR = s * (0.45 + t * 0.65);
+      prim(prims, 'ring', p.x, p.y - 20, ringR * 2, ringR * 1.45, 0, f.crit ? '#ffe17a' : '#fff6de', Math.min(1, fade * 1.1));
+      solid(prims, 'impactSlash', p.x, p.y - 20, s * 0.88, s * 0.88, ang, f.crit ? '#ffe282' : '#ffffff', Math.min(1, fade * 1.25));
       if (f.crit) {
-        flipbook(prims, 'vfxCross', p.x, p.y - 22, s * 0.85, t, ang, '#ffe074', 0.9, false);
-        flipbook(prims, 'vfxSparks', p.x, p.y - 18, s * 1.05, t, ang * 0.5, '#ffcf54', 0.9, false);
+        flipbook(prims, 'vfxCross', p.x, p.y - 22, s * 0.95, t, ang, '#ffe074', 0.95, false);
+        flipbook(prims, 'vfxSparks', p.x, p.y - 18, s * 1.15, t, ang * 0.5, '#ffcf54', 0.95, false);
       }
       continue;
     }
     if (f.type === 'killBurst') {
-      const r = (f.r || 36) * (0.85 + t * 0.45);
+      const r = (f.r || 34) * (0.9 + t * 0.3);
+      cloudBurst(prims, p.x, p.y, f.elite ? r * 0.95 : r * 1.15, t, (f.x * 0.03 + f.y * 0.02) % TAU, f.elite ? '#fff2cc' : '#ffffff');
       if (f.elite) {
         flipbook(prims, 'vfxImpact', p.x, p.y - 10, r * 1.4, t, 0, '#ffaa3b', 0.92, true, r * 0.9);
         flipbook(prims, 'vfxSparks', p.x, p.y - 20, r * 1.35, t, 0, '#ffe48a', 0.95, false);
         solid(prims, 'impactSlash', p.x, p.y - 18, r * 1.2, r * 1.2, t * 2.5, '#ffcf66', fade * 0.95);
         flipbook(prims, 'vfxFireBurst', p.x, p.y - 26, r * 1.8, t, 0, '#ffae42', 1, true);
-      } else {
-        // Normal mob death: compact spark pop only, never a full skill shockwave
-        flipbook(prims, 'vfxSparks', p.x, p.y - 18, r * 1.05, t, 0, '#d8fffa', 0.82, false);
       }
       continue;
     }
@@ -625,6 +665,18 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       starFlare(prims, p.x, p.y, s.width * .55, angle, '#ffae55', 1);
     } else
       blade(prims, p.x, p.y, (s.boosted ? 1.5 : 1.06) * 43, angle, 1);
+  }
+  // Dying enemies pop into a little scattering cloud as their corpse vanishes.
+  if (g.corpses && g.corpses.length) {
+    for (const c of capList(g.corpses, 12)) {
+      const maxLife = c.max || 0.48;
+      const age = clamp(1 - c.life / maxLife, 0, 1);
+      if (age < 0.28) continue;
+      const cp = pos(c.x, c.y, Math.max(0, c.z || 0));
+      const u = clamp((age - 0.28) / 0.72, 0, 1);
+      const r = c.boss ? 68 : c.elite ? 46 : 30;
+      cloudBurst(prims, cp.x, cp.y, r, u, ((c.id || 1) * 1.37) % TAU, c.boss ? '#fff1c8' : '#ffffff');
+    }
   }
   // particles — capped so burst floods cannot flood the sprite pool.
   for (const particle of capList(g.particles, MAX_PARTICLES)) {

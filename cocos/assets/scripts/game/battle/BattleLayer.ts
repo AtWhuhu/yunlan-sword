@@ -800,10 +800,7 @@ export class BattleLayer {
     this.now = g.visualTime;
     const vh = viewportHeight;
     const camera = this.viewCamera(g, vh);
-    const shakeOn = g.profile?.settings?.shake && g.shake > 0;
-    const sx = shakeOn ? (Math.sin(g.visualTime * 118) * 0.72 + Math.cos(g.visualTime * 211) * 0.28) * g.shake * 28 : 0;
-    const sy = shakeOn ? (Math.cos(g.visualTime * 97) * 0.72 + Math.sin(g.visualTime * 179) * 0.28) * g.shake * 18 : 0;
-    this.node.setPosition(-W / 2 + sx, vh / 2 + sy);
+    this.node.setPosition(-W / 2, vh / 2);
     const pos = (x: number, y: number, z = 0) => {
       const p = project(x, y, z, camera);
       p.y += vh / 2 - GROUND.y;

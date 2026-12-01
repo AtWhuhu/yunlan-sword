@@ -1065,17 +1065,17 @@ export class Game {
       for (const f of this.effects) {
         if (f.type === "killBurst" && !f.elite) {
           count++;
-          if (Math.hypot(f.x - e.x, f.y - e.y) < 75) return;
+          if (Math.hypot(f.x - e.x, f.y - e.y) < 40) return;
         }
       }
-      if (count >= 2) return;
+      if (count >= 3) return;
     }
     this.effect("killBurst", e.x, e.y, {
-      r: e.boss ? 115 : e.elite ? 70 : 26,
+      r: e.boss ? 115 : e.elite ? 70 : 30,
       elite: !!(e.elite || e.boss),
       color: e.boss ? "#ffdf9d" : this.cls.color,
-      life: e.boss ? 0.42 : e.elite ? 0.30 : 0.22,
-      max: e.boss ? 0.42 : e.elite ? 0.30 : 0.22,
+      life: e.boss ? 0.44 : e.elite ? 0.34 : 0.30,
+      max: e.boss ? 0.44 : e.elite ? 0.34 : 0.30,
     });
   }
   floating(text, x, y, color = "#fff5d0", large = false, channel = null, priority = 0) {
@@ -1959,21 +1959,21 @@ export class Game {
       damage = Math.min(damage, Math.max(0, e.hp - e.maxHP * 0.48));
     if (mark && damage > 0) e.sealMarked = true;
     e.hp -= damage;
-    e.flash = 0.14;
-    e.hitPop = crit ? 0.18 : 0.12;
+    e.flash = 0.16;
+    e.hitPop = crit ? 0.22 : 0.16;
     this.combatTimer = 5;
     this.hasEngaged = true;
     const hitAngle = angle ?? Math.atan2(e.y - this.player.y, e.x - this.player.x);
     e.lastHitAngle = hitAngle;
     if (!e.boss) {
-      const push = e.elite ? 3 : 9;
+      const push = e.elite ? 4 : 11;
       const x = e.x + Math.cos(hitAngle) * push,
         y = e.y + Math.sin(hitAngle) * push;
       if (canStand(this.world, x, y)) {
         e.x = x;
         e.y = y;
       }
-      const impulse = e.elite ? 75 : crit ? 225 : 145;
+      const impulse = e.elite ? 95 : crit ? 275 : 195;
       e.kbX = (e.kbX || 0) * 0.35 + Math.cos(hitAngle) * impulse;
       e.kbY = (e.kbY || 0) * 0.35 + Math.sin(hitAngle) * impulse;
     }
@@ -1995,11 +1995,11 @@ export class Game {
       if (hitSlashCount < 2 && !crowded)
         this.effect("hitSlash", e.x, e.y, {
           angle: hitAngle,
-          r: crit ? 38 : 24,
+          r: crit ? 38 : 26,
           crit,
           color: crit ? "#ffd97d" : this.cls.color,
-          life: crit ? 0.2 : 0.14,
-          max: crit ? 0.2 : 0.14,
+          life: crit ? 0.2 : 0.15,
+          max: crit ? 0.2 : 0.15,
         });
     }
     if (this.stats.leech)
@@ -2009,8 +2009,7 @@ export class Game {
           Math.min(damage * this.stats.leech, this.stats.hp * 0.012),
       );
     if (crit) {
-      this.hitstop = Math.max(this.hitstop, 0.028);
-      this.shake = Math.max(this.shake, 0.095);
+      this.hitstop = Math.max(this.hitstop, 0.03);
     }
     this.emit("impact", { crit });
     if (shard && this.random() < this.boonFx.shardChance) {
@@ -3544,6 +3543,14 @@ export class Game {
           "circle", 0.4, e.boss ? { bossId: e.id, warning: "近身横扫" } : {},
         );
       }
+      // Soft body-to-body collision keeps enemies physically tangible instead of clipping through the hero.
+      const hd = range(e, this.player);
+      const minHeroGap = (e.radius || 18) + 12;
+      if (hd < minHeroGap) {
+        const ang = hd > 0.5 ? Math.atan2(e.y - this.player.y, e.x - this.player.x) : this.facing;
+        const push = (minHeroGap - hd) * Math.min(1, dt * 12);
+        moveBody(this.world, e, Math.cos(ang) * push, Math.sin(ang) * push);
+      }
       // A light separation keeps a crowd readable without expensive world physics.
       if (this.stage.region === 0) continue;
       for (const other of this.enemies)
@@ -3827,7 +3834,10 @@ export class Game {
       pending?.kind === "offline" &&
       Date.now() - pending.startAt >= pending.seconds * 1000
     ) this.settleFarming();
-    if (!this.active) return;
+    if (!this.active) {
+      this.shake = 0;
+      return;
+    }
     if (this.boonCooldown > 0) this.boonCooldown = Math.max(0, this.boonCooldown - dt);
     if (this.farmRun && !updateFarming(this, dt)) return;
     this.profile.played += dt;

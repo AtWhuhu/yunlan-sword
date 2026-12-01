@@ -333,4 +333,15 @@ test('mass deathBursts cap rendered ripples at 2 and chained lightning skips per
   assert.equal(prims.filter(p => p.tex === 'ring' && p.y === burstY).length, 4, 'at most 2 deathBurst shockRings rendered');
 });
 
+test('slain enemies emit Q-style cloudPuff scatter on killBurst and corpse dissipation', () => {
+  const g = game({
+    effects: [{ type: 'killBurst', x: 100, y: 120, r: 30, elite: false, life: 0.22, max: 0.30 }],
+    corpses: [{ id: 7, x: 180, y: 140, z: 12, hp: 0, life: 0.16, max: 0.48 }],
+  });
+  const { prims } = describeFx(g, pos, GROUND, QUALITY, () => 1, 432, true);
+  const clouds = prims.filter(p => p.tex === 'cloudPuff');
+  assert.ok(clouds.length >= 12, `expected scattering cloudPuff lobes from killBurst + corpse, got ${clouds.length}`);
+});
+
+
 

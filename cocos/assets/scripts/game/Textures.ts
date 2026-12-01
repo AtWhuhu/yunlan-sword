@@ -78,6 +78,30 @@ const SHAPES: [string, number, number, Fill][] = [
       * (1 - smooth(0.55, 1.0, r2));
     return [255, 255, 255, Math.round(255 * Math.min(1, falloff))];
   }],
+  // Fluffy Q-style Xianxia cloud puff with soft cream-shaded body and crisp outline
+  ['cloudPuff', 128, 128, (u, v) => {
+    const x = (u - 0.5) * 2, y = (v - 0.5) * 2;
+    const lobes = [
+      [0.0, -0.14, 0.56],
+      [-0.42, 0.08, 0.44],
+      [0.42, 0.08, 0.44],
+      [0.0, 0.22, 0.48],
+    ];
+    let d = 9;
+    for (const [cx, cy, rad] of lobes) {
+      const ld = Math.hypot(x - cx, y - cy) - rad;
+      if (ld < d) d = ld;
+    }
+    const alpha = 1 - smooth(-0.04, 0.09, d);
+    if (alpha <= 0.005) return [255, 255, 255, 0];
+    // Warm ivory top fading gently to soft cloud-gray underside + subtle rim
+    const shade = Math.max(0, Math.min(1, (y + 0.65) * 0.62));
+    const rim = smooth(-0.14, 0.02, d);
+    const r = Math.round(255 - shade * 18 - rim * 22);
+    const g = Math.round(253 - shade * 20 - rim * 24);
+    const b = Math.round(248 - shade * 14 - rim * 18);
+    return [r, g, b, Math.round(255 * alpha)];
+  }],
   ['ring', 256, 256, (u, v) => {
     const r = Math.hypot(u - 0.5, v - 0.5) * 2;
     const edge = smooth(0.93, 0.97, r) * (1 - smooth(0.99, 1.0, r));

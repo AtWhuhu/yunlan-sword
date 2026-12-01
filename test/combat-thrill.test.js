@@ -223,6 +223,13 @@ test("spawn waves escalate density and frequency over in-stage time and spawn in
   // All late-wave mobs spawn well beyond close-range ring distance
   const avgDist = g.enemies.reduce((s, e) => s + range(e, g.player), 0) / g.enemies.length;
   assert.ok(avgDist >= 300, `expected clusters farther from player, avgDist=${avgDist.toFixed(1)}`);
+
+  // Opening a menu (uiPaused) clears residual shake immediately
+  g.shake = 0.5;
+  g.uiPaused = true;
+  g.update(0.05);
+  assert.equal(g.shake, 0);
 });
+
 
 

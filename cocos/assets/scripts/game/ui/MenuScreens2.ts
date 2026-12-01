@@ -74,8 +74,9 @@ class Row {
     if (this.icon) this.icon.node.active = on && !!m.icon;
     this.letter.node.active = on && !!m.letter;
     this.btn.setActive(on && !!m.btn);
-    this.hit.node.active = !!m?.tap;
-    this.hit.action = m?.tap || (() => {});
+    const rowAction = on ? (m.rowTap || (!m.btn ? m.tap : null)) : null;
+    this.hit.node.active = !!rowAction;
+    this.hit.action = rowAction || (() => {});
     if (!m) return;
     if (hasSub2) {
       this.title.place(this.tx, this.y + 15);
@@ -971,7 +972,7 @@ export class GrowthScreen {
       const lines = wrapTokens((h.desc || '').split(""), 342, 12);
       this.pDesc.forEach((l, i) => { l.node.active = !!lines[i]; if (lines[i]) l.set(lines[i]); });
       this.ownL.set(h.owned || '');
-      const acts = h.actions || (h.hatch ? [h.hatch] : []) || (h.awaken ? [h.awaken] : []);
+      const acts = h.actions || (h.hatch ? [h.hatch] : h.awaken ? [h.awaken] : []);
       this.actB.forEach((b, i) => {
         const a = acts[i];
         b.setActive(!!a);

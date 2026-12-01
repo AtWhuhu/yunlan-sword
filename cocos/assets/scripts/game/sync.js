@@ -155,18 +155,28 @@ function describeEnemy(g, e, pos, D) {
   if (p.x < -120 || p.x > 432 + 120 || p.y < -20 || p.y > 2000) { d.culled = true; return d; }
   const bob = dead ? 0 : Math.abs(Math.sin(g.visualTime * 5 + e.id)) * (e.boss ? 2 : 3.5);
   const maxLife = e.max || 0.48;
-  const alpha = dead ? Math.max(0, Math.min(1, (e.life / maxLife) * 1.25)) : 1;
+  const deadAge = dead ? Math.max(0, Math.min(1, 1 - e.life / maxLife)) : 0;
+  // Slain monsters stay opaque during the initial recoil punch (0..0.28), then snap-shrink into the bursting cloud.
+  const alpha = dead
+    ? (deadAge < 0.28 ? 1 : Math.max(0, 1 - (deadAge - 0.28) / 0.26))
+    : 1;
   const liftZ = dead ? Math.max(0, e.z || 0) : 0;
-  const hitPop = !dead && e.hitPop > 0 ? Math.min(1, e.hitPop / 0.16) : 0;
-  const jitterX = hitPop > 0 ? Math.sin(g.visualTime * 110 + e.id) * hitPop * 4 : 0;
+  const hitPop = !dead && e.hitPop > 0 ? Math.min(1, e.hitPop / 0.18) : 0;
+  const hitAng = e.lastHitAngle ?? 0;
+  const recoilX = hitPop > 0
+    ? Math.cos(hitAng) * hitPop * 8.5 + Math.sin(g.visualTime * 130 + e.id) * hitPop * 3.5
+    : dead && deadAge < 0.22
+      ? Math.sin(g.visualTime * 140 + e.id) * (1 - deadAge / 0.22) * 4.5
+      : 0;
+  const recoilY = hitPop > 0 ? Math.sin(hitAng) * hitPop * 4.5 : 0;
   const squash = dead
-    ? Math.max(0.42, 0.92 - (1 - e.life / maxLife) * 0.45)
+    ? (deadAge < 0.28 ? 0.76 + (deadAge / 0.28) * 0.18 : Math.max(0.25, 0.94 - (deadAge - 0.28) * 2.1))
     : hitPop > 0
-      ? 1 - hitPop * 0.18
+      ? 1 - hitPop * 0.28
       : 1;
-  const shadowScale = dead ? Math.max(0.45, 1 - liftZ / 110) : 1;
+  const shadowScale = dead ? Math.max(0, alpha * Math.max(0.4, 1 - liftZ / 110)) : 1;
   d.shadow = { x: p.x, y: p.y, rx: size * 0.24 * shadowScale, alpha: 0.25 * alpha };
-  d.castShadow = true;
+  d.castShadow = !dead || alpha > 0.15;
   if (!dead && e.aggro === 'idle' && g.nearest(400)?.id === e.id)
     ring(d, p.x, p.y, (e.boss ? 450 : e.elite ? 310 : e.skin === 3 ? 240 : 185) * D.GROUND.sx,
       (e.boss ? 450 : e.elite ? 310 : e.skin === 3 ? 240 : 185) * D.GROUND.sy, '#dccb8144', '#bbae6510');
@@ -192,9 +202,17 @@ function describeEnemy(g, e, pos, D) {
   }
   const args = e.boss ? ['bosses', g.stage.region, 3, 320, 320]
     : ['actors', D.enemyActorIndex(g.stage.region, e.skin, e.elite), 4, 256, 320];
-  const drawSize = hitPop > 0 ? size * (1 + hitPop * 0.08) : size;
-  d.sprite = atlasSprite(...args, p.x + jitterX, p.y - bob - liftZ, drawSize, Math.cos(e.facing || 0) > 0, alpha, squash, !dead);
-  if (e.flash > 0) d.flash = atlasSprite(...args, p.x + jitterX, p.y - bob - liftZ, drawSize * 1.03, Math.cos(e.facing || 0) > 0, Math.min(1, e.flash * 6.5));
+  const popScale = dead && deadAge >= 0.28
+    ? Math.max(0.1, 1 - (deadAge - 0.28) / 0.28)
+    : hitPop > 0
+      ? 1 + hitPop * 0.14
+      : 1;
+  const drawSize = size * popScale;
+  if (alpha > 0.02) {
+    d.sprite = atlasSprite(...args, p.x + recoilX, p.y + recoilY - bob - liftZ, drawSize, Math.cos(e.facing || 0) > 0, alpha, squash, !dead);
+    const flashA = dead && deadAge < 0.24 ? Math.min(1, (1 - deadAge / 0.24) * 1.2) : e.flash > 0 ? Math.min(1, e.flash * 7) : 0;
+    if (flashA > 0.02) d.flash = atlasSprite(...args, p.x + recoilX, p.y + recoilY - bob - liftZ, drawSize * 1.04, Math.cos(e.facing || 0) > 0, flashA);
+  }
   if (!dead && !e.boss && (e.hp < e.maxHP || e.elite || e.goalId || e.guardFor || hittingBoat || e.vanguard)) {
     const vOp = e.vanguard ? D.MAP_OPENERS[e.vanguardRegion ?? g.stage.region] : null;
     bar(d, p.x - (e.elite ? 24 : 14), p.y - size + 4, e.elite ? 48 : 28, 3.5, e.hp / e.maxHP,
