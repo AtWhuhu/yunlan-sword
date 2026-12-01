@@ -140,7 +140,7 @@ export function navModel(g, ui) {
           ui.close();
           g.home();
         } else if (ui.panel === id) ui.close();
-        else ui.open(id);
+        else ui.open(id, { replace: true });
       },
     })),
   };
@@ -156,7 +156,7 @@ export function shellModel(g, ui, title, subtitle) {
     coins: p ? `灵石 ${p.coins}` : "",
     ore: p ? `玄铁 ${p.ore}` : "",
     essence: p ? `核心 ${p.essence}` : "",
-    closeTap: () => ui.close(),
+    closeTap: () => ui.back(),
   };
 }
 

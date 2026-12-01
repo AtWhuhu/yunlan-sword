@@ -159,4 +159,15 @@ test("bagItem dot stays off when an unworn piece has higher base power but equip
   assert.equal(has("socket", bagWeapon.uid), false);
 });
 
+test("workshop gemMerge and socket dots light up workshop without falsely lighting cultivation or growth", () => {
+  const random = seeded(37), p = newProfile("sword", random);
+  Object.assign(p, { coins: 0, ore: 0, cultivation: 0, essence: 0, gems: { "ruby:1": 3 } });
+  const { has } = availability(p);
+  assert.equal(has("gemMerge", "ruby:1"), true);
+  assert.equal(has("workshop"), true);
+  assert.equal(has("growth"), false);
+  assert.equal(has("cultivation"), false);
+});
+
+
 

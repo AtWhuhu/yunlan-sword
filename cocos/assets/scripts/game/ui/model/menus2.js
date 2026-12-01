@@ -225,11 +225,11 @@ export function farmingModel(g, ui) {
 // ------------------------------------------------------------- forge / 工坊
 export function forgeModel(g, ui) {
   const p = g.profile, tab = ui.forgeTab || "merge";
-  const up = (a, ...ids) => ui.hasUpgrade?.(a, ...ids) ?? screenHasUpgrade(ui, a, ...ids);
+  const up = (a, ...ids) => screenHasUpgrade(ui, a, ...ids);
   const m = {
     title: "云岚工坊", sub: "合成升品质 · 锻造必成功 · 镶嵌可拆回，不靠付费抽取",
     tabs: [["merge", "装备合成"], ["forge", "锻造"], ["socket", "镶嵌"], ["gems", "灵晶合成"]].map(([id, name]) => ({
-      label: name, selected: tab === id, tap: () => (ui.forgeTab = id),
+      label: name, selected: tab === id, tap: () => { ui.forgeTab = id; ui.page = 0; },
       dot: { merge: up("merge"), forge: up("workshopForge") || up("forge", ui.selectedEquipment), socket: up("workshopSocket") || up("socket", ui.selectedEquipment), gems: up("gemMerge") }[id],
     })),
   };
@@ -238,11 +238,14 @@ export function forgeModel(g, ui) {
   m.selected = ui.selectedEquipment;
   m.itemChoices = workshopItems.slice(0, 60).map((i) => i.uid);
   if (tab === "merge") {
-    const groups = items.sort((a, b) => +(b.count >= 3) - +(a.count >= 3) || b.items[0].tier - a.items[0].tier);
+    const groups = items.sort((a, b) =>
+      +up("merge", b.key) - +up("merge", a.key) || +(b.count >= 3) - +(a.count >= 3) || b.items[0].tier - a.items[0].tier);
     if (!groups.some((a) => a.key === ui.selectedRecipe)) ui.selectedRecipe = groups[0]?.key;
     const recipe = groups.find((r) => r.key === ui.selectedRecipe), item = recipe?.items[0];
     const mCap = mergeTierCap(p);
     const mergeBlocked = !!item && item.tier + 1 > mCap;
+    const pages = Math.max(1, Math.ceil(groups.length / 3));
+    ui.page = Math.max(0, Math.min(pages - 1, ui.page || 0));
     m.merge = {
       hint: `三件同部位同品质闲置装备 → 高一品质（本境上限 ${TIER_NAMES[mCap]}）`,
       tiles: [0, 1, 2].map((i) => recipe?.items[i] ? tileOf(recipe.items[i]) : null),
@@ -265,15 +268,19 @@ export function forgeModel(g, ui) {
           tap: () => (ui.selectedRecipe = r.key),
         };
       }),
-      page: ui.page, pages: Math.max(1, Math.ceil(groups.length / 3)),
+      page: ui.page, pages,
       prevTap: () => (ui.page = Math.max(0, ui.page - 1)),
-      nextTap: () => (ui.page = Math.min(Math.ceil(groups.length / 3) - 1, ui.page + 1)),
+      nextTap: () => (ui.page = Math.min(pages - 1, ui.page + 1)),
     };
     return m;
   }
   if (tab === "gems") {
-    const keys = Object.keys(p.gems).filter((k) => p.gems[k] > 0).sort();
     const gCap = gemRankCap(p);
+    const keys = Object.keys(p.gems)
+      .filter((k) => p.gems[k] > 0)
+      .sort((a, b) => +up("gemMerge", b) - +up("gemMerge", a) || p.gems[b] - p.gems[a] || a.localeCompare(b));
+    const pages = Math.max(1, Math.ceil(keys.length / 6));
+    ui.page = Math.max(0, Math.min(pages - 1, ui.page || 0));
     m.gems = {
       hint: `三枚同类同阶灵晶 → 高一阶（当前境上限 ${gCap} 阶）`,
       rows: keys.slice(ui.page * 6, ui.page * 6 + 6).map((key) => {
@@ -289,9 +296,9 @@ export function forgeModel(g, ui) {
         };
       }),
       empty: keys.length ? "" : "灵晶可由妖灵、首领与历程奖励获得",
-      page: ui.page, pages: Math.max(1, Math.ceil(keys.length / 6)),
+      page: ui.page, pages,
       prevTap: () => (ui.page = Math.max(0, ui.page - 1)),
-      nextTap: () => (ui.page = Math.min(Math.ceil(keys.length / 6) - 1, ui.page + 1)),
+      nextTap: () => (ui.page = Math.min(pages - 1, ui.page + 1)),
     };
     return m;
   }
@@ -331,8 +338,12 @@ export function forgeModel(g, ui) {
   }
   // socket
   const item = pick;
-  const keys = Object.keys(p.gems).filter((k) => p.gems[k] > 0 && gemFits(item, k)).sort();
+  const keys = Object.keys(p.gems)
+    .filter((k) => p.gems[k] > 0 && gemFits(item, k))
+    .sort((a, b) => +up("socketGem", item.uid, b) - +up("socketGem", item.uid, a) || a.localeCompare(b));
   if (!keys.includes(ui.selectedGem)) ui.selectedGem = keys[0];
+  const pages = Math.max(1, Math.ceil(keys.length / 6));
+  ui.page = Math.max(0, Math.min(pages - 1, ui.page || 0));
   m.socket = {
     name: `${item.name} +${item.forge}`, color: QUALITY[item.tier].color,
     slots: Array.from({ length: socketLimit(item) }, (_, i) => {
@@ -355,9 +366,9 @@ export function forgeModel(g, ui) {
       };
     }),
     empty: keys.length ? "" : "斩妖与历程奖励可获得灵晶",
-    page: ui.page, pages: Math.max(1, Math.ceil(keys.length / 6)),
+    page: ui.page, pages,
     prevTap: () => (ui.page = Math.max(0, ui.page - 1)),
-    nextTap: () => (ui.page = Math.min(Math.ceil(keys.length / 6) - 1, ui.page + 1)),
+    nextTap: () => (ui.page = Math.min(pages - 1, ui.page + 1)),
     hint: GEM_SLOT_HINT,
     note: "孔位满时，更高阶灵晶直接替换最低阶的一枚 · 点灵晶可拆卸",
     socketDisabled: !ui.selectedGem, socketDot: up("socketGem", item.uid, ui.selectedGem),
@@ -378,7 +389,9 @@ export function forgeModel(g, ui) {
 function tileOf(i) {
   return { uid: i.uid, slot: i.slot, name: i.name, forge: i.forge, tier: i.tier, color: QUALITY[i.tier].color };
 }
-function screenHasUpgrade(ui, action, ...ids) { return ui.screen?.hasUpgrade?.(action, ...ids) || false; }
+function screenHasUpgrade(ui, action, ...ids) {
+  return ui.hasUpgrade?.(action, ...ids) ?? ui.screen?.hasUpgrade?.(action, ...ids) ?? false;
+}
 
 // ------------------------------------------------------------- cultivation / 修行
 export function cultivationModel(g, ui) {
@@ -388,7 +401,7 @@ export function cultivationModel(g, ui) {
     title: "问道修行", sub: "斩妖积累修为，但不会自动升级；破境与法诀由你决定",
     tabs: [["realm", "境界"], ["skills", "法诀"], ["journey", "历程"], ["growth", "养成阁"], ["progression", "进阶阁"]].map(([id, name]) => ({
       label: name, selected: tab === id,
-      tap: () => { ui.sealPicker = null; if (["growth", "progression"].includes(id)) ui.open(id); else ui.cultivationTab = id; },
+      tap: () => { ui.sealPicker = null; ui.page = 0; if (["growth", "progression"].includes(id)) ui.open(id); else ui.cultivationTab = id; },
       dot: up(id === "realm" ? "breakthrough" : id),
     })),
   };

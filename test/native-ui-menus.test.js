@@ -6,7 +6,7 @@ import { Game } from "../src/engine.js";
 import { UiState } from "../cocos/assets/scripts/game/ui/model/state.js";
 import { pointerDown, pointerUp } from "../cocos/assets/scripts/game/ui/model/input.js";
 import {
-  homeModel, navModel, bagModel, bagItems, vaultModel, lootFilterModel,
+  homeModel, navModel, shellModel, bagModel, bagItems, vaultModel, lootFilterModel,
   salvageModel, detailModel, settingsModel, helpModel, farmingResultModel,
   NAV_TABS,
 } from "../cocos/assets/scripts/game/ui/model/menus.js";
@@ -537,3 +537,64 @@ test("gearGuide: six sections and back action", () => {
   m.backTap();
   assert.equal(target, "bag");
 });
+
+test("top back button follows entry path across nested panels while bottom nav replaces root", () => {
+  const { g, ui } = setup();
+  ui.open("cultivation");
+  ui.cultivationTab = "skills";
+  ui.open("growth");
+  ui.growthTab = "gems";
+  ui.open("forge");
+  ui.forgeTab = "gems";
+  assert.equal(ui.panel, "forge");
+
+  shellModel(g, ui, "云岚工坊", "").closeTap();
+  assert.equal(ui.panel, "growth");
+  assert.equal(ui.growthTab, "gems");
+
+  shellModel(g, ui, "云岚养成阁", "").closeTap();
+  assert.equal(ui.panel, "cultivation");
+  assert.equal(ui.cultivationTab, "skills");
+
+  shellModel(g, ui, "问道修行", "").closeTap();
+  assert.equal(ui.panel, null);
+
+  // Switching root bottom nav tabs clears nested stack so back returns to battle
+  ui.open("bag");
+  ui.open("vault");
+  const nav = navModel(g, ui);
+  nav.tabs.find((t) => t.id === "forge").tap();
+  assert.equal(ui.panel, "forge");
+  shellModel(g, ui, "云岚工坊", "").closeTap();
+  assert.equal(ui.panel, null);
+});
+
+test("cultivation internal dots propagate via ui.hasUpgrade and gemMerge tab puts mergeable gems on page 1", () => {
+  const { g, ui } = setup();
+  const p = g.profile;
+  p.realm = 1;
+  p.unlocked = 8;
+  Object.assign(p, { coins: 1000, ore: 100, cultivation: 9999, essence: 5 });
+  ui.open("cultivation");
+  const cm = M2.cultivationModel(g, ui);
+  assert.equal(cm.tabs.find((t) => t.label === "境界").dot, true);
+  assert.equal(cm.tabs.find((t) => t.label === "法诀").dot, true);
+  assert.equal(cm.realm.dot, true);
+
+  // Populate 7 gem stacks where the mergeable one would sort last alphabetically, plus stale ui.page = 2
+  p.gems = {
+    "amber:1": 1, "amber:2": 1, "jade:1": 1, "jade:2": 1,
+    "moon:1": 1, "moon:2": 1, "ruby:1": 3,
+  };
+  ui.open("forge");
+  ui.forgeTab = "socket";
+  ui.page = 2;
+  const beforeSwitch = M2.forgeModel(g, ui);
+  beforeSwitch.tabs.find((t) => t.label === "灵晶合成").tap();
+  assert.equal(ui.page, 0);
+  const gm = M2.forgeModel(g, ui);
+  assert.equal(gm.tabs.find((t) => t.label === "灵晶合成").dot, true);
+  assert.equal(gm.gems.rows[0].dot, true);
+  assert.equal(gm.gems.rows[0].disabled, false);
+});
+

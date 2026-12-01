@@ -194,7 +194,7 @@ export function upgradeAvailability(p, equipmentGain) {
   if (has("socketBest") || workshop.some((item) => has("socket", item.uid)))
     add("workshopSocket");
   if (any("workshopSocket", "gemMerge")) add("gems");
-  if (any("pets", "artifacts", "mind", "gems")) add("growth");
+  if (any("pets", "artifacts", "mind")) add("growth");
   if (any("flight", "sets", "collection", "meridians")) add("progression");
   if (any("breakthrough", "skills", "growth", "progression")) add("cultivation");
   if (any("bagItem", "gearItem", "equipBest", "quickMerge")) add("bag");

@@ -242,7 +242,7 @@ export function progressionCost(p, action, id, uid) {
   }
   if (action === "resetMeridians" && Object.values(q.nodes).some(Boolean))
     return { coins: 200 };
-  if (action === "awaken" && owns(FLIGHTS, id) && !q.flights[id])
+  if (action === "awaken" && owns(FLIGHTS, id) && !q.flights[id] && flightLevelCap(p) >= 1)
     return { coins: 250, ore: 30, feathers: 4 };
   if (action === "flightLevel" && q.flights[id] && q.flights[id] < flightLevelCap(p)) {
     const lv = q.flights[id];
