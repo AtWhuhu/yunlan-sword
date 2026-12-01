@@ -32,35 +32,34 @@ export function upgradeAvailability(p, equipmentGain) {
   const worn = p.inventory.filter((item) => equipped(p, item.uid));
   const workshop = worn.some((item) => item.uid === p.equipped.weapon) ? worn :
     [...worn, ...p.inventory.slice(0, 1)];
-  const basePower = (item) => item ? itemPower({ ...item, forge: 0, gems: [] }) : -1;
   const fCap = forgeCap(p);
   const mCap = mergeTierCap(p);
-  // 换装自动继承强化与灵晶，行囊红点只提示当前境界可穿且底子更好的装备
-  const betterBase = (item) =>
-    !equipped(p, item.uid) &&
-    canEquipItem(p, item) &&
-    basePower(item) > basePower(p.inventory.find((i) => i.uid === p.equipped[item.slot]));
   const bagItem = (item) => {
     mark("bagItem", item.uid);
     add("bagFilter", item.slot === "weapon" ? "weapon" :
       ["robe", "boots", "crown"].includes(item.slot) ? "armor" : "jewel");
   };
   for (const item of p.inventory) {
-    if (!equipped(p, item.uid) && canEquipItem(p, item) && equipmentGain(item) > 0) mark("equip", item.uid);
+    const isWorn = equipped(p, item.uid);
+    // Unworn bag items only show a dot when equipping actually increases character power; never prompt forge/socket on unworn gear.
+    if (!isWorn) {
+      if (canEquipItem(p, item) && equipmentGain(item) > 0) {
+        mark("equip", item.uid);
+        bagItem(item);
+      }
+      continue;
+    }
     if (item.forge < fCap && afford(forgeCost(item), balance)) mark("forge", item.uid);
     for (const key of gems) {
       const plan = planSocket(p, item.uid, key);
       if (plan.error) continue;
       const next = { ...item, gems: socketedGems(item, key, plan.replace) };
-      const better = equipped(p, item.uid)
-        ? gainsPower({ ...p, inventory: p.inventory.map((i) => (i === item ? next : i)) })
-        : itemPower(next) > itemPower(item);
-      if (!better) continue;
+      if (!gainsPower({ ...p, inventory: p.inventory.map((i) => (i === item ? next : i)) }))
+        continue;
       add("socketGem", item.uid, key);
       mark("socket", item.uid);
     }
-    if (betterBase(item)) bagItem(item);
-    else if (equipped(p, item.uid) && (has("forge", item.uid) || has("socket", item.uid)))
+    if (has("forge", item.uid) || has("socket", item.uid))
       mark("gearItem", item.uid);
   }
   const best = {

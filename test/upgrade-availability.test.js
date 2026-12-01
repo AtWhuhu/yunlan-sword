@@ -86,7 +86,7 @@ test("growth and progression require unlocks, materials, and prerequisites", () 
     assert.equal(has(...args), false, args.join("/"));
 });
 
-test("bag dots only mark unworn gear with better base stats; worn gear gets forge and socket dots", () => {
+test("bag dots only mark unworn gear that raises character power; only worn gear gets forge and socket dots", () => {
   const random = seeded(23), p = newProfile("sword", random);
   p.realm = 2;
   Object.assign(p, { coins: 250, ore: 25, gems: { "ruby:1": 1 } });
@@ -98,9 +98,19 @@ test("bag dots only mark unworn gear with better base stats; worn gear gets forg
   p.inventory.push(weaker, stronger);
   const { has } = availability(p);
   assert.equal(has("bagItem", stronger.uid), true);
+  assert.equal(has("equip", stronger.uid), true);
+  assert.equal(has("forge", stronger.uid), false);
+  assert.equal(has("socket", stronger.uid), false);
+  assert.equal(has("socketGem", stronger.uid, "ruby:1"), false);
   assert.equal(has("bagItem", weaker.uid), false);
+  assert.equal(has("equip", weaker.uid), false);
+  assert.equal(has("forge", weaker.uid), false);
+  assert.equal(has("socket", weaker.uid), false);
+  assert.equal(has("socketGem", weaker.uid, "ruby:1"), false);
   assert.equal(has("bagItem", weapon.uid), false);
   assert.equal(has("gearItem", weapon.uid), true);
+  assert.equal(has("forge", weapon.uid), true);
+  assert.equal(has("socket", weapon.uid), true);
   assert.equal(has("bag"), true);
 });
 
@@ -125,4 +135,28 @@ test("socket dots stay off when a higher-rank pouch gem would break resonance an
   assert.equal(has("socket", crown.uid), false);
   assert.equal(has("workshopSocket"), false);
 });
+
+test("bagItem dot stays off when an unworn piece has higher base power but equipping it lowers character power", () => {
+  const random = seeded(31), p = newProfile("sword", random);
+  p.realm = 4;
+  p.completed = Array.from({ length: 20 }, (_, i) => i);
+  const wornWeapon = makeItem(p, random, 12, { tier: 3, level: 24, slot: "weapon" });
+  wornWeapon.setId = "cloud";
+  wornWeapon.gems = ["ruby:4", "ruby:4", "ruby:4"];
+  const wornRobe = makeItem(p, random, 12, { tier: 3, level: 24, slot: "robe" });
+  wornRobe.setId = "cloud";
+  const bagWeapon = makeItem(p, random, 12, { tier: 1, level: 30, slot: "weapon" });
+  bagWeapon.setId = null;
+  bagWeapon.atk = wornWeapon.atk + 2;
+  bagWeapon.affixes = [...wornWeapon.affixes];
+  p.inventory = [wornWeapon, wornRobe, bagWeapon];
+  p.equipped = { weapon: wornWeapon.uid, robe: wornRobe.uid };
+  Object.assign(p, { coins: 500, ore: 50, gems: { "ruby:1": 1 } });
+  const { has } = availability(p);
+  assert.equal(has("bagItem", bagWeapon.uid), false);
+  assert.equal(has("equip", bagWeapon.uid), false);
+  assert.equal(has("forge", bagWeapon.uid), false);
+  assert.equal(has("socket", bagWeapon.uid), false);
+});
+
 
