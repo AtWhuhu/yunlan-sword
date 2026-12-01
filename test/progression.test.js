@@ -61,7 +61,12 @@ test("late unlock migration grants earned supplies once, not encounters or fabri
   assert.ok(!g.advance("awaken", "leaf").error);
   assert.equal(p.progression.feathers, 8);
   p.progression.feathers = 999;
-  for (let n = 1; n < 10; n++)
+  for (let n = 1; n < 3; n++)
+    assert.ok(!g.advance("flightLevel", "leaf").error);
+  assert.equal(p.progression.flights.leaf, 3);
+  assert.ok(g.advance("flightLevel", "leaf").error);
+  p.unlocked = 47;
+  for (let n = 3; n < 10; n++)
     assert.ok(!g.advance("flightLevel", "leaf").error);
   assert.equal(p.progression.flights.leaf, 10);
   const snapshot = JSON.stringify(p);

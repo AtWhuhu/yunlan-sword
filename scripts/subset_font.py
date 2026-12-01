@@ -27,7 +27,7 @@ def build_font(output, inputs, flavor=None):
     characters = set("".join(visible(path) for path in inputs))
     characters.update(chr(code) for code in range(32, 127))
     characters.update("，。！？；：、（）【】《》「」—…·＋－％×÷○●◇◆★☆→←↑↓")
-    font = TTFont(source)
+    font = TTFont(source, fontNumber=0) if source.suffix.lower() == ".ttc" else TTFont(source)
     available = font.getBestCmap()
     required_cjk = {ord(c) for c in characters if "\u3400" <= c <= "\u9fff"}
     missing = required_cjk - available.keys()

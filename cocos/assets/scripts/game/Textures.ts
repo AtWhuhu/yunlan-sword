@@ -280,6 +280,43 @@ const SHAPES: [string, number, number, Fill][] = [
     else rgb = [255, 148, 42];
     return [rgb[0], rgb[1], rgb[2], Math.round(255 * alpha)];
   }],
+  // --- 锐利粒子形状（用于按职业与事件分流的 Cocos ParticleSystem2D 爆发） ---
+  ['sparkNeedle', 64, 64, (u, v) => {
+    const dx = Math.abs(u - 0.5) * 2, dy = Math.abs(v - 0.5) * 2;
+    const len = 1 - smooth(0.45, 0.96, dx);
+    const wid = 1 - smooth(0.05, 0.24 * (1 - dx * 0.72), dy);
+    const core = Math.exp(-(dx * dx * 8 + dy * dy * 48));
+    const a = Math.min(1, len * wid * 1.2 + core * 0.9);
+    return [255, 255, 255, Math.round(255 * a)];
+  }],
+  ['diamondStar', 64, 64, (u, v) => {
+    const dx = Math.abs(u - 0.5) * 2, dy = Math.abs(v - 0.5) * 2;
+    const r = Math.hypot(dx, dy);
+    const cross = Math.max(
+      (1 - smooth(0.04, 0.16, dx)) * (1 - smooth(0.55, 0.96, dy)),
+      (1 - smooth(0.04, 0.16, dy)) * (1 - smooth(0.55, 0.96, dx)),
+    );
+    const diamond = 1 - smooth(0.32, 0.44, dx + dy);
+    const a = Math.min(1, Math.max(cross, diamond) * (1 - smooth(0.85, 1.0, r)));
+    return [255, 255, 255, Math.round(255 * a)];
+  }],
+  ['arcBolt', 64, 64, (u, v) => {
+    const zig = Math.sin(u * Math.PI * 3.5) * 0.13 + Math.sin(u * Math.PI * 7.0) * 0.05;
+    const d = Math.abs((v - 0.5) - zig);
+    const cap = Math.min(smooth(0.02, 0.18, u), 1 - smooth(0.82, 0.98, u));
+    const band = (1 - smooth(0.03, 0.13, d)) * cap;
+    return [255, 255, 255, Math.round(255 * Math.min(1, band * 1.25))];
+  }],
+  ['smokePuff', 64, 64, (u, v) => {
+    const dx = (u - 0.5) * 2, dy = (v - 0.5) * 2;
+    const b1 = Math.exp(-(dx * dx + dy * dy) * 3.2);
+    const b2 = Math.exp(-((dx - 0.24) ** 2 + (dy + 0.18) ** 2) * 5.2) * 0.72;
+    const b3 = Math.exp(-((dx + 0.24) ** 2 + (dy + 0.14) ** 2) * 5.6) * 0.70;
+    const b4 = Math.exp(-(dx * dx + (dy - 0.25) ** 2) * 5.4) * 0.65;
+    const r = Math.hypot(dx, dy);
+    const a = Math.min(1, (b1 + b2 + b3 + b4) * 0.72 * (1 - smooth(0.68, 0.98, r)));
+    return [255, 255, 255, Math.round(255 * a)];
+  }],
 ];
 
 export interface ShapeEntry { frame: SpriteFrame }

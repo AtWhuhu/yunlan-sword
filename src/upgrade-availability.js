@@ -2,6 +2,7 @@ import { CLASSES } from "./content.js";
 import {
   equipped, forgeCost, itemPower, mergeCandidates, mergeEquipment, mergeGem, planSocket,
 } from "./equipment.js";
+import { canEquipItem, forgeCap, mergeTierCap } from "./progression-caps.js";
 import { ARTIFACTS, MIND_NODES, PETS, planGrowth } from "./growth.js";
 import { FLIGHTS, GEAR_SETS, MERIDIANS, TITLES } from "./late-content.js";
 import { breakthrough, characterStats, trainSkill } from "./profile.js";
@@ -32,8 +33,12 @@ export function upgradeAvailability(p, equipmentGain) {
   const workshop = worn.some((item) => item.uid === p.equipped.weapon) ? worn :
     [...worn, ...p.inventory.slice(0, 1)];
   const basePower = (item) => item ? itemPower({ ...item, forge: 0, gems: [] }) : -1;
-  // Forge and gems carry over on swap, so the bag only flags better base gear.
-  const betterBase = (item) => !equipped(p, item.uid) &&
+  const fCap = forgeCap(p);
+  const mCap = mergeTierCap(p);
+  // 换装自动继承强化与灵晶，行囊红点只提示当前境界可穿且底子更好的装备
+  const betterBase = (item) =>
+    !equipped(p, item.uid) &&
+    canEquipItem(p, item) &&
     basePower(item) > basePower(p.inventory.find((i) => i.uid === p.equipped[item.slot]));
   const bagItem = (item) => {
     mark("bagItem", item.uid);
@@ -41,8 +46,8 @@ export function upgradeAvailability(p, equipmentGain) {
       ["robe", "boots", "crown"].includes(item.slot) ? "armor" : "jewel");
   };
   for (const item of p.inventory) {
-    if (!equipped(p, item.uid) && equipmentGain(item) > 0) mark("equip", item.uid);
-    if (item.forge < 12 && afford(forgeCost(item), balance)) mark("forge", item.uid);
+    if (!equipped(p, item.uid) && canEquipItem(p, item) && equipmentGain(item) > 0) mark("equip", item.uid);
+    if (item.forge < fCap && afford(forgeCost(item), balance)) mark("forge", item.uid);
     for (const key of gems) {
       if (planSocket(p, item.uid, key).error) continue;
       add("socketGem", item.uid, key);
@@ -70,7 +75,7 @@ export function upgradeAvailability(p, equipmentGain) {
     const uids = items.slice(0, 3).map((item) => item.uid);
     const copy = { ...p, gems: { ...p.gems }, stats: { ...p.stats } };
     if (!mergeEquipment(copy, uids).error) mark("merge", key);
-    if (items.filter((item) => item.tier <= 2 && !item.forge && !item.gems.length &&
+    if (items.filter((item) => item.tier < Math.min(3, mCap) && !item.forge && !item.gems.length &&
       !item.setId && !item.refined).length >= 3) add("quickMerge");
   }
   for (const key of gems)

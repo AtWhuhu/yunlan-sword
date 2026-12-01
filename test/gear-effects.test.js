@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Game } from "../src/engine.js";
+import { AudioMixer } from "../src/audio.js";
 import { makeItem, bulkSalvageEquipment, equipped } from "../src/equipment.js";
 import { seeded } from "../src/world.js";
+import { upgradeModel } from "../cocos/assets/scripts/game/ui/model/hud.js";
 const game = () => {
   const g = new Game(null, seeded(918));
   g.start();
@@ -44,8 +46,8 @@ test("piercing gear reaches and hits five aligned enemies, not just a higher att
 });test("return-slash gear delays an area hit until the third attack", () => {
   const g = game();
   weapon(g, "echo");
-  const a = enemy(g, 0, 820),
-    b = enemy(g, 60, 820);
+  const a = enemy(g, g.player.x, g.player.y - 100),
+    b = enemy(g, g.player.x + 60, g.player.y - 100);
   g.autoAttack();
   g.autoAttack();
   assert.equal(g.areas.length, 0);
@@ -58,9 +60,9 @@ test("piercing gear reaches and hits five aligned enemies, not just a higher att
 });test("pursuit gear creates two tracking blades on a kill and caps recursive triggers", () => {
   const g = game();
   weapon(g, "chase");
-  const a = enemy(g, 0, 820, 1),
-    b = enemy(g, 90, 820),
-    c = enemy(g, -90, 820);
+  const a = enemy(g, g.player.x, g.player.y - 100, 1),
+    b = enemy(g, g.player.x + 90, g.player.y - 100),
+    c = enemy(g, g.player.x - 90, g.player.y - 100);
   g.hitEnemy(a, 1000);
   assert.equal(g.projectiles.filter((s) => s.targetId).length, 2);
   g.hitEnemy(b, 1e8);
@@ -117,26 +119,21 @@ test("piercing gear reaches and hits five aligned enemies, not just a higher att
   tick(g, 3);
   assert.equal(g.dodgeCharges, 1);
   assert.ok(g.dodge());
-});test("contested lamps always progress, and kills nearby accelerate purification", () => {
+});test("cache nests open rapidly once guards are cleared without slow lamp channeling", () => {
   const g = game();
-  g.profile.unlocked = 1;
-  g.enter(1);
+  g.profile.unlocked = 2;
+  g.enter(2);
   g.world.props = [];
   g.enemies = [];
   const o = g.world.objects[0];
   g.player.x = o.x;
   g.player.y = o.y;
-  const enemies = [
-    enemy(g, o.x + 40, o.y),
-    enemy(g, o.x - 40, o.y),
-    enemy(g, o.x, o.y + 40),
-  ];
-  g.updateMission(1);
-  assert.ok(o.progress > 0 && o.progress < 1);
-  const before = o.progress;
-  g.hitEnemy(enemies[0], 1e8);
-  assert.equal(o.progress, before + 2);
-  for (let n = 0; n < 54; n++) g.updateMission(1);
+  g.updateMission(0.05);
+  assert.equal(o.activated, true);
+  for (const e of g.enemies.filter((e) => e.hp > 0)) g.kill(e);
+  g.enemies = [];
+  o.waves = 2;
+  g.updateMission(0.25);
   assert.ok(o.done);
 });test("legacy battlefield migration carries ground loot and unclaimed boss rewards forward", () => {
   const g = game();
@@ -154,5 +151,50 @@ test("piercing gear reaches and hits five aligned enemies, not just a higher att
   assert.ok(restored.profile.inventory.some((i) => i.uid === ground.uid));
   assert.equal(restored.profile.essence, 2);
   assert.equal(restored.claimVictory(), false);
+});
+
+test("AudioMixer maps all system & combat SFX events and system actions trigger celebrateUpgrade", () => {
+  const played = [];
+  const mixer = new AudioMixer(
+    () => ({ src: "", volume: 1, loop: false, play() { played.push(this.src); }, pause() {} }),
+    () => ({ music: true, sound: true }),
+    "",
+  );
+  mixer.unlock();
+  const cases = [
+    [{ type: "impact", crit: true }, "sfx-crit.mp3"],
+    [{ type: "parry" }, "sfx-parry.mp3"],
+    [{ type: "breakthrough" }, "sfx-breakthrough.mp3"],
+    [{ type: "boonOffer" }, "sfx-card.mp3"],
+    [{ type: "salvage" }, "sfx-coin.mp3"],
+    [{ type: "gem" }, "sfx-gem.mp3"],
+    [{ type: "reward" }, "sfx-reward.mp3"],
+    [{ type: "enemyCast" }, "sfx-warn.mp3"],
+    [{ type: "defeat" }, "sfx-defeat.mp3"],
+    [{ type: "uiClick" }, "sfx-click.mp3"],
+    [{ type: "uiTab" }, "sfx-tab.mp3"],
+    [{ type: "uiPanel" }, "sfx-panel.mp3"],
+    [{ type: "uiError" }, "sfx-error.mp3"],
+  ];
+  for (const [ev, expected] of cases) {
+    played.length = 0;
+    mixer.event(ev);
+    assert.deepEqual(played, [expected], `event ${ev.type} -> ${expected}`);
+  }
+
+  const g = game();
+  g.profile.completed.push(0);
+  g.events = [];
+  const res = g.claimStory("s0_0");
+  if (!res.error) {
+    assert.equal(g.upgradeFx?.action, "story");
+    assert.equal(upgradeModel(g)?.action, "story");
+    assert.ok(g.events.some((e) => e.type === "reward"));
+  }
+  g.profile.gems["ruby:1"] = 2;
+  g.events = [];
+  assert.ok(g.socketBest() > 0);
+  assert.equal(g.upgradeFx?.action, "socketBest");
+  assert.ok(g.events.some((e) => e.type === "gem"));
 });
 

@@ -259,7 +259,7 @@ export class BattleLayer {
   get clipNode() { return this.clip; }
   fxLive = 0;
   constructor(parent: Node, public assets: any, font: Font,
-    effects: { lighting?: EffectAsset; sway?: EffectAsset } = {}) {
+    effects: { lighting?: EffectAsset; sway?: EffectAsset; vfxFlow?: EffectAsset } = {}) {
     this.font = font;
     this.textures = createTextures();
     const terrain = assets.terrain;
@@ -380,7 +380,7 @@ export class BattleLayer {
     this.moveTarget.edge.spriteFrame = this.textures.ring.frame;
     this.moveTarget.node.active = false;
     // Handoff C: pooled additive VFX + floating texts live under the fx layer.
-    this.fx = new FxLayer(this.fxNode, this.assets, this.textures, font, textTop);
+    this.fx = new FxLayer(this.fxNode, this.assets, this.textures, font, textTop, effects.vfxFlow);
   }
   private child(parent: Node, name: string) {
     const n = new Node(name);
@@ -646,7 +646,7 @@ export class BattleLayer {
     const TAU = Math.PI * 2;
     if (layout.islands) {
       c.fillStyle = '#354b65bd';
-      c.rectFill(-2500, -2500, 5000, 5000);
+      c.rectFill(-layout.width, -layout.height, layout.width * 2, layout.height * 2);
       for (const p of layout.islands) {
         c.beginPath(); c.arc(p.x, p.y + 24, p.r, 0, TAU);
         c.fillStyle = '#405b7199'; c.fill();
@@ -663,11 +663,11 @@ export class BattleLayer {
       road(layout.road, 130, '#cbcaab');
     } else {
       if (g.stage.region === 1 && !g.inCamp)
-        drawThreeBridges(c as any, 0, 1750, 0);
+        drawThreeBridges(c as any, 0, layout.height / 2 + 200, 0);
       if (g.stage.region === 5 && !g.inCamp) {
-        c.beginPath(); c.arc(0, 0, 1180, 0, TAU);
+        c.beginPath(); c.arc(0, 0, 1720, 0, TAU);
         c.fillStyle = g.mission.time % 24 < 12 ? '#5b95acaa' : '#9cb9b866'; c.fill();
-        for (let r = 300; r < 1100; r += 250) {
+        for (let r = 360; r < 1680; r += 330) {
           c.beginPath(); c.arc(0, 0, r, 0, TAU);
           c.strokeStyle = '#d0eee344'; c.lineWidth = 3; c.stroke();
         }
@@ -901,7 +901,7 @@ export class BattleLayer {
       this.moveTarget.node.setPosition(m.x, -m.y);
     } else this.moveTarget.node.active = false;
     // Skill VFX, projectiles, particles, floating texts, area dynamics.
-    this.fx.sync(g, pos, GROUND, QUALITY, this.brightArena);
+    this.fx.sync(g, pos, GROUND, QUALITY, this.brightArena, lowQuality);
     this.fxLive = this.fx.livePrims;
     // Overlay fog + damage flash.
     ui(this.overlayFog.node, W, vh);

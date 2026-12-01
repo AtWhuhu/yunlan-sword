@@ -1,16 +1,27 @@
 import { DAILY_TRIALS } from "./late-content.js";
 import { progressionUnlocked } from "./progression.js";
+import { towerFloorCap } from "./progression-caps.js";
 const owns = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 export const trialDay = (now = Date.now()) =>
   Math.floor((now + 8 * 3600e3) / 86400e3);
 export function trialError(p, kind, id, now = Date.now()) {
   if (!progressionUnlocked(p, "trials")) return "历练24级开放";
-  if (kind === "tower")
+  if (kind === "tower") {
+    const cap = towerFloorCap(p);
+    if (
+      Number.isInteger(id) &&
+      id > cap &&
+      id <= 30 &&
+      id <= p.progression.tower.best + 1
+    ) {
+      return `当前境引阙塔开放至第 ${cap} 层，开荒后续秘境可继续登塔`;
+    }
     return Number.isInteger(id) &&
       id >= 1 &&
-      id <= Math.min(30, p.progression.tower.best + 1)
+      id <= Math.min(cap, p.progression.tower.best + 1)
       ? null
       : "须逐层通关，最高三十层";
+  }
   if (kind !== "daily" || !owns(DAILY_TRIALS, id)) return "未找到这道秘境";
   const day = trialDay(now),
     daily = p.progression.daily;

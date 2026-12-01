@@ -48,7 +48,7 @@ test("shorter loops: hunt and survive targets scale gently by region",()=>{
   assert.equal(STAGES.find(s=>s.type==="survive"&&s.region===0).target,65);
   assert.equal(STAGES.find(s=>s.type==="survive"&&s.region===5).target,90);
   assert.equal(altarHoldTime(STAGES[1]),10);
-  assert.equal(altarHoldTime(STAGES.find(s=>s.id>1&&s.type==="altar")),13);
+  assert.equal(altarHoldTime(STAGES[2]),13);
 });
 test("old enemy durability upgrades once, preserving health fraction and entry balance",()=>{
   const g=new Game(null,seeded(55));g.start();
@@ -71,12 +71,13 @@ test("automatic targeting breaks boss guards before wasting attacks on a shielde
   assert.equal(g.nearest(300),guard);
   guard.hp=0;assert.equal(g.nearest(300),boss);
 });
-test("1-2 reduces pressure at the first lamps without shortening later altar stages",()=>{
+test("1-2 uses pure elite hunt balance with scaled vitality and checkpoint migration",()=>{
   const g=new Game(null,seeded(63));g.start();g.profile.unlocked=1;g.enter(1);
+  assert.equal(STAGES[1].type,"elite");
+  assert.equal(g.world.objects.filter(o=>o.type==="elite").length,3);
   const saved=g.checkpoint(), savedEnemy=saved.enemies[0];
   assert.equal(savedEnemy.maxHP,66);
   assert.equal(savedEnemy.damage,15.8*.42);
-  assert.equal(altarHoldTime(STAGES.find(s=>s.id>1&&s.type==="altar")),13);
   saved.combatVersion=2;
   Object.assign(savedEnemy,{hp:81.5,maxHP:163,damage:17.8});
   const resumed=new Game({...g.profile,checkpoint:saved},seeded(63));resumed.start();
@@ -86,12 +87,7 @@ test("1-2 reduces pressure at the first lamps without shortening later altar sta
   g.spawnClock=0;
   g.update(.05);
   assert.equal(g.enemies.length,12);
-  assert.equal(g.spawnClock,6.2);
-  const lamp=g.world.objects[0];
-  g.enemies=[];
-  Object.assign(g.player,{x:lamp.x,y:lamp.y});
-  g.updateMission(9.9);assert.equal(lamp.done,false);
-  g.updateMission(.15);assert.equal(lamp.done,true);
+  assert.equal(g.spawnClock,6.4);
 });
 test("projectile boss wind-ups mark the attack and cannot deal damage before release",()=>{
   const g=new Game(null,seeded(64));g.start();g.profile.unlocked=23;g.enter(23);

@@ -32,6 +32,10 @@ const FLIPBOOK_RANGE = {
   vfxLevelUp: [0, 44],
   vfxSparks: [0, 34],
   vfxLootBeam: [0, 63],
+  vfxSunburst: [0, 63],
+  vfxStarPop: [0, 63],
+  vfxAura: [0, 63],
+  vfxParry: [0, 17],
 };
 function flipbook(list, image, x, y, size, t, rot = 0, color = '#ffffff', alpha = 1, plain = true, height = size) {
   if (alpha <= 0.01 || size <= 0 || height <= 0) return;
@@ -231,22 +235,30 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       continue;
     }
     if (f.type === 'hitSlash') {
-      const s = (f.r || 36) * (1.05 + t * 0.45);
+      const s = (f.r || 36) * (1.0 + t * 0.35);
       const ang = f.angle || 0;
-      solid(prims, 'impactSlash', p.x, p.y - 22, s * 1.15, s * 1.15, ang, f.crit ? '#ffe282' : '#ffffff', Math.min(1, fade * 1.35));
-      flipbook(prims, 'vfxCross', p.x, p.y - 24, s * 1.45, t, ang, f.crit ? '#ffe074' : '#7ef4ff', 1, false);
+      solid(prims, 'impactSlash', p.x, p.y - 22, s * 0.9, s * 0.9, ang, f.crit ? '#ffe282' : '#ffffff', Math.min(1, fade * 1.3));
+      flipbook(prims, 'vfxCross', p.x, p.y - 24, s * 1.1, t, ang, f.crit ? '#ffe074' : '#7ef4ff', 1, false);
       if (f.crit)
-        flipbook(prims, 'vfxSparks', p.x, p.y - 20, s * 1.7, t, ang * 0.5, '#ffcf54', 1, false);
+        flipbook(prims, 'vfxSparks', p.x, p.y - 20, s * 1.5, t, ang * 0.5, '#ffcf54', 0.95, false);
       continue;
     }
     if (f.type === 'killBurst') {
-      const r = (f.r || 48) * (0.9 + t * 0.7);
+      const r = (f.r || 48) * (0.9 + t * 0.6);
       const col = f.color || cls;
-      solid(prims, 'impactSlash', p.x, p.y - 18, r * 1.35, r * 1.35, t * 2.5, f.elite ? '#ffcf66' : col, fade * 0.95);
-      flipbook(prims, 'vfxImpact', p.x, p.y - 10, r * 1.9, t, 0, f.elite ? '#ffaa3b' : '#56e8ff', 0.95, true, r * 1.15);
-      flipbook(prims, 'vfxSparks', p.x, p.y - 22, r * 2.1, t, 0, f.elite ? '#ffe48a' : '#d8fffa', 1, false);
-      if (f.elite)
-        flipbook(prims, 'vfxFireBurst', p.x, p.y - 26, r * 1.9, t, 0, '#ffae42', 1, true);
+      flipbook(prims, 'vfxImpact', p.x, p.y - 10, r * 1.45, t, 0, f.elite ? '#ffaa3b' : '#56e8ff', 0.92, true, r * 0.92);
+      flipbook(prims, 'vfxSparks', p.x, p.y - 20, r * 1.4, t, 0, f.elite ? '#ffe48a' : '#d8fffa', 0.95, false);
+      if (f.elite) {
+        solid(prims, 'impactSlash', p.x, p.y - 18, r * 1.25, r * 1.25, t * 2.5, '#ffcf66', fade * 0.95);
+        flipbook(prims, 'vfxFireBurst', p.x, p.y - 26, r * 1.85, t, 0, '#ffae42', 1, true);
+      }
+      continue;
+    }
+    if (f.type === 'parry') {
+      const r = (f.r || 96) * (0.85 + t * 0.45);
+      shockRing(prims, p.x, p.y - 22, r * 0.72, r * 0.52, '#a8e8ff', '#ffffff', 3.5, fade);
+      flipbook(prims, 'vfxParry', p.x, p.y - 26, r * 1.85, t, 0, '#9eeeff', Math.min(1, fade * 1.3), true);
+      flipbook(prims, 'vfxParry', p.x, p.y - 26, r * 1.65, t, 0, '#ffffff', Math.min(1, fade * 1.1), false);
       continue;
     }
     if (f.type === 'lightning') {
@@ -277,7 +289,11 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       flipbook(prims, 'vfxThrust', (rear.x + front.x) * 0.5, (rear.y + front.y) * 0.5, len * 0.96, t, ang, '#fff3c4', 0.85, false, 148);
     } else if (f.type === 'spin') {
       const rx = f.r * GROUND.sx, ry = f.r * GROUND.sy;
-      if (brightArena && f.skill === 'spin') {
+      if (f.deathBurst) {
+        // 筑基爆体仅用紧凑冲击环与火星微闪，避免每只怪都像放了一记大招旋风斩
+        shockRing(prims, p.x, p.y, rx * (0.55 + t * 0.45), ry * (0.55 + t * 0.45), color, '#fff0c4', 2.4, fade * 0.9);
+        flipbook(prims, 'vfxImpact', p.x, p.y - 8, rx * 1.35, t, 0, '#ffbe6b', fade * 0.85, true, ry * 1.35);
+      } else if (brightArena && f.skill === 'spin') {
         const ringAlpha = Math.min(1, fade * 1.35);
         const pulse = 0.97 + 0.07 * Math.sin(t * 16);
         solid(prims, 'flameRing', p.x, p.y, rx * 2.16 * pulse, ry * 2.16 * pulse, 0, '#ffffff', ringAlpha, 'ground');
@@ -395,8 +411,10 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       ringPrim(prims, hp.x, hp.y, 31 + intent * 9, 15 + intent * 4,
         `rgba(255,226,151,${intent * 0.86})`, null, 1 + intent * 2);
     }
-    if (g.player.shield > 0)
+    if (g.player.shield > 0) {
       ringPrim(prims, hp.x, hp.y - 40, 39, 53, '#f4d696a9', '#ffe2a91a', 2);
+      flipbook(prims, 'vfxParry', hp.x, hp.y - 38, 92, (g.visualTime * 0.65) % 1, 0, '#ffe8b5', 0.32, false);
+    }
     if (g.runBoons?.fusion) {
       const fc =
         { wanjian: '#9af0c4', leiyu: '#d1b0ff', fentian: '#ffb26b' }[
@@ -406,6 +424,11 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       prim(prims, 'ring', hp.x, hp.y + 3, 74 + fp * 8, 30 + fp * 4,
         g.visualTime * 0.7, fc, 0.5 * fp);
       prim(prims, 'soft', hp.x, hp.y + 4, 52, 20, 0, fc, 0.16 * fp);
+      const [start, end] = FLIPBOOK_RANGE.vfxAura;
+      const idx = start + Math.floor(((g.visualTime * 0.45) % 1) * (end - start + 1));
+      prims.push({ tex: 'atlas', x: hp.x, y: hp.y + 2, w: 124, h: 58, rot: 0,
+        color: fc, alpha: 0.42 * fp, plain: true, layer: 'ground',
+        frame: { image: 'vfxAura', cols: 8, index: idx } });
     }
     if (g.burstState?.active > 0) {
       const bc = g.cls?.color || '#ffd98a';
@@ -413,6 +436,11 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       prim(prims, 'ring', hp.x, hp.y + 3, 98 + bp * 14, 40 + bp * 7,
         g.visualTime * 1.3, bc, 0.62 * bp);
       prim(prims, 'soft', hp.x, hp.y + 4, 78, 30, 0, bc, 0.24 * bp);
+      const [start, end] = FLIPBOOK_RANGE.vfxAura;
+      const idx = start + Math.floor(((g.visualTime * 0.9) % 1) * (end - start + 1));
+      prims.push({ tex: 'atlas', x: hp.x, y: hp.y + 2, w: 162, h: 76, rot: 0,
+        color: bc, alpha: 0.56 * bp, plain: true, layer: 'ground',
+        frame: { image: 'vfxAura', cols: 8, index: idx } });
     }
     // castLift telegraph handled by castEcho effects; hero lift affects pose only.
   }
@@ -553,15 +581,17 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
     }
   }
   // texts — newest first priority via pool cap.
+  let critBurstCount = 0;
   for (const t of capList(g.texts, MAX_TEXTS)) {
     const p = pos(t.x, t.y, t.z);
     const maxLife = t.max || 0.9;
     const age = clamp(1 - t.life / maxLife, 0, 1);
-    if (t.channel === 'damage' && (t.large || String(t.text).startsWith('暴'))) {
+    if (t.channel === 'damage' && (t.large || String(t.text).startsWith('暴')) && critBurstCount < 2) {
       const ct = clamp(1 - t.life / (t.max || 0.7), 0, 1);
       if (ct < 0.72) {
-        flipbook(prims, 'vfxCrit', p.x, p.y - 12, 134, ct / 0.72, 0, '#ffcf54', 1, true);
-        flipbook(prims, 'vfxCrit', p.x, p.y - 12, 122, ct / 0.72, 0, '#ffffff', 0.85, false);
+        critBurstCount++;
+        flipbook(prims, 'vfxCrit', p.x, p.y - 12, 124, ct / 0.72, 0, '#ffcf54', 0.95, true);
+        flipbook(prims, 'vfxCrit', p.x, p.y - 12, 112, ct / 0.72, 0, '#ffffff', 0.8, false);
       }
     }
     if (t.channel === 'skill') {

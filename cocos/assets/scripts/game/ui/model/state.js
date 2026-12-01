@@ -90,13 +90,16 @@ export class UiState {
     this.game.uiPaused = true; this.releaseInputs();
     if (panel === "map") this.mapRegion = Math.floor((this.game.profile?.unlocked || 0) / 8);
     if (panel === "story" && this.game.profile) this.storyChapter = nextStoryNode(this.game.profile).region;
+    this.game?.emit?.("uiPanel");
   }
   close() {
+    const hadOverlay = !!(this.panel || this.itemId || this.dialog);
     if (this.panel === "farmingResult" && this.game.profile?.farming.last)
       this.game.profile.farming.last.unread = false;
     this.battleGearOpen = false; this.battleMoreOpen = false;
     this.panel = null; this.itemId = null; this.dialog = null;
     this.game.uiPaused = false; this.releaseInputs(); this.game.saveNow();
+    if (hadOverlay) this.game?.emit?.("uiClick");
   }
   confirm(title, message, action) {
     this.dialog = { title, message, action };
@@ -129,6 +132,7 @@ export class UiState {
     if (!open) this[kind === "gear" ? "battleGearOpen" : kind === "more" ? "battleMoreOpen" : "battleSkillsOpen"] = true;
     this.game.uiPaused = !!(this.battleGearOpen || this.battleMoreOpen || this.panel || this.itemId || this.dialog);
     if (this.game.uiPaused) this.releaseInputs();
+    this.game?.emit?.("uiPanel");
   }
   drawerTop() {
     return this.battleGearOpen ? battleGearY(this) : battleDockY(this) - 362;

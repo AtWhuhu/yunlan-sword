@@ -7,8 +7,9 @@ import { resources } from './generated/Resources';
 import { UiState } from './game/ui/model/state.js';
 import { BattleHud } from './game/ui/BattleHud';
 import { MenuLayer } from './game/ui/MenuLayer';
+import { UpgradeOverlay } from './game/ui/UpgradeOverlay';
 import { pointerDown, pointerMove, pointerUp, pointerCancel } from './game/ui/model/input.js';
-import { boonDraftActive } from './game/ui/model/hud.js';
+import { boonDraftActive, upgradeModel } from './game/ui/model/hud.js';
 import { readSave, writeSave } from './native/SaveBridge.js';
 import { BattleLayer } from './game/battle/BattleLayer';
 const { ccclass } = _decorator;
@@ -32,6 +33,7 @@ export class YunlanBootstrap extends Component {
   private uiVm:any=null;
   private uiLayer:BattleHud|null=null;
   private menuLayer:MenuLayer|null=null;
+  private upgradeOverlay:UpgradeOverlay|null=null;
   private uiRoot:Node|null=null;
   private camera:Camera|null=null;
   private fitDraftPerspective() {
@@ -58,10 +60,11 @@ export class YunlanBootstrap extends Component {
         const image=await load<ImageAsset>(bundles[res.bundle],res.path,ImageAsset),texture=new Texture2D();texture.image=image;
         this.assets[key]={texture,width:image.width,height:image.height};
       }));
-      const [sans,serif,lighting,sway]=await Promise.all([
+      const [sans,serif,lighting,sway,vfxFlow]=await Promise.all([
         load<Font>(bundles.characters,'sans',Font),load<Font>(bundles.characters,'serif',Font),
         load<EffectAsset>(nativeResources,'battle-lighting',EffectAsset).catch(()=>undefined),
         load<EffectAsset>(nativeResources,'actor-sway',EffectAsset).catch(()=>undefined),
+        load<EffectAsset>(nativeResources,'vfx-flow',EffectAsset).catch(()=>undefined),
       ]);
       await new Promise<void>((resolve,reject)=>bundles.sound.loadDir('',AudioClip,(error:any,clips:AudioClip[])=>{
         if(error){reject(error);return;}for(const clip of clips)this.clips.set(clip.name,clip);resolve();
@@ -73,7 +76,7 @@ export class YunlanBootstrap extends Component {
       this.mixer=new (AudioMixer as any)(()=>this.createAudio(),()=>this.simulation.profile?.settings||{},'');
       // Native retained-mode battlefield below the retained-mode UI layer.
       const canvasNode=(this.node.getChildByName('Game Canvas'))!;
-      this.battle=new BattleLayer(canvasNode,this.assets,sans,{lighting,sway});
+      this.battle=new BattleLayer(canvasNode,this.assets,sans,{lighting,sway,vfxFlow});
       this.uiVm=new (UiState as any)(this.simulation,{touch:true,viewportHeight:this.viewportHeight});
       this.uiVm.ready=()=>this.ready;
       this.uiVm.assets=this.assets;
@@ -82,6 +85,7 @@ export class YunlanBootstrap extends Component {
       this.uiRoot.addComponent(UITransform);this.uiRoot.parent=canvasNode;
       this.uiLayer=new BattleHud(this.uiRoot,this.assets,{sans,serif},this.uiVm,this.battle.textures);
       this.menuLayer=new MenuLayer(this.uiRoot,this.assets,{sans,serif},this.uiVm,this.battle.textures,(this.uiLayer as any).skin);
+      this.upgradeOverlay=new UpgradeOverlay(this.uiRoot,(this.uiLayer as any).skin,{sans,serif},this.assets,this.battle.textures);
       
       this.resize();this.ready=true;this.loading?.node.destroy();this.loading=null;
       if(this.storageFailed)this.simulation.notify('本机存档读取失败，请导入备份');
@@ -193,7 +197,7 @@ export class YunlanBootstrap extends Component {
   private createAudio() {
     const node=new Node('Game Audio');node.parent=this.node;this.audioNodes.push(node);
     const source=node.addComponent(AudioSource);source.playOnAwake=false;
-    const wrapper:any={pause:()=>source.pause(),play:()=>{if(!source.playing)source.play();},seek:(seconds:number)=>source.currentTime=seconds};
+    const wrapper:any={pause:()=>source.pause(),play:()=>{if(source.loop){if(!source.playing)source.play();}else{if(source.playing)source.stop();source.play();}},seek:(seconds:number)=>source.currentTime=seconds};
     Object.defineProperties(wrapper,{
       src:{set:(name:string)=>{source.clip=this.clips.get(name.replace(/^.*\//,'').replace(/\.mp3$/,''))||null;}},
       loop:{get:()=>source.loop,set:(v:boolean)=>source.loop=v},volume:{get:()=>source.volume,set:(v:number)=>source.volume=v},
@@ -273,6 +277,7 @@ export class YunlanBootstrap extends Component {
       }
       if(this.uiLayer){this.uiLayer.enabled=this.gates.hud;this.uiLayer.update(Math.min(.05,dt),this.quality.lowQuality,this.motionTilt);}
       if(this.menuLayer){this.menuLayer.enabled=this.gates.menu;this.menuLayer.update();}
+      if(this.upgradeOverlay){this.upgradeOverlay.update(upgradeModel(this.simulation),this.simulation.visualTime,this.viewportHeight,this.uiVm.topPad);}
     }
     this.events();
     this.frameMs.push(performance.now()-start);

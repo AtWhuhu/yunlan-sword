@@ -20,7 +20,7 @@ const CG = '#97501e', CJ = '#456e46', CI = '#423224', CM = '#72563d', CR = '#983
 // ----------------------------------------------------------------- widgets
 class Tabs {
   private items: { board: ReturnType<typeof tabBoard>; l: UiLabel; hit: HitArea; dot: UiSprite }[] = [];
-  constructor(l: Grp, skin: UiSkin, fonts: any, ui: any, n: number, y: number,
+  constructor(l: Grp, skin: UiSkin, fonts: any, private ui: any, n: number, y: number,
     x0 = 24, total = 384, h = 31, idBase = 'tab') {
     const w = (total - (n - 1) * 4) / n;
     for (let i = 0; i < n; i++) {
@@ -38,7 +38,7 @@ class Tabs {
       if (!t) { w.board.node.active = w.dot.node.active = false; w.l.set(''); w.hit.action = () => {}; return; }
       w.board.node.active = true; w.board.select(!!t.selected);
       w.l.set(t.label, '#302b43');
-      w.hit.action = () => { if (t.tap) inkPress(w.board, t.tap, [w.l.node]); };
+      w.hit.action = () => { if (t.tap) { this.ui?.game?.emit?.('uiTab'); inkPress(w.board, t.tap, [w.l.node]); } };
       w.dot.node.active = !!t.dot;
     });
   }
@@ -130,8 +130,13 @@ class ScnPic {
 
 // cloudwakeGrowth 3×3 item icon
 class GrowthPic {
-  s: UiSprite; ring: UiSprite;
+  s: UiSprite; ring: UiSprite; aura: UiSprite;
+  private baseX: number; private baseY: number;
   constructor(l: Grp, skin: UiSkin, private assets: any, x: number, y: number, private size: number) {
+    this.baseX = x; this.baseY = y;
+    this.aura = new UiSprite(l.spr, skin.circle.frame, { color: '#ffd98a' });
+    this.aura.place(x - size * 0.72, y - size * 0.72, size * 1.44, size * 1.44);
+    this.aura.node.active = false;
     this.s = new UiSprite(l.ico, frameFor(assets.cloudwakeGrowth ?? assets.cloudwakeRooms, 0, 0, 1, 1));
     this.ring = new UiSprite(l.spr, skin.circleLine.frame, { color: '#dfb74966' });
     this.place(x, y);
@@ -140,12 +145,23 @@ class GrowthPic {
     this.s.place(x - this.size / 2, y - this.size / 2, this.size, this.size);
     this.ring.place(x - this.size / 2 - 4, y - this.size / 2 - 4, this.size + 8, this.size + 8);
   }
-  set(index: number, tint = '#ffffff') {
+  set(index: number, tint = '#ffffff', visualTime = 0) {
     const img = this.assets?.cloudwakeGrowth;
-    if (!img?.width) { this.s.node.active = this.ring.node.active = false; return; }
+    if (!img?.width) { this.s.node.active = this.ring.node.active = this.aura.node.active = false; return; }
     const f = frameFor(img, (index % 3) * (img.width / 3), Math.floor(index / 3) * (img.height / 3), img.width / 3, img.height / 3);
     if (this.s.s.spriteFrame !== f) this.s.s.spriteFrame = f;
     this.s.s.color = col(tint);
+    const bob = Math.sin(visualTime * 2.2) * 3.5;
+    this.s.place(this.baseX - this.size / 2, this.baseY - this.size / 2 + bob, this.size, this.size);
+    const auraImg = this.assets?.vfxAura;
+    if (auraImg?.width) {
+      const idx = Math.floor(((visualTime * 0.42) % 1) * 64);
+      const cell = auraImg.width / 8;
+      const af = frameFor(auraImg, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+      if (this.aura.s.spriteFrame !== af) this.aura.s.spriteFrame = af;
+      this.aura.tint('#f5c96e', 0.46);
+      this.aura.node.active = true;
+    } else this.aura.node.active = false;
     this.s.node.active = this.ring.node.active = true;
   }
 }
@@ -342,13 +358,15 @@ export class ForgeScreen {
   private gemRows: Row[] = [];
   private scene: ScnPic; private itemName: UiLabel; private itemSub: UiLabel;
   private forgePlate: UiSprite; private forgeEdge: UiSprite; private forgePedestal: UiSprite; private forgeIcon: UiIcon;
-  private forgeFlash: UiSprite; private forgeSparks: UiSprite; private forgeFxStart = 0;
+  private forgeFlash: UiSprite; private forgeSparks: UiSprite; private forgeParry: UiSprite; private forgeFxStart = 0;
   private forgePop: UiLabel; private lastForgeKey = ''; private lastForgeLv = -1;
+  private lastMergeAt = -1;
   private fxAssets: any;
   private statL: UiLabel[] = []; private cost1: UiLabel; private cost2: UiLabel;
   private forgeB: UiButton; private forgeNote: UiLabel; private pickB: UiButton;
   private sockItemBg: UiSprite; private sockItemIcon: UiIcon; private sockItemName: UiLabel; private sockItemSub: UiLabel;
-  private slots: { bg: UiSprite; well: UiSprite; rim: UiSprite; ic: UiIcon; l: UiLabel; hit: HitArea }[] = [];
+  private slots: { bg: UiSprite; well: UiSprite; rim: UiSprite; ic: UiIcon; l: UiLabel; hit: HitArea; fx: UiSprite }[] = [];
+  private lastSlotItem = ''; private lastSlotSigs: string[] = ['', '', '']; private slotFxStart = [0, 0, 0];
   private gemSel: { bg: UiSprite; ic: UiIcon; t: UiLabel; s: UiLabel; hit: HitArea; dot: UiSprite }[] = [];
   private sockEmptyBg: UiSprite; private sockEmptyL: UiLabel;
   private sockHint: UiLabel; private sockNote: UiLabel; private sockB: UiButton; private sockBest: UiButton;
@@ -380,6 +398,8 @@ export class ForgeScreen {
     this.forgeFlash = new UiSprite(spr, skin.circle.frame, { color: '#ffd966' });
     this.forgeFlash.place(216, 374, 150, 150, .5, .5); this.forgeFlash.node.active = false;
     this.forgeIcon = new UiIcon(ico, skin, assets, 152); this.forgeIcon.node.setPosition(216, -374);
+    this.forgeParry = new UiSprite(ico, skin.circle.frame, { color: '#fff2ba' });
+    this.forgeParry.place(216, 374, 240, 240, .5, .5); this.forgeParry.node.active = false;
     this.forgeSparks = new UiSprite(ico, skin.circle.frame, { color: '#ffffff' });
     this.forgeSparks.place(216, 374, 290, 290, .5, .5); this.forgeSparks.node.active = false;
     this.forgePop = label(lab, fonts, 18, '#c86a12', 'center', true);
@@ -403,9 +423,11 @@ export class ForgeScreen {
       const well = new UiSprite(spr, skin.circle.frame, { color: '#e6d3ae' }); well.place(x + 52, 392, 44, 44, .5, .5);
       const rim = new UiSprite(spr, skin.circleLine.frame, { color: '#8f6c3e' }); rim.place(x + 52, 392, 46, 46, .5, .5);
       const ic = new UiIcon(ico, skin, assets, 30); ic.node.setPosition(x + 52, -392);
+      const fx = new UiSprite(ico, skin.circle.frame, { color: '#ffffff' });
+      fx.place(x + 52, 392, 118, 118, .5, .5); fx.node.active = false;
       const l = label(lab, fonts, 10, CM, 'center'); l.place(x + 52, 431);
       const ha = new HitArea(hit, ui, `gemSlot${i}`, { x, y: 358, w: 104, h: 88 }, () => {});
-      this.slots.push({ bg, well, rim, ic, l, hit: ha });
+      this.slots.push({ bg, well, rim, ic, l, hit: ha, fx });
     }
     this.sockEmptyBg = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); this.sockEmptyBg.place(48, 472, 336, 40);
     this.sockEmptyL = label(lab, fonts, 12, CM, 'center'); this.sockEmptyL.place(216, 492);
@@ -433,6 +455,18 @@ export class ForgeScreen {
     const mm = m.merge;
     this.mergeTiles.root.active = !!mm;
     this.tiles.forEach((t, i) => { t.set(mm ? mm.tiles[i] : null); (t as any).hit.action = () => {}; });
+    const mergeFx = ui.game?.upgradeFx;
+    if (mm && mergeFx && ['merge', 'quickMerge'].includes(mergeFx.action) && mergeFx.at !== this.lastMergeAt) {
+      this.lastMergeAt = mergeFx.at;
+      this.tiles.forEach((t, i) => {
+        const node = (t as any).frame?.node;
+        if (node) {
+          Tween.stopAllByTarget(node);
+          node.setScale(new Vec3(1.14, 1.14, 1));
+          tween(node).delay(i * 0.04).to(0.22, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' }).start();
+        }
+      });
+    }
     this.arrow.node.active = !!mm && !!mm.result; if (mm?.result) this.arrow.set('→');
     this.result.node.active = !!mm; if (mm) this.result.set(mm.result || '', mm.resultColor);
     this.costL.node.active = !!mm; if (mm) this.costL.set(mm.cost);
@@ -476,21 +510,32 @@ export class ForgeScreen {
       this.lastForgeLv = m.item.forge;
       if (this.forgeFxStart > 0) {
         const dt = (performance.now() - this.forgeFxStart) / 680;
-        const sheet = this.fxAssets?.vfxLevelUp || this.fxAssets?.vfxSparks;
-        if (dt >= 0 && dt < 1 && sheet?.width) {
-          const idx = Math.min(63, Math.floor(dt * 64));
-          const cell = sheet.width / 8;
-          this.forgeSparks.s.spriteFrame = frameFor(sheet, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+        const sparkSheet = this.fxAssets?.vfxSparks || this.fxAssets?.vfxLevelUp;
+        if (dt >= 0 && dt < 1 && sparkSheet?.width) {
+          const idx = Math.min(34, Math.floor(dt * 35));
+          const cell = sparkSheet.width / 8;
+          this.forgeSparks.s.spriteFrame = frameFor(sparkSheet, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
           this.forgeSparks.node.active = true;
           this.forgeSparks.tint('#ffffff', Math.min(1, (1 - dt) * 1.55));
         } else {
           this.forgeSparks.node.active = false;
-          this.forgeFxStart = 0;
         }
+        const parrySheet = this.fxAssets?.vfxParry;
+        if (dt >= 0 && dt < 0.72 && parrySheet?.width) {
+          const idx = Math.min(17, Math.floor((dt / 0.72) * 18));
+          const cell = parrySheet.width / 8;
+          this.forgeParry.s.spriteFrame = frameFor(parrySheet, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+          this.forgeParry.node.active = true;
+          this.forgeParry.tint('#ffe088', Math.min(1, (1 - dt / 0.72) * 1.4));
+        } else {
+          this.forgeParry.node.active = false;
+        }
+        if (dt >= 1) this.forgeFxStart = 0;
       }
     } else {
       this.forgeFlash.node.active = false;
       this.forgeSparks.node.active = false;
+      this.forgeParry.node.active = false;
       this.forgeFxStart = 0;
       this.forgePop.node.active = false;
       this.lastForgeKey = ''; this.lastForgeLv = -1;
@@ -532,11 +577,26 @@ export class ForgeScreen {
     const slotCount = sm?.slots?.length || 0;
     const slotGap = 16, slotW = 104;
     const slotStartX = Math.round(216 - (slotCount * slotW + Math.max(0, slotCount - 1) * slotGap) / 2);
+    const curSlotItem = sm && m.item ? String(m.item.uid ?? m.item.name) : '';
+    const sameSockItem = curSlotItem && curSlotItem === this.lastSlotItem;
     this.slots.forEach((w, i) => {
       const s = sm?.slots[i];
       w.bg.node.active = w.well.node.active = w.rim.node.active = w.ic.node.active = w.l.node.active = !!s;
       w.hit.node.active = !!s;
-      if (!s) return;
+      if (!s) {
+        w.fx.node.active = false;
+        this.lastSlotSigs[i] = '';
+        this.slotFxStart[i] = 0;
+        return;
+      }
+      const sig = `${s.rank || 0}:${s.color || ''}`;
+      if (sameSockItem && s.rank && sig !== this.lastSlotSigs[i]) {
+        this.slotFxStart[i] = performance.now();
+        Tween.stopAllByTarget(w.ic.node);
+        w.ic.node.setScale(new Vec3(1.32, 1.32, 1));
+        tween(w.ic.node).to(0.22, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' }).start();
+      }
+      this.lastSlotSigs[i] = sig;
       const sx = slotStartX + i * (slotW + slotGap);
       w.bg.place(sx, 358, slotW, 88);
       w.well.place(sx + 52, 392, 44, 44, .5, .5);
@@ -545,12 +605,30 @@ export class ForgeScreen {
       w.rim.tint(s.rank ? s.color : '#8f6c3e');
       w.ic.node.setPosition(sx + 52, -392);
       w.ic.set('gem', 30, s.color, s.rank ? Math.min(5, s.rank - 1) : -1);
+      if (this.slotFxStart[i] > 0) {
+        const dt = (performance.now() - this.slotFxStart[i]) / 520;
+        const starSheet = this.fxAssets?.vfxStarPop;
+        if (dt >= 0 && dt < 1 && starSheet?.width) {
+          const idx = Math.min(63, Math.floor(dt * 64));
+          const cell = starSheet.width / 8;
+          w.fx.s.spriteFrame = frameFor(starSheet, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+          w.fx.place(sx + 52, 392, 118, 118, .5, .5);
+          w.fx.tint(s.color || '#ffe89c', Math.min(1, (1 - dt) * 1.4));
+          w.fx.node.active = true;
+        } else {
+          w.fx.node.active = false;
+          this.slotFxStart[i] = 0;
+        }
+      } else {
+        w.fx.node.active = false;
+      }
       w.l.place(sx + 52, 431);
       w.l.set(s.label, s.rank ? s.color : CM);
       w.hit.entry.x = sx; w.hit.entry.y = 358;
       w.hit.node.setPosition(sx + 52, -(358 + 44), 0);
       w.hit.action = s.tap || (() => {});
     });
+    this.lastSlotItem = curSlotItem;
     this.gemSel.forEach((w, i) => {
       const s = sm?.gems[i];
       w.bg.node.active = w.ic.node.active = w.t.node.active = w.s.node.active = !!s;
@@ -612,7 +690,7 @@ export class CultivationScreen {
   readonly g: Grp; private shell: PanelShell; private close: UiButton;
   private tabs: Tabs;
   // realm
-  private realmG: Node[] = []; private rCard: UiSprite; private rCap: UiLabel; private rName: UiLabel;
+  private realmG: Node[] = []; private rCard: UiSprite; private rAura: UiSprite; private rCap: UiLabel; private rName: UiLabel;
   private rNext: UiLabel; private rCult: UiLabel; private rCost: UiLabel; private rBtn: UiButton;
   private rNote: UiLabel; private rSwitch: UiLabel;
   private cls: { bg: UiSprite; hero: UiSprite | null; n: UiLabel; h: UiLabel; hit: HitArea }[] = [];
@@ -633,6 +711,8 @@ export class CultivationScreen {
     this.tabs = new Tabs(this.g, skin, fonts, ui, 5, 197);
     // realm widgets
     this.rCard = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); this.rCard.place(24, 247, 384, 242);
+    this.rAura = new UiSprite(spr, skin.circle.frame, { color: '#ffd46b' });
+    this.rAura.place(216, 320, 178, 178, 0.5, 0.5); this.rAura.node.active = false;
     this.rCap = label(lab, fonts, 11, CM, 'center'); this.rCap.place(216, 272); this.rCap.set('当 前 境 界');
     this.rName = label(lab, fonts, 42, CG, 'center', true); this.rName.place(216, 319);
     this.rNext = label(lab, fonts, 11, CM, 'center'); this.rNext.place(216, 361);
@@ -652,7 +732,7 @@ export class CultivationScreen {
       this.cls.push({ bg, hero, n, h, hit: ha });
     }
     this.campB = new UiButton(spr, skin, fonts, 'campToChange', { x: 112, y: 688, w: 208, h: 31 }, { labelParent: lab, hitParent: hit });
-    this.realmG = [this.rCard.node, this.rCap.node, this.rName.node, this.rNext.node, this.rCult.node,
+    this.realmG = [this.rCard.node, this.rAura.node, this.rCap.node, this.rName.node, this.rNext.node, this.rCult.node,
       this.rCost.node, this.rNote.node, this.rSwitch.node, ...this.cls.flatMap((c) => [c.bg.node, c.n.node, c.h.node, ...(c.hero ? [c.hero.node] : [])])];
     // skills widgets (3 cards)
     for (let i = 0; i < 3; i++) {
@@ -728,6 +808,15 @@ export class CultivationScreen {
     }
     if (mode === 'realm' && m.realm) {
       const r = m.realm;
+      const vt = ui.game?.visualTime || 0;
+      const auraImg = this.heroAssets?.vfxAura;
+      if (r.dot && auraImg?.width) {
+        const idx = Math.floor(((vt * 0.55) % 1) * 64);
+        const cell = auraImg.width / 8;
+        this.rAura.s.spriteFrame = frameFor(auraImg, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+        this.rAura.tint('#e5a93b', 0.36 + 0.14 * Math.sin(vt * 3.5));
+        this.rAura.node.active = true;
+      } else this.rAura.node.active = false;
       this.rName.set(r.name); this.rNext.set(r.next);
       this.rCult.set(r.cult, r.cultOk ? CM : CR); this.rCost.set(r.cost);
       this.rBtn.set({ label: r.btn, kind: 'primary', disabled: r.disabled, upgrade: r.dot, skin: this.skin });
@@ -855,7 +944,8 @@ export class GrowthScreen {
     if (h) {
       this.scene.set(h.scene ?? 2);
       this.resL.set(h.res);
-      if (h.item != null) this.pic.set(h.item); else this.pic.set({ pets: { ember: 3, frostsong: 4, terra: 5 } }['pets']?.[ui.petChoice] ?? 3);
+      const vt = ui.game?.visualTime || 0;
+      if (h.item != null) this.pic.set(h.item, '#ffffff', vt); else this.pic.set({ pets: { ember: 3, frostsong: 4, terra: 5 } }['pets']?.[ui.petChoice] ?? 3, '#ffffff', vt);
       this.pic.s.node.active = this.pic.ring.node.active = true;
       this.pName.set(h.name, h.color);
       const lines = wrapTokens((h.desc || '').split(""), 342, 12);
@@ -876,7 +966,7 @@ export class GrowthScreen {
       const nl = wrapTokens((h.note || '').split(""), 360, 11);
       this.noteL.forEach((l, i) => { l.node.active = !!nl[i]; if (nl[i]) l.set(nl[i]); });
     } else {
-      this.pic.s.node.active = this.pic.ring.node.active = false;
+      this.pic.s.node.active = this.pic.ring.node.active = this.pic.aura.node.active = false;
       this.actB.forEach((b) => b.setActive(false));
       this.actCost.forEach((l) => (l.node.active = false));
       this.noteL.forEach((l) => (l.node.active = false));
@@ -963,7 +1053,7 @@ export class ProgressionScreen {
     this.fRideB = new UiButton(spr, skin, fonts, 'flightRide', { x: 28, y: 685, w: 374, h: 40 }, { labelParent: lab, hitParent: hit });
     this.fNote = label(lab, fonts, 9, CM, 'center'); this.fNote.place(216, 733);
     this.fl = [this.fResBg.node, this.fRes.node, this.fScene.s.node, this.fScene.frame.node, this.fPic.s.node,
-      this.fPic.ring.node, this.fName.node, this.fDesc.node, this.fCard.node, this.fStat.node,
+      this.fPic.ring.node, this.fPic.aura.node, this.fName.node, this.fDesc.node, this.fCard.node, this.fStat.node,
       this.fRide.node, this.fCost.node, this.fNote.node];
     // collection
     this.colTabs = new Tabs(this.g, skin, fonts, ui, 2, 246);
@@ -1051,7 +1141,7 @@ export class ProgressionScreen {
     [this.fTrain, this.fEquip, this.fRideB].forEach((b) => b.setActive(hasF));
     if (hasF) {
       const f = m.flight;
-      this.fScene.set(0); this.fRes.set(f.res); this.fPic.set(f.item);
+      this.fScene.set(0); this.fRes.set(f.res); this.fPic.set(f.item, '#ffffff', ui.game?.visualTime || 0);
       this.fName.set(f.name, f.color); this.fDesc.set(f.desc);
       this.fStat.set(f.stats); this.fRide.set(f.ride); this.fCost.set(f.cost);
       this.fTrain.set({ label: f.trainLabel, kind: 'primary', disabled: f.trainDisabled, upgrade: f.trainDot, skin: S }); (this.fTrain as any).handler = f.trainTap;

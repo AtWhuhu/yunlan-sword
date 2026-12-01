@@ -173,6 +173,7 @@ test("all three sets trigger actual chained damage, a stronger blast or dodge sh
   assert.deepEqual(cleanProfile(p).progression.nodes, {});
 });test("one-touch equipment upgrades preserve an equipped set and accept stronger pieces of that same set", () => {
   const g = fixture();
+  g.profile.realm = 4;
   wear(g, "night", 4);
   const p = g.profile,
     old = p.equipped.weapon;

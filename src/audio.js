@@ -1,9 +1,12 @@
-// Small common mixer: HTMLAudio and WeChat InnerAudioContext share this interface.
+// 通用轻量混音器：Web HTMLAudio 与微信小游戏 InnerAudioContext 共用同一接口
 export class AudioMixer {
-  constructor(create, settings, prefix = "./assets/") {
+  constructor(create, settings, prefix = "./assets/", clock = {}) {
     this.create = create;
     this.settings = settings;
     this.prefix = prefix;
+    this.now = clock.now || (() => Date.now());
+    this.schedule = clock.schedule || ((fn, ms) => setTimeout(fn, ms));
+    this.cancel = clock.cancel || ((id) => clearTimeout(id));
     this.track = "camp";
     this.playingTrack = "";
     this.music = null;
@@ -11,6 +14,10 @@ export class AudioMixer {
     this.last = new Map();
     this.unlocked = false;
     this.hidden = false;
+    this.screamCursor = 0;
+    this.screamNextAt = 0;
+    this.screamTimers = new Set();
+    this.lastScreamVariant = -1;
   }
   safePlay(audio) {
     try {
@@ -45,14 +52,73 @@ export class AudioMixer {
     }
     this.safePlay(this.music);
   }
+  clearScreams() {
+    for (const id of this.screamTimers) this.cancel(id);
+    this.screamTimers.clear();
+    this.screamNextAt = 0;
+  }
   suspend() {
     this.hidden = true;
+    this.clearScreams();
     this.music?.pause();
     for (const audio of this.pool.values()) audio.pause();
   }
   resume() {
     this.hidden = false;
     this.sync();
+  }
+  playScream(key, volume, poolSlots = 2) {
+    if (!this.create || !this.unlocked || this.hidden || this.settings().sound === false)
+      return;
+    const slot = poolSlots > 1 ? this.screamCursor % poolSlots : 0;
+    const poolKey = `${key}:${slot}`;
+    if (!this.pool.has(poolKey)) {
+      const audio = this.create();
+      audio.src = `${this.prefix}sfx-${key}.mp3`;
+      audio.loop = false;
+      this.pool.set(poolKey, audio);
+    }
+    const audio = this.pool.get(poolKey);
+    audio.volume = volume;
+    try {
+      if (audio.seek) audio.seek(0);
+      else audio.currentTime = 0;
+    } catch {}
+    this.safePlay(audio);
+  }
+  handleEnemyDie(event) {
+    if (!this.create || !this.unlocked || this.hidden || this.settings().sound === false)
+      return;
+    const now = this.now();
+    if (event.boss || event.elite) {
+      if (!event.boss && now - (this.last.get("die-boss") || 0) < 150) return;
+      this.last.set("die-boss", now);
+      this.screamCursor++;
+      this.playScream("die-boss", event.boss ? 0.56 : 0.42, 2);
+      return;
+    }
+    // 5 种妖物声线轮转且保证相邻两声不重复，配合错峰延迟形成此起彼伏的群怪惨叫浪潮
+    let variant = (this.screamCursor + (event.skin || 0)) % 5;
+    if (variant === this.lastScreamVariant) variant = (variant + 1) % 5;
+    this.lastScreamVariant = variant;
+    this.screamCursor++;
+    const key = `die-${variant + 1}`;
+    const stagger = 65 + ((this.screamCursor * 29) % 55);
+    if (now >= this.screamNextAt) {
+      this.screamNextAt = now + stagger;
+      this.playScream(key, 0.36, 2);
+      return;
+    }
+    const delay = this.screamNextAt - now;
+    if (delay > 480) return;
+    this.screamNextAt += stagger;
+    const vol = Math.max(0.21, 0.36 - Math.floor(delay / 95) * 0.035);
+    let timerId = null;
+    timerId = this.schedule(() => {
+      this.screamTimers.delete(timerId);
+      this.playScream(key, vol, 2);
+    }, delay);
+    this.screamTimers.add(timerId);
   }
   event(event) {
     if (event.type === "scene") {
@@ -70,12 +136,17 @@ export class AudioMixer {
       this.settings().sound === false
     )
       return;
+    if (event.type === "enemyDie") {
+      this.handleEnemyDie(event);
+      return;
+    }
     const key = {
       swing: "swing",
-      impact: "impact",
+      impact: event.crit ? "crit" : "impact",
       crunch: "crunch",
       packClear: "pack-clear",
       skill: Number.isInteger(event.index) ? "combo" : "skill",
+      cast: "skill",
       upgrade: "upgrade",
       evolve: "evolve",
       loot: "loot",
@@ -86,18 +157,43 @@ export class AudioMixer {
       bossDown: "victory",
       heal: "heal",
       dodge: "dodge",
+      parry: "parry",
+      unleash: "breakthrough",
+      fusion: "breakthrough",
+      breakthrough: "breakthrough",
+      boonOffer: "card",
+      boonPick: "card",
+      salvage: "coin",
+      coin: "coin",
+      gem: "gem",
+      reward: "reward",
+      enemyCast: "warn",
+      defeat: "defeat",
+      uiClick: "click",
+      uiTab: "tab",
+      uiPanel: "panel",
+      uiError: "error",
     }[event.type];
     if (!key) return;
-    const now = Date.now(),
-      gap = key === "impact" ? 65 : key === "swing" ? 180 : key === "crunch" ? 95 : key === "pack-clear" ? 220 : 90;
+    const now = this.now(),
+      gap = {
+        impact: 65, crit: 75, swing: 180, crunch: 95, "pack-clear": 220,
+        click: 45, tab: 60, panel: 80, error: 140, warn: 450,
+        parry: 120, breakthrough: 200, reward: 160, defeat: 300,
+      }[key] ?? 90;
     if (now - (this.last.get(key) || 0) < gap) return;
     this.last.set(key, now);
-    const poolKey = `${key}:${key === "impact" ? Math.floor(now / 65) % 3 : 0}`;
+    const poolSlots = key === "impact" ? 3 : key === "crit" ? 2 : 1;
+    const poolKey = `${key}:${poolSlots > 1 ? Math.floor(now / gap) % poolSlots : 0}`;
     if (!this.pool.has(poolKey)) {
       const audio = this.create();
       audio.src = `${this.prefix}sfx-${key}.mp3`;
       audio.loop = false;
-      audio.volume = key === "swing" ? 0.16 : key === "evolve" ? .55 : key === "upgrade" ? .42 : key === "combo" || key === "skill" ? 0.45 : 0.35;
+      audio.volume = {
+        swing: 0.16, click: 0.22, tab: 0.24, panel: 0.26, error: 0.28, warn: 0.28,
+        coin: 0.34, gem: 0.40, crit: 0.40, card: 0.42, upgrade: 0.42, defeat: 0.44,
+        combo: 0.45, skill: 0.45, reward: 0.46, parry: 0.48, evolve: 0.55, breakthrough: 0.55,
+      }[key] ?? 0.35;
       this.pool.set(poolKey, audio);
     }
     const audio = this.pool.get(poolKey);

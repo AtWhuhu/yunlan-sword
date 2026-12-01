@@ -297,3 +297,22 @@ test('thrust flipbook resolves finite coords, item/essence drops emit loot beams
   assert.ok(texts[0].scale > 1.2);
 });
 
+test('parry renders vfxParry, deathBurst avoids vfxSpin, crit starbursts cap at 2, and burst renders ground vfxAura', () => {
+  const g = game({
+    effects: [
+      { type: 'parry', x: 100, y: 100, r: 96, life: 0.25, max: 0.38 },
+      { type: 'spin', x: 120, y: 120, r: 100, life: 0.2, max: 0.34, deathBurst: true },
+    ],
+    burstState: { active: 3, gauge: 100 },
+    texts: Array.from({ length: 5 }, (_, i) => ({
+      text: `暴 ${100 + i}`, channel: 'damage', color: '#ffdb8f', large: true,
+      x: 50 + i * 20, y: 80, z: 30, life: 0.65, max: 0.7,
+    })),
+  });
+  const { prims } = describeFx(g, pos, GROUND, QUALITY, () => 1, 432, true);
+  assert.ok(prims.some(p => p.frame?.image === 'vfxParry'));
+  assert.ok(!prims.some(p => p.frame?.image === 'vfxSpin'), 'deathBurst must not render big spin slash');
+  assert.equal(prims.filter(p => p.frame?.image === 'vfxCrit').length, 4, 'at most 2 crit bursts (2 layers each)');
+  assert.ok(prims.some(p => p.frame?.image === 'vfxAura' && p.layer === 'ground'));
+});
+

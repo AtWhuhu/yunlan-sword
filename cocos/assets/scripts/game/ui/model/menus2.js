@@ -30,6 +30,21 @@ import {
 } from "../../../../../../src/story.js";
 import { trialError, trialRewards } from "../../../../../../src/trials.js";
 import { W } from "../../../../../../src/content.js";
+import {
+  regionGearTierCap,
+  mergeTierCap,
+  forgeCap,
+  gemRankCap,
+  realmCap,
+  realmUnlockRequirement,
+  equipTierCap,
+  petLevelCap,
+  petStarCap,
+  artifactLevelCap,
+  flightLevelCap,
+  towerFloorCap,
+  TIER_NAMES,
+} from "../../../../../../src/progression-caps.js";
 
 const C = {
   gold: "#97501e", jade: "#456e46", ink: "#423224", muted: "#72563d",
@@ -52,7 +67,12 @@ export function mapModel(g, ui) {
       id: i, label: `${i * 8 <= p.unlocked ? "" : "锁 · "}${r.name}`,
       selected: i === tab, tap: () => (ui.mapRegion = i),
     })),
-    region: { name: REGIONS[tab].name, subtitle: REGIONS[tab].subtitle, color: REGIONS[tab].color, index: tab },
+    region: {
+      name: REGIONS[tab].name,
+      subtitle: `${REGIONS[tab].subtitle} · 最高${TIER_NAMES[regionGearTierCap(tab)]} · 首领必出顶阶`,
+      color: REGIONS[tab].color,
+      index: tab,
+    },
     farmingTap: () => ui.open("farming"),
     storyLabel: storyReady(p) ? "主线·可领" : "主线",
     storyTap: () => ui.open("story"),
@@ -221,14 +241,20 @@ export function forgeModel(g, ui) {
     const groups = items.sort((a, b) => +(b.count >= 3) - +(a.count >= 3) || b.items[0].tier - a.items[0].tier);
     if (!groups.some((a) => a.key === ui.selectedRecipe)) ui.selectedRecipe = groups[0]?.key;
     const recipe = groups.find((r) => r.key === ui.selectedRecipe), item = recipe?.items[0];
+    const mCap = mergeTierCap(p);
+    const mergeBlocked = !!item && item.tier + 1 > mCap;
     m.merge = {
-      hint: "三件同部位、同品质的闲置装备 → 高一品质",
+      hint: `三件同部位同品质闲置装备 → 高一品质（本境上限 ${TIER_NAMES[mCap]}）`,
       tiles: [0, 1, 2].map((i) => recipe?.items[i] ? tileOf(recipe.items[i]) : null),
       result: item ? `${QUALITY[item.tier + 1].name} · ${item.name} +${item.forge}` : "",
       resultColor: item ? QUALITY[item.tier + 1].color : C.muted,
-      cost: item ? `消耗 ${35 * (item.tier + 1)} 灵石 · 已有 ${recipe.count} / 3 件` : "",
+      cost: item
+        ? mergeBlocked
+          ? `已达当前最高合成品阶 ${TIER_NAMES[mCap]}，需开荒秘境并破境解锁`
+          : `消耗 ${35 * (item.tier + 1)} 灵石 · 已有 ${recipe.count} / 3 件`
+        : "",
       empty: item ? "" : "先拾取更多装备，至少攒下三件同品质同部位的闲置灵器。",
-      mergeDisabled: !recipe || recipe.count < 3,
+      mergeDisabled: !recipe || recipe.count < 3 || mergeBlocked,
       mergeTap: () => { if (recipe) g.transact("merge", recipe.items.slice(0, 3).map((i) => i.uid)); },
       mergeDot: up("merge", recipe?.key),
       recipes: groups.slice(ui.page * 3, ui.page * 3 + 3).map((r) => {
@@ -247,16 +273,18 @@ export function forgeModel(g, ui) {
   }
   if (tab === "gems") {
     const keys = Object.keys(p.gems).filter((k) => p.gems[k] > 0).sort();
+    const gCap = gemRankCap(p);
     m.gems = {
-      hint: "三枚同类同阶灵晶 → 高一阶，最高五阶",
+      hint: `三枚同类同阶灵晶 → 高一阶（当前境上限 ${gCap} 阶）`,
       rows: keys.slice(ui.page * 6, ui.page * 6 + 6).map((key) => {
         const [type, rank] = key.split(":"), gem = GEM_TYPES[type];
+        const capped = +rank >= gCap;
         return {
           color: gem.color, rank: +rank,
           title: `${gem.name} · ${rank}阶 ×${p.gems[key]}`,
           sub: `${gem.label} +${statText(gem.stat, gem.base * 1.8 ** (+rank - 1))}`,
-          btn: +rank >= 5 ? "已满阶" : "合成",
-          disabled: +rank >= 5 || p.gems[key] < 3, dot: up("gemMerge", key),
+          btn: +rank >= 5 ? "已满阶" : capped ? "达本境上限" : "合成",
+          disabled: capped || p.gems[key] < 3, dot: up("gemMerge", key),
           tap: () => g.transact("gemMerge", key),
         };
       }),
@@ -282,19 +310,20 @@ export function forgeModel(g, ui) {
   };
   if (!pick) { m.noItem = "先到秘境拾取一件装备"; return m; }
   if (tab === "forge") {
+    const fCap = forgeCap(p);
     const cost = forgeCost(pick),
       after = itemStats({ ...pick, forge: Math.min(12, pick.forge + 1) }),
       before = itemStats(pick);
     m.forge = {
       scene: 1,
       name: `${pick.name} +${pick.forge}`, color: QUALITY[pick.tier].color,
-      sub: `下阶锻造 +${Math.min(12, pick.forge + 1)} · 必定成功`,
+      sub: `下阶锻造 +${Math.min(12, pick.forge + 1)} · 当前境上限 +${fCap}（满阶 +12）`,
       stats: ["atk", "hp", "def"].filter((k) => before[k] > 0)
         .map((k) => `${STAT_NAMES[k]}  ${Math.round(before[k])} → ${Math.round(after[k])}`),
       coins: `灵石 ${cost.coins}   /   当前 ${p.coins}`, coinsOk: p.coins >= cost.coins,
       ore: `玄铁 ${cost.ore}   /   当前 ${p.ore}`, oreOk: p.ore >= cost.ore,
-      btn: pick.forge >= 12 ? "已达锻造上限" : "淬火锻造",
-      disabled: pick.forge >= 12, dot: up("forge", pick.uid),
+      btn: pick.forge >= 12 ? "已达锻造上限" : pick.forge >= fCap ? `已达本境上限 +${fCap}` : "淬火锻造",
+      disabled: pick.forge >= fCap, dot: up("forge", pick.uid),
       tap: () => g.transact("forge", pick.uid),
       note: "可先在行囊详情选择未佩戴装备进行锻造",
     };
@@ -432,16 +461,22 @@ export function cultivationModel(g, ui) {
     return m;
   }
   const cost = realmCostOf(p);
+  const rCap = realmCap(p);
+  const capped = p.realm < 7 && p.realm >= rCap;
   m.realm = {
     name: REALMS[p.realm],
-    next: p.realm < 7 ? `突破至${REALMS[p.realm + 1]} · 攻击、气血、防御与体力成长` : "大道未尽，灵器仍可百炼",
+    next: p.realm >= 7
+      ? "大道未尽，灵器仍可百炼"
+      : capped
+        ? `当前境已臻圆满 · ${realmUnlockRequirement(p.realm + 1)}`
+        : `突破至${REALMS[p.realm + 1]} · 攻击、气血、防御与体力成长`,
     cult: `修为 ${Math.floor(p.cultivation)} / ${cost.cultivation}`,
     cultOk: p.cultivation >= cost.cultivation,
     cost: `灵石 ${cost.coins} · 核心 ${cost.essence}`,
-    btn: p.realm >= 7 ? "已臻渡劫" : "凝神破境",
-    disabled: p.realm >= 7, dot: up("breakthrough"),
+    btn: p.realm >= 7 ? "已臻渡劫" : capped ? "需推进秘境" : "凝神破境",
+    disabled: p.realm >= 7 || capped, dot: up("breakthrough"),
     tap: () => g.transact("breakthrough"),
-    note: p.realm ? "爆体：击杀妖灵引发连锁溅伤" : "首次破境领悟爆体；首关首通赠送核心",
+    note: `${p.realm ? "爆体：击杀妖灵引发连锁溅伤" : "首次破境领悟爆体；首关首通赠送核心"} · 当前可佩戴至${TIER_NAMES[equipTierCap(p)]}灵器`,
     classes: CLASSES.map((cls, i) => ({
       x: 24 + i * 131, id: cls.id, hero: i, name: cls.name, color: cls.color,
       current: p.classId === cls.id,
@@ -506,18 +541,19 @@ export function growthModel(g, ui) {
   if (tab === "pets") {
     ui.petChoice ||= "ember";
     const id = ui.petChoice, spec = PETS[id], owned = s.pets[id];
+    const lvCap = petLevelCap(p), stCap = petStarCap(p);
     m.pets = {
       choices: Object.entries(PETS).map(([pid, sp], i) => ({
         label: sp.name, selected: id === pid, dot: up("pets", pid), tap: () => (ui.petChoice = pid),
       })),
-      res: `灵卵 ${s.eggs} · 灵饵 ${s.petFood} · 灵契碎片 ${s.petSigils}`,
+      res: `灵卵 ${s.eggs} · 灵饵 ${s.petFood} · 灵契碎片 ${s.petSigils} · 上限${lvCap}级/${stCap}星`,
       scene: 2, name: spec.name, color: spec.color, desc: spec.desc,
       owned: owned ? `${owned.level}级 · ${owned.star}星 · ${s.pet === id ? "正在出战" : "待命"}` : "",
       hatch: !owned ? { label: "选定孵化", dot: up("petHatch", id), cost: gCost(p, "hatch", id), tap: () => g.grow("hatch", id) } : null,
       actions: owned ? [
         { id: "summon", label: s.pet === id ? "收回灵宠" : "出战", kind: "secondary", dot: up("petSummon", id), tap: () => g.grow("summon", id) },
-        { id: "level", label: "喂养升级", kind: "primary", disabled: owned.level >= 15, dot: up("petLevel", id), tap: () => g.grow("petLevel", id) },
-        { id: "star", label: "灵契升星", kind: "primary", disabled: owned.star >= 5, dot: up("petStar", id), tap: () => g.grow("petStar", id) },
+        { id: "level", label: "喂养升级", kind: "primary", disabled: owned.level >= lvCap, dot: up("petLevel", id), tap: () => g.grow("petLevel", id) },
+        { id: "star", label: "灵契升星", kind: "primary", disabled: owned.star >= stCap, dot: up("petStar", id), tap: () => g.grow("petStar", id) },
       ] : null,
       costs: owned ? [`升级：${gCost(p, "petLevel", id)}`, `升星：${gCost(p, "petStar", id)}`] : [],
       note: "只可出战一只。首次通关第三道历练获得灵卵；刷怪得灵饵，精英得碎片，首领再得灵卵。",
@@ -527,17 +563,18 @@ export function growthModel(g, ui) {
   if (tab === "artifacts") {
     ui.artifactChoice ||= "seal";
     const id = ui.artifactChoice, spec = ARTIFACTS[id], owned = s.artifacts[id];
+    const aCap = artifactLevelCap(p);
     m.artifacts = {
       choices: Object.entries(ARTIFACTS).map(([aid, sp]) => ({
         label: sp.name, selected: id === aid, dot: up("artifacts", aid), tap: () => (ui.artifactChoice = aid),
       })),
-      res: `器纹砂 ${s.artifactDust} · ${owned ? owned.level + "级" : "未唤醒"}`,
+      res: `器纹砂 ${s.artifactDust} · ${owned ? owned.level + "级" : "未唤醒"} · 上限${aCap}级`,
       scene: 3, item: { seal: 6, mirror: 7, bell: 8 }[id], tier: Math.min(5, 2 + Math.floor((owned?.level || 1) / 3)),
       name: spec.name, color: spec.color, desc: spec.desc,
       awaken: !owned ? { label: "唤醒法宝", dot: up("artifactAwaken", id), tap: () => g.grow("awaken", id) } : null,
       actions: owned ? [
         { id: "equip", label: s.artifact === id ? "卸下法宝" : "装备法宝", kind: "secondary", dot: up("artifactEquip", id), tap: () => g.grow("artifactEquip", id) },
-        { id: "level", label: "器纹培养", kind: "primary", disabled: owned.level >= 9, dot: up("artifactLevel", id), tap: () => g.grow("artifactLevel", id) },
+        { id: "level", label: "器纹培养", kind: "primary", disabled: owned.level >= aCap, dot: up("artifactLevel", id), tap: () => g.grow("artifactLevel", id) },
       ] : null,
       cost: gCost(p, owned ? "artifactLevel" : "awaken", id),
       note: "3、6、9级改变攻击数量。装备后从战场左侧法宝按钮施放；独立冷却，不消耗法诀体力。",
@@ -592,6 +629,7 @@ export function progressionModel(g, ui) {
   if (tab === "flight") {
     ui.flightChoice ||= "leaf";
     const id = ui.flightChoice, spec = FLIGHTS[id], lv = q.flights[id] || 0;
+    const flCap = flightLevelCap(p);
     const action = lv ? "flightLevel" : "awaken";
     m.flight = {
       choices: Object.entries(FLIGHTS).map(([fid, sp]) => ({
@@ -603,8 +641,14 @@ export function progressionModel(g, ui) {
       stats: `装备：攻击+${spec.atk * (lv || 1)} · 气血+${spec.hp * (lv || 1)} · 防御+${spec.def * (lv || 1)}`,
       ride: `御剑：移速+${spec.speed + (lv || 1) * 3} · ${q.flight === id ? "已装备" : "待装备"}`,
       cost: pCost(progressionCost(p, action, id)),
-      trainLabel: lv ? (lv === 10 ? "已满十阶" : "温养飞剑") : "唤醒飞剑",
-      trainDisabled: lv === 10, trainDot: up("flightTrain", id),
+      trainLabel: !lv
+        ? "唤醒飞剑"
+        : lv >= 10
+          ? "已满十阶"
+          : lv >= flCap
+            ? `已达本境上限 ${flCap}阶`
+            : "温养飞剑",
+      trainDisabled: lv >= flCap, trainDot: up("flightTrain", id),
       trainTap: () => g.advance(action, id),
       equipLabel: q.flight === id ? "当前飞剑" : "装备此剑",
       equipDisabled: !lv || q.flight === id, equipDot: up("flightEquip", id),
@@ -786,12 +830,13 @@ function trialsModel(g, ui) {
     };
   } else {
     const best = p.progression.tower.best;
+    const tCap = towerFloorCap(p);
     ui.towerFloor = Math.min(Math.max(1, ui.towerFloor || best + 1), Math.min(30, best + 1));
     m.tower = {
-      head: `已登 ${best}/30 层 · 首次逐层领取材料`,
+      head: `已登 ${best}/${tCap} 层（满30层）· 首次逐层领取材料`,
       floors: Array.from({ length: 30 }, (_, i) => ({
         f: i + 1, label: `${i + 1}${i + 1 <= best ? " ✓" : ""}`,
-        selected: ui.towerFloor === i + 1, disabled: i + 1 > best + 1,
+        selected: ui.towerFloor === i + 1, disabled: i + 1 > Math.min(tCap, best + 1),
         tap: () => (ui.towerFloor = i + 1),
       })),
       floor: `第${ui.towerFloor}层 · 三波${ui.towerFloor % 5 === 0 ? "含守境者与护阵" : "含精英"}`,
@@ -809,9 +854,9 @@ export function gearGuideModel(g, ui) {
     title: "装备说明", sub: "先看品质光色，再看等级；换不换装，以「换上后角色武力」为准",
     notes: [
       ["壹 · 光色即品质，最重要", `凡（白）→ 良（绿）→ 灵（青）→ 玄（紫）→ 地（金）→ 天（赤）。基础属性按品质放大：${QUALITY.map((q) => `${q.name[0]} ×${q.mult}`).join("、")}。`],
-      ["贰 · 升阶靠合成", "三件同部位、同品质的闲置装备合成一件高一品的装备：取三件中最高的等级，保留主件的锻造与灵晶，副料灵晶返还。"],
+      ["贰 · 升阶与境界约束", "三件同部位同品质闲置装备可合高一品；各境封顶随六境开荒解锁，终关首领必出该境最顶随机部位灵器。炼气穿凡良、筑基开灵、结丹开玄、元婴开地、化神开天。"],
       ["叁 · 「9级」是装备等级", "秘境越深，掉落等级越高；每级只加少量基础属性。所以绿色 10 级常常打不过青色 3 级，紫色 8 级又强过青色 9 级。"],
-      ["肆 · 「+7」是锻造", `锻造必成功，越往后加得越多：+7 时基础属性约 ×2，最高 +12。换装时锻造与灵晶自动继承：新装备取两件中较高的锻造，灵晶择优镶上，放不下的返还行囊。灵晶分部位：${GEM_SLOT_HINT}。`],
+      ["肆 · 「+7」是锻造", `锻造必成功，随六境开荒逐境开放上限（+3至+12），+7时基础属性约×2。换装自动继承更高锻造并择优镶上灵晶。灵晶分部位：${GEM_SLOT_HINT}。`],
       ["伍 · 词条看名字前缀", "锋锐攻击、厚土防御、养元气血、流光攻速、月影暴击是主词条；良品起多一条副词条，玄品起两条，都已算进属性。武器从良品起，前缀改为法宝特效：穿云贯穿、回斩补斩、追击放追魂刃，特效不计入武力。"],
       ["陆 · 如何换装", "行囊只列未佩戴的装备，红点：基础属性高过已佩戴的同部位装备；已佩戴装备上的红点：可以锻造或镶嵌。点「一键择优」会把每个部位换成武力最高的一件；已穿的套装部位只换同套系装备。"],
     ],

@@ -2,14 +2,18 @@ import {
   SLOTS, equipItem, forgeCost, gemFits, itemPower, socketLimit, forgeEquipment, mergeCandidates, mergeEquipment,
   previewEquip,
 } from "./equipment.js";
+import { canEquipItem, forgeCap } from "./progression-caps.js";
 import { breakthrough, characterStats, realmCost } from "./profile.js";
 
-// Forge levels and gems carry over to the new piece, so a stronger base always
-// wins. A worn set piece is only replaced by the same set, since set effects are
-// not all counted in power.
+// 强化与灵晶会在换装时自动继承，且新装备必须满足当前修仙境界方可佩戴；
+// 套装部位只替换同套系，以免损失套装特质。
 const swappable = (profile, item) => {
   const current = profile.inventory.find((i) => i.uid === profile.equipped[item.slot]);
-  return item !== current && (!current?.setId || item.setId === current.setId);
+  return (
+    item !== current &&
+    canEquipItem(profile, item) &&
+    (!current?.setId || item.setId === current.setId)
+  );
 };
 function equipSingles(profile) {
   let changes = 0;
@@ -132,10 +136,11 @@ function previewProfile(profile) {
 export function recoveryOptions(profile, power = characterStats(profile).power) {
   const gain = (copy) => characterStats(copy).power - power;
   let forge = { gain: 0 };
+  const fCap = forgeCap(profile);
   for (const uid of Object.values(profile.equipped)) {
     const copy = previewProfile(profile);
     const item = copy.inventory.find((candidate) => candidate.uid === uid);
-    if (!item || item.forge >= 12) continue;
+    if (!item || item.forge >= fCap) continue;
     const cost = forgeCost(item);
     if (forgeEquipment(copy, uid).error) continue;
     const delta = gain(copy);
@@ -150,7 +155,7 @@ export function recoveryOptions(profile, power = characterStats(profile).power) 
     if (uids.length < 3) continue;
     const copy = previewProfile(profile), result = mergeEquipment(copy, uids);
     if (result.error) continue;
-    equipItem(copy, result.item);
+    if (canEquipItem(copy, result.item)) equipItem(copy, result.item);
     const delta = gain(copy);
     if (delta > merge.gain) merge = { uids, gain: delta, cost: profile.coins - copy.coins };
   }

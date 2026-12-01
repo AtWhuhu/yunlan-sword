@@ -358,6 +358,7 @@ export function upgradeModel(g) {
     });
   }
   return {
+    action: f.action, tier: f.tier ?? 2, age, duration: f.duration, t,
     fade: Math.min(1, age / 0.12, (f.duration - age) / 0.25),
     color: f.color, title: f.title, name: f.name,
     delta: f.delta ? `武力 ${f.delta > 0 ? "+" : ""}${f.delta}` : "灵韵已凝成",

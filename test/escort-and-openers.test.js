@@ -6,6 +6,7 @@ import {
   ESCORT_FOLLOW_RADIUS,
 } from "../src/engine.js";
 import { MAP_OPENERS } from "../src/content.js";
+import { MAPS } from "../src/maps.js";
 import { seeded, range } from "../src/world.js";
 
 function setupStage(stageId, seed = 17) {
@@ -18,59 +19,26 @@ function setupStage(stageId, seed = 17) {
   return g;
 }
 
-test("escort exposes continuous route progress, stop reason, follow radius and boat attackers", () => {
-  const g = setupStage(4, 19);
-  const boat = g.world.objects[0];
-  assert.equal(boat.type, "escort");
-
-  // Player starts within follow radius: boat advances and progress increases smoothly
-  g.player.x = boat.x;
-  g.player.y = boat.y;
-  const startStatus = g.escortStatus(boat);
-  assert.equal(startStatus.inRange, true);
-  assert.equal(startStatus.stopped, false);
-  assert.equal(startStatus.followRadius, ESCORT_FOLLOW_RADIUS);
-  assert.ok(startStatus.totalDistance > 1000);
-  assert.ok(startStatus.remainingSteps > 0);
-
-  for (let i = 0; i < 40; i++) {
-    g.player.x = boat.x;
-    g.player.y = boat.y;
-    g.updateMission(0.1);
+test("all 48 stages exclude altar/escort/rift and enlarged maps pre-populate distant idle monster camps", () => {
+  assert.equal(STAGES.length, 48);
+  for (const s of STAGES) {
+    assert.ok(
+      !["altar", "escort", "rift"].includes(s.type),
+      `关卡 ${s.title} 不应包含灵灯/护舟/封隙，实际 type=${s.type}`,
+    );
   }
-  const movedStatus = g.escortStatus(boat);
-  assert.ok(movedStatus.ratio > startStatus.ratio);
-  assert.ok(movedStatus.remainingDistance < startStatus.remainingDistance);
-  assert.match(g.objective().title, /护送灵舟 · \d+%/);
-  assert.match(g.objective().detail, /余\d+步/);
-
-  // Player walks outside follow radius: boat stops and reports why
-  const xBefore = boat.x,
-    yBefore = boat.y;
-  g.player.x = boat.x + ESCORT_FOLLOW_RADIUS + 40;
-  g.player.y = boat.y;
-  g.updateMission(0.2);
-  assert.equal(boat.x, xBefore);
-  assert.equal(boat.y, yBefore);
-  const stoppedStatus = g.escortStatus(boat);
-  assert.equal(stoppedStatus.stopped, true);
-  assert.equal(stoppedStatus.state, "stopped");
-  assert.ok(stoppedStatus.stopReason.includes("离舟"));
-  assert.ok(g.objective().detail.includes("离舟已停"));
-
-  // Enemy hitting the boat is tracked in attackers and reflected in objective
-  g.player.x = boat.x;
-  g.player.y = boat.y;
-  const attacker = g.spawn({ x: boat.x + 20, y: boat.y, skin: 1 });
-  attacker.cooldown = 0;
-  const hpBefore = boat.hp;
-  g.updateMission(0.05);
-  assert.ok(boat.hp < hpBefore);
-  const attackedStatus = g.escortStatus(boat);
-  assert.equal(attackedStatus.attackers.length, 1);
-  assert.equal(attackedStatus.attackers[0].id, attacker.id);
-  assert.equal(attackedStatus.state, "attacked");
-  assert.ok(g.objective().detail.includes("受攻1妖"));
+  for (let region = 0; region < 6; region++) {
+    const layout = MAPS[region];
+    assert.ok(layout.width >= 4000 && layout.height >= 4000, `${layout.name} 应扩幅至 >= 4000`);
+  }
+  const g = new Game(null, seeded(19));
+  g.start();
+  g.profile.unlocked = 47;
+  g.profile.realm = 4;
+  g.enter(0);
+  assert.ok(g.enemies.length >= 24, `大地图开局应预布足够巡逻妖群，实际 ${g.enemies.length}`);
+  assert.ok(g.enemies.every((e) => e.aggro === "idle" && range(e, g.player) >= 190));
+  assert.ok(g.enemies.some((e) => range(e, g.player) >= 480), "远端锚点应有预布妖群");
 });
 
 test("each new map opener (2-1 to 6-1) introduces a distinct vanguard enemy and region rule near spawn", () => {

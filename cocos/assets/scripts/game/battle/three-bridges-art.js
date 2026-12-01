@@ -2,9 +2,9 @@ import { seeded } from "../../../../../src/world.js";
 
 const bank = y => Math.sin(y / 500) * 160;
 const slope = y => Math.cos(y / 500) * 0.32;
-const upstream = -1600;
-const downstream = 1600;
-const bridgeCenters = [-900, -100, 700];
+const upstream = -2250;
+const downstream = 2250;
+const bridgeCenters = [-1350, -150, 1050];
 const slate = ["#929bb1", "#a3aabe", "#8f9bb6", "#abadc2", "#9ca0b7", "#a9adba", "#8993ac"];
 
 function riverEdge(c, start, end, offset) {
@@ -31,7 +31,7 @@ function ribbon(c, left, right, fill) {
 
 const waterMarks = (() => {
   const random = seeded(73941);
-  return Array.from({ length: 16 }, (_, band) =>
+  return Array.from({ length: 23 }, (_, band) =>
     Array.from({ length: 38 }, () => ({
       y: upstream + band * 200 + random() * 200,
       cross: (random() - 0.5) * 186,

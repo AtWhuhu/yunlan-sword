@@ -1,0 +1,83 @@
+CCEffect %{
+  techniques:
+  - name: flow-alpha
+    passes:
+    - vert: flow-vs:vert
+      frag: flow-fs:frag
+      depthStencilState: { depthTest: false, depthWrite: false }
+      rasterizerState: { cullMode: none }
+      blendState:
+        targets:
+        - { blend: true, blendSrc: src_alpha, blendDst: one_minus_src_alpha, blendSrcAlpha: one, blendDstAlpha: one_minus_src_alpha }
+      properties:
+        flowParams: { value: [2.2, 0.9, 24.0, 0.22] }
+  - name: flow-add
+    passes:
+    - vert: flow-vs:vert
+      frag: flow-fs:frag
+      depthStencilState: { depthTest: false, depthWrite: false }
+      rasterizerState: { cullMode: none }
+      blendState:
+        targets:
+        - { blend: true, blendSrc: src_alpha, blendDst: one, blendSrcAlpha: one, blendDstAlpha: one_minus_src_alpha }
+      properties:
+        flowParams: { value: [2.4, 1.1, 28.0, 0.28] }
+}%
+
+CCProgram flow-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  in vec3 a_position;
+  in vec2 a_texCoord;
+  in vec4 a_color;
+  out highp vec2 uv0;
+  out mediump vec4 color;
+
+  vec4 vert () {
+    uv0 = a_texCoord;
+    color = a_color;
+    return cc_matViewProj * vec4(a_position, 1.0);
+  }
+}%
+
+CCProgram flow-fs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  in highp vec2 uv0;
+  in mediump vec4 color;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+  uniform Flow { vec4 flowParams; };
+
+  // 纯浮点二维值噪声，兼容 WebGL1 / 微信小游戏环境
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  }
+
+  vec4 frag () {
+    vec4 tex = texture(cc_spriteTexture, uv0);
+    if (tex.a < 0.01) discard;
+    float t = cc_time.x;
+    vec2 p1 = uv0 * flowParams.z - vec2(t * flowParams.x, t * flowParams.y);
+    vec2 p2 = uv0 * (flowParams.z * 1.65) + vec2(t * flowParams.y * 0.7, -t * flowParams.x * 0.85);
+    float n = vnoise(p1) * 0.62 + vnoise(p2) * 0.38;
+    float wave = 0.78 + 0.44 * smoothstep(0.22, 0.88, n);
+    float core = smoothstep(0.68, 0.96, n) * flowParams.w * tex.a;
+    vec3 rgb = tex.rgb * color.rgb * wave + vec3(core);
+    float alpha = clamp(tex.a * color.a * (0.86 + 0.24 * n), 0.0, 1.0);
+    return vec4(rgb, alpha);
+  }
+}%

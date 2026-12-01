@@ -1,4 +1,5 @@
 import { GEM_TYPES } from "./equipment.js";
+import { petLevelCap, petStarCap, artifactLevelCap } from "./progression-caps.js";
 const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 export const SYSTEMS = [
@@ -299,16 +300,40 @@ export function planGrowth(p, action, id) {
     return { error: "已拥有这只灵宠，培养或选择其他灵卵" };
   if (["petLevel", "petStar", "summon"].includes(action) && !g.pets[id])
     return { error: "请先孵化这只灵宠" };
-  if (action === "petLevel" && g.pets[id].level >= 15)
-    return { error: "灵宠已满级" };
-  if (action === "petStar" && g.pets[id].star >= 5)
-    return { error: "灵宠已满星" };
+  if (action === "petLevel") {
+    const cap = petLevelCap(p);
+    if (g.pets[id].level >= cap)
+      return {
+        error:
+          cap >= 15
+            ? "灵宠已满级"
+            : `当前境灵宠上限 ${cap} 级，开荒后续秘境可继续升级`,
+      };
+  }
+  if (action === "petStar") {
+    const cap = petStarCap(p);
+    if (g.pets[id].star >= cap)
+      return {
+        error:
+          cap >= 5
+            ? "灵宠已满星"
+            : `当前境灵宠上限 ${cap} 星，开荒后续秘境可继续升星`,
+      };
+  }
   if (action === "awaken" && g.artifacts[id])
     return { error: "已经唤醒这件法宝" };
   if (["artifactLevel", "artifactEquip"].includes(action) && !g.artifacts[id])
     return { error: "请先唤醒这件法宝" };
-  if (action === "artifactLevel" && g.artifacts[id].level >= 9)
-    return { error: "法宝已满级" };
+  if (action === "artifactLevel") {
+    const cap = artifactLevelCap(p);
+    if (g.artifacts[id].level >= cap)
+      return {
+        error:
+          cap >= 9
+            ? "法宝已满级"
+            : `当前境法宝上限 ${cap} 级，开荒后续秘境可继续培养`,
+      };
+  }
   if (action === "mindLearn") {
     const node = MIND_NODES.find((n) => n.id === id);
     if (!node) return { error: "未知心法" };

@@ -594,9 +594,13 @@ class BoonOverlay {
   root: Node; cards: BoonCard[] = []; banner: Node; bannerL: UiLabel;
   shade: UiShade;
   private content: Node;
+  private pickBurst: UiSprite;
+  private pickBurstStart = 0;
+  private pickBurstSheet = 'vfxStarPop';
+  private pickBurstX = 216;
   private offer: any = null;
   private selecting = false;
-  constructor(p: Node, skin: UiSkin, fonts: any, private ui: any, assets: any) {
+  constructor(p: Node, skin: UiSkin, fonts: any, private ui: any, private assets: any) {
     this.root = new Node('boonOverlay'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
     this.shade = new UiShade(this.root, skin, '#080a11d4');
@@ -610,12 +614,18 @@ class BoonOverlay {
         if (this.selecting || !this.offer) return;
         const offer = this.offer;
         this.selecting = true;
+        this.pickBurstStart = performance.now();
+        this.pickBurstX = M.BOON_CARD.firstX + i * M.BOON_CARD.stride;
+        this.pickBurstSheet = offer.choices?.[i]?.fusionReady ? 'vfxLevelUp' : 'vfxStarPop';
         this.cards[i].root.setSiblingIndex(this.content.children.length - 1);
         this.cards.forEach((card, k) => { if (k !== i) card.dismiss(); });
         this.cards[i].select(() => {
           if (this.ui.game.boonOffer === offer) this.ui.game.chooseBoon(i);
         });
       }));
+    this.pickBurst = new UiSprite(this.content, skin.circle.frame, { color: '#ffe599' });
+    this.pickBurst.place(216, M.BOON_CARD.centerY, 260, 260, 0.5, 0.5);
+    this.pickBurst.node.active = false;
     this.banner = new Node('fusionBanner'); this.banner.layer = Layers.Enum.UI_2D;
     this.banner.addComponent(UITransform); this.banner.parent = p; this.banner.active = false;
     rectNode(this.banner, skin, 96, 210, 240, 44, '#fff8e7', '#b97522aa');
@@ -628,6 +638,8 @@ class BoonOverlay {
     if ((m?.offer || null) !== this.offer) {
       this.offer = m?.offer || null;
       this.selecting = false;
+      this.pickBurstStart = 0;
+      this.pickBurst.node.active = false;
       this.cards.forEach((card, i) => { card.root.setSiblingIndex(2 + i); card.deal(m?.choices[i]); });
     }
     if (m) {
@@ -637,6 +649,23 @@ class BoonOverlay {
       this.cards.forEach((card, i) => card.draw(time, M.BOON_CARD.centerY, this.selecting, lowQuality, dt,
         touch?.offer === this.offer && touch.card === 'boon' + i ?
           { x: touch.x, y: touch.y - (h - 800) / 2 } : null, sensor));
+      if (this.pickBurstStart > 0) {
+        const bt = (performance.now() - this.pickBurstStart) / 480;
+        const sheet = this.assets?.[this.pickBurstSheet];
+        if (bt >= 0 && bt < 1 && sheet?.width) {
+          const maxF = this.pickBurstSheet === 'vfxLevelUp' ? 44 : 63;
+          const idx = Math.min(maxF, Math.floor(bt * (maxF + 1)));
+          const cell = sheet.width / 8;
+          this.pickBurst.s.spriteFrame = frameFor(sheet, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+          this.pickBurst.node.setSiblingIndex(this.content.children.length - 1);
+          this.pickBurst.place(this.pickBurstX, M.BOON_CARD.centerY, 280, 280, 0.5, 0.5);
+          this.pickBurst.tint(this.pickBurstSheet === 'vfxLevelUp' ? '#f4c6ff' : '#ffe89c', Math.min(1, (1 - bt) * 1.4));
+          this.pickBurst.node.active = true;
+        } else {
+          this.pickBurst.node.active = false;
+          this.pickBurstStart = 0;
+        }
+      }
     }
     this.banner.active = !!fm;
     if (fm) this.bannerL.set(fm.text, '#a65b1f', fm.alpha);
@@ -728,10 +757,14 @@ class ResultScreen {
   next: UiButton; loot: UiButton; camp: UiButton; recActions: { btn: UiButton; detail: UiLabel }[] = [];
   retry: UiButton; bag: UiButton; deadCamp: UiButton;
   shade: UiShade;
-  constructor(p: Node, skin: UiSkin, fonts: any) {
+  private sunburst: UiSprite;
+  constructor(p: Node, skin: UiSkin, fonts: any, private assets: any) {
     this.root = new Node('result'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
     this.shade = new UiShade(this.root, skin, '#493522b8');
+    this.sunburst = new UiSprite(this.root, skin.circle.frame, { color: '#ffd978' });
+    this.sunburst.place(216, 224, 340, 340, 0.5, 0.5);
+    this.sunburst.node.active = false;
     plate(this.root, skin, 23, 154, 386, 499);
     this.chipBg = rectNode(this.root, skin, 155, 178, 122, 23, '#faf0db', '#97501e66', true);
     this.chipL = new UiLabel(this.chipBg, { size: 10, color: '#97501e', align: 'center', sans: fonts.sans }); this.chipL.place(61, 11.5);
@@ -752,9 +785,18 @@ class ResultScreen {
     this.bag = new UiButton(this.root, skin, fonts, 'deadBag', { x: 51, y: 550, w: 157, h: 37 });
     this.deadCamp = new UiButton(this.root, skin, fonts, 'deadCamp', { x: 223, y: 550, w: 158, h: 37 });
   }
-  update(m: any, skin: UiSkin) {
+  update(m: any, skin: UiSkin, visualTime = 0) {
     this.root.active = !!m && !m.trial;
     if (!m || m.trial) return;
+    const sunImg = this.assets?.vfxSunburst;
+    if (m.won && sunImg?.width) {
+      const idx = Math.floor(((visualTime * 0.45) % 1) * 64);
+      const cell = sunImg.width / 8;
+      this.sunburst.s.spriteFrame = frameFor(sunImg, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+      this.sunburst.node.angle = -(visualTime * 18) % 360;
+      this.sunburst.tint('#ffd97a', 0.55);
+      this.sunburst.node.active = true;
+    } else this.sunburst.node.active = false;
     this.chipL.set(m.won ? '六 境 历 练' : '道 途 尚 长');
     this.title.set(m.won ? '此境已清' : '暂歇再战', m.won ? '#97501e' : '#423224');
     this.region.set(m.region);
@@ -797,10 +839,14 @@ class TrialResult {
   root: Node; title: UiLabel; name: UiLabel; stat: UiLabel; notes: UiLabel[] = [];
   again: UiButton; book: UiButton; camp: UiButton;
   shade: UiShade;
-  constructor(p: Node, skin: UiSkin, fonts: any) {
+  private sunburst: UiSprite;
+  constructor(p: Node, skin: UiSkin, fonts: any, private assets: any) {
     this.root = new Node('trial'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
     this.shade = new UiShade(this.root, skin, '#493522b8');
+    this.sunburst = new UiSprite(this.root, skin.circle.frame, { color: '#ffd978' });
+    this.sunburst.place(216, 224, 340, 340, 0.5, 0.5);
+    this.sunburst.node.active = false;
     plate(this.root, skin, 23, 154, 386, 499);
     modalPlaque(this.root, skin, 203, 282);
     this.title = new UiLabel(this.root, { size: 32, color: '#97501e', align: 'center', sans: fonts.sans }); this.title.place(216, 229);
@@ -811,47 +857,25 @@ class TrialResult {
     this.book = new UiButton(this.root, skin, fonts, 'trialBook', { x: 49, y: 552, w: 161, h: 38 });
     this.camp = new UiButton(this.root, skin, fonts, 'trialCamp', { x: 224, y: 552, w: 159, h: 38 });
   }
-  update(m: any, skin: UiSkin) {
+  update(m: any, skin: UiSkin, visualTime = 0) {
     this.root.active = !!m?.trial;
     if (!m?.trial) return;
     const t = m.trial;
+    const sunImg = this.assets?.vfxSunburst;
+    if (t.won && sunImg?.width) {
+      const idx = Math.floor(((visualTime * 0.45) % 1) * 64);
+      const cell = sunImg.width / 8;
+      this.sunburst.s.spriteFrame = frameFor(sunImg, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+      this.sunburst.node.angle = -(visualTime * 18) % 360;
+      this.sunburst.tint('#ffd97a', 0.55);
+      this.sunburst.node.active = true;
+    } else this.sunburst.node.active = false;
     this.title.set(t.won ? '试炼已清' : '暂歇再试');
     this.name.set(t.name, '#423224'); this.stat.set(t.stat);
     this.notes.forEach((l, i) => { l.node.active = i < t.note.length; if (i < t.note.length) l.set(t.note[i]); });
     this.again.set({ label: t.againLabel, kind: 'primary', disabled: t.againDisabled, skin: skin }); (this.again as any).handler = t.onAgain;
     this.book.set({ label: '返回试炼录', kind: 'secondary', skin: skin }); (this.book as any).handler = t.onBook;
     this.camp.set({ label: '返回宗门', kind: 'secondary', skin: skin }); (this.camp as any).handler = t.onCamp;
-  }
-}
-
-class UpgradeOverlay {
-  root: Node; glow: UiSprite; icon: UiIcon; sparks: UiSprite[] = [];
-  title: UiLabel; name: UiLabel; delta: UiLabel;
-  constructor(p: Node, skin: UiSkin, fonts: any, assets: any, private textures: any) {
-    this.root = new Node('upgrade'); this.root.layer = Layers.Enum.UI_2D;
-    this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
-    plate(this.root, skin, 62, 190, 308, 277);
-    modalPlaque(this.root, skin, 199, 214);
-    this.glow = new UiSprite(this.root, textures.soft.frame); this.glow.place(101, 214, 230, 230);
-    for (let i = 0; i < 26; i++) { const s = new UiSprite(this.root, skin.spark.frame); s.node.active = false; this.sparks.push(s); }
-    this.icon = new UiIcon(this.root, skin, assets, 110);
-    this.title = new UiLabel(this.root, { size: 22, align: 'center', bold: true, serif: fonts.serif, serifFlag: true, sans: fonts.sans }); this.title.place(216, 224);
-    this.name = new UiLabel(this.root, { size: 12, align: 'center', sans: fonts.sans }); this.name.place(216, 414);
-    this.delta = new UiLabel(this.root, { size: 12, align: 'center', sans: fonts.sans }); this.delta.place(216, 442);
-  }
-  update(m: any) {
-    this.root.active = !!m;
-    if (!m) return;
-    this.glow.tint(m.color, m.fade * 0.5);
-    this.sparks.forEach((s, i) => {
-      const sp = m.sparks[i];
-      s.node.active = !!sp;
-      if (sp) { s.place(sp.x - 4, sp.y - 4, 8, 8); s.tint(sp.x % 2 ? '#fff5e8' : m.color, sp.alpha * m.fade); }
-    });
-    if (m.art !== undefined && (this as any).growth?.width) { /* growth atlas */ }
-    this.icon.node.setPosition(216, -m.iconY);
-    this.icon.set(m.icon, m.size, m.iconColor, null);
-    this.title.set(m.title, m.color, m.fade); this.name.set(m.name, '#503724', m.fade); this.delta.set(m.delta, m.color, m.fade);
   }
 }
 
@@ -867,7 +891,7 @@ export class BattleHud {
   private quick: { root: Node; iconBg: Node; icon: UiIcon; text: UiLabel; sub: UiLabel; btn: UiButton };
   private notices: NoticeStack; confirm: ConfirmDialog; paused: PausedOverlay;
   private boons: BoonOverlay; private unleash: UnleashButton;
-  private result: ResultScreen; trial: TrialResult; upgrade: UpgradeOverlay;
+  private result: ResultScreen; trial: TrialResult;
   constructor(parent: Node, private assets: any, private fonts: { sans: Font | null; serif: Font | null },
     private ui: any, private textures: any, public skin?: UiSkin) {
     this.skin = skin || createUiSkin();
@@ -919,9 +943,8 @@ export class BattleHud {
     this.unleash = new UnleashButton(p, this.skin, fonts, ui, 356,
       (ui.viewportHeight || 800) - 72 - 170);
     this.paused = new PausedOverlay(p, this.skin, fonts);
-    this.result = new ResultScreen(p, this.skin, fonts);
-    this.trial = new TrialResult(p, this.skin, fonts);
-    this.upgrade = new UpgradeOverlay(p, this.skin, fonts, assets, textures);
+    this.result = new ResultScreen(p, this.skin, fonts, assets);
+    this.trial = new TrialResult(p, this.skin, fonts, assets);
     this.boons = new BoonOverlay(p, this.skin, fonts, ui, assets);
     this.confirm = new ConfirmDialog(p, this.skin, fonts);
   }
@@ -987,9 +1010,8 @@ export class BattleHud {
     this.dock.update(M.dockModel(g, ui), this.skin);
     // Overlays.
     this.paused.update(g.mode === 'playing' && g.paused ? M.pausedModel(g, ui) : null, this.skin);
-    this.result.update((g.mode === 'victory' || g.mode === 'dead') ? M.resultModel(g, ui) : null, this.skin);
-    this.trial.update((g.mode === 'victory' || g.mode === 'dead') ? M.resultModel(g, ui) : null, this.skin);
-    this.upgrade.update(M.upgradeModel(g));
+    this.result.update((g.mode === 'victory' || g.mode === 'dead') ? M.resultModel(g, ui) : null, this.skin, g.visualTime);
+    this.trial.update((g.mode === 'victory' || g.mode === 'dead') ? M.resultModel(g, ui) : null, this.skin, g.visualTime);
     this.confirm.update(M.dialogModel(g, ui), this.skin);
     this.boons.update(
       M.boonDraftActive(g, ui) ? M.boonModel(g, ui) : null,

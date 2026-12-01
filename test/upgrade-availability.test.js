@@ -16,6 +16,7 @@ function availability(profile) {
 
 test("equipment, forge, socket, and recipes roll up without changing the save", () => {
   const random = seeded(19), p = newProfile("sword", random);
+  p.realm = 3;
   Object.assign(p, { coins: 250, ore: 25, gems: { "ruby:1": 3, "ruby:5": 3 } });
   const weapon = p.inventory.find((i) => i.uid === p.equipped.weapon);
   const better = makeItem(p, random, 12, { tier: 4, slot: "weapon" });
@@ -54,6 +55,7 @@ test("skills require their realm and full cost; newly opened empty seal slots co
   assert.equal(availability(p).has("sealSkill", 2), false);
   assert.equal(trainSkill(p, 2).level, 1);
   assert.equal(availability(p).has("seal", 2, 0, "reach"), true);
+  p.unlocked = 8;
   const next = realmCost(p);
   Object.assign(p, next);
   assert.equal(availability(p).has("breakthrough"), true);
@@ -86,6 +88,7 @@ test("growth and progression require unlocks, materials, and prerequisites", () 
 
 test("bag dots only mark unworn gear with better base stats; worn gear gets forge and socket dots", () => {
   const random = seeded(23), p = newProfile("sword", random);
+  p.realm = 2;
   Object.assign(p, { coins: 250, ore: 25, gems: { "ruby:1": 1 } });
   const weapon = p.inventory.find((i) => i.uid === p.equipped.weapon);
   weapon.forge = 0;

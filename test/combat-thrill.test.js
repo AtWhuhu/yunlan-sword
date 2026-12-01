@@ -152,10 +152,12 @@ test("equipped seals change actual projectiles, coverage, echo, links and marked
   assert.ok(nearby.hp < hp, "marked target explodes even before breakthrough");
 });
 
-test("engaged combat triggers dense rushing waves, anti-drought top-ups, and corpse launch knockback", () => {
+test("hit knockback, corpse launch, throttled killBurst, deathBurst tagging, and stationary spawn gating", () => {
   const g = battle();
-  g.spawnClock = 5;
-  const target = mob(g, 0, -60, 1);
+  g.spawnClock = 0.05;
+  // 站桩且场上已有 >= 8 只怪时，普通关不会凭空 0.65s 无限刷怪或直接贴脸 chase
+  for (let i = 0; i < 10; i++) mob(g, 180 + i * 25, -80, 1);
+  const target = g.enemies[0];
   g.hitEnemy(target, 100, { angle: -Math.PI / 2 });
   assert.equal(g.hasEngaged, true);
   assert.ok(g.corpses.length >= 1);
@@ -163,11 +165,29 @@ test("engaged combat triggers dense rushing waves, anti-drought top-ups, and cor
   assert.ok(Math.hypot(corpse.vx, corpse.vy) > 100 && corpse.vz > 0);
   assert.ok(g.effects.some(f => f.type === "hitSlash"));
   assert.ok(g.effects.some(f => f.type === "killBurst"));
-  // Anti-drought pulls spawnClock down to <= 0.65s when nearby enemies < 12.
+
+  // 连续击杀 10 只普通怪，同屏普通 killBurst 并发上限 <= 3
+  for (let i = 1; i < 10; i++) g.hitEnemy(g.enemies[i], 100, { angle: 0 });
+  const normalKillBursts = g.effects.filter(f => f.type === "killBurst" && !f.elite);
+  assert.ok(normalKillBursts.length <= 3, `expected <=3 killBurst, got ${normalKillBursts.length}`);
+
+  // 筑基爆体产生带 deathBurst 标记的 spin
+  g.deathBursts.push({ x: 0, y: 0, r: 100, damage: 10 });
+  processDeathBursts(g);
+  assert.ok(g.effects.some(f => f.type === "spin" && f.deathBurst === true));
+
+  // 重新在场上放 >= 8 只活怪并测试站桩不无限刷怪
+  g.hitstop = 0;
+  for (let i = 0; i < 9; i++) mob(g, 200 + i * 20, -100, 100);
+  // 前面连杀触发过 packClear 顿帧，剩余 hitstop 会整帧吞掉 update，先清掉再测刷怪
+  g.hitstop = 0;
+  g.spawnClock = 0.05;
+  // 死尸每帧会被清出数组，按活怪计数才能反映有没有刷出新怪
+  const countBefore = g.enemies.filter(e => e.hp > 0).length;
+  // update clamps dt to 0.05 per frame, so it takes two frames to cross zero
   g.update(0.05);
-  assert.ok(g.spawnClock <= 0.65);
-  for (let i = 0; i < 14; i++) g.update(0.05);
-  assert.ok(g.enemies.length >= 16);
-  assert.ok(g.enemies.some(e => e.aggro === "chase"));
+  g.update(0.05);
+  assert.equal(g.enemies.filter(e => e.hp > 0).length, countBefore);
+  assert.ok(g.spawnClock > 2, "stationary player delays normal pack spawn instead of 0.65s rush");
 });
 

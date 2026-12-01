@@ -246,7 +246,8 @@ export const MAX_DEATH_BURSTS_PER_FRAME = 8;
 export function processDeathBursts(g) {
   for (let i = 0; i < MAX_DEATH_BURSTS_PER_FRAME && g.deathBursts.length; i++) {
     const {x, y, r, damage} = g.deathBursts.shift();
-    g.effect("spin", x, y, { r, color: "#ffb180", life: 0.38, max: 0.38 });
+    // 标记为 deathBurst，避免渲染层将其误当成大招旋风斩播放
+    g.effect("spin", x, y, { r, color: "#ffb180", life: 0.34, max: 0.34, deathBurst: true });
     g.radialDamage(x, y, r, damage, 0, true);
   }
 }

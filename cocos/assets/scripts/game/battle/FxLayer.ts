@@ -1,9 +1,11 @@
 import { Node, Sprite, Label, UITransform, Color, Layers, Font,
-  Material, gfx, Texture2D, ParticleSystem2D, director } from 'cc';
+  Material, EffectAsset, gfx, Texture2D, ParticleSystem2D, director } from 'cc';
 import { Textures, ringFrame } from '../Textures';
 import { frameFor } from '../Frames';
 import { rgba } from '../transform.js';
 import { describeFx, burstTriggers, BURST_MAX } from '../fx.js';
+
+const FLOW_SHAPES = new Set(['swordTrail', 'skyPillar', 'flameRing', 'runeSeal']);
 
 // Native retained-mode world FX: every prim emitted by game/fx.js maps to a
 // pooled Sprite inside a per-texture group parent, so each texture+material
@@ -26,6 +28,8 @@ interface Group { parent: Node; sprites: Sprite[]; used: number; }
 export class FxLayer {
   node: Node;
   addMat: Material | null = null;
+  flowAlphaMat: Material | null = null;
+  flowAddMat: Material | null = null;
   private groups = new Map<string, Group>();
   private texts: { node: Node; bg: Sprite; border: Sprite; shadow: Label; main: Label; last: string }[] = [];
   private textUsed = 0;
@@ -38,7 +42,7 @@ export class FxLayer {
   private prev: any = { effects: new Set(), enemies: new Map(), drops: new Map(), bossHp: new Map() };
 
   constructor(parent: Node, private assets: any, private textures: Textures,
-    private font: Font | null, private textParent?: Node) {
+    private font: Font | null, private textParent?: Node, vfxFlow?: EffectAsset) {
     this.node = new Node('vfx');
     this.node.layer = Layers.Enum.UI_2D;
     this.node.addComponent(UITransform);
@@ -59,9 +63,16 @@ export class FxLayer {
       this.addMat = m;
     }
     probe.destroy();
-    // Deterministic layer order: ground decals/rings -> solid VFX bodies ->
-    // opaque swords -> crisp rings -> additive hot cores/sparks.
-    for (const key of ['ground', 'plain', 'atlas-plain:cloudwakeIcons', 'ringW', 'vfx'])
+    if (vfxFlow) {
+      for (const [tech, field] of [[0, 'flowAlphaMat'], [1, 'flowAddMat']] as const) {
+        const mat = new Material();
+        mat.initialize({ effectAsset: vfxFlow, technique: tech });
+        if (mat.passes[0]?.tryCompile()) (this as any)[field] = mat;
+        else mat.destroy();
+      }
+    }
+    // 确定性渲染层序：地面贴花/阵法 -> 地面流光 -> 脚底灵阵 -> 常规实体 -> 流光透明层 -> 飞剑 -> 边框环 -> 加法高亮 -> 流光加法层
+    for (const key of ['ground', 'ground-flow', 'atlas-plain:vfxAura', 'plain', 'flow-alpha', 'atlas-plain:cloudwakeIcons', 'ringW', 'vfx', 'flow-add'])
       this.group(key);
   }
 
@@ -78,7 +89,7 @@ export class FxLayer {
     return g;
   }
 
-  private frame(p: any): { frame: any; additive: boolean; key: string } | null {
+  private frame(p: any, lowQuality = false): { frame: any; additive: boolean; key: string; mat?: Material | null } | null {
     if (p.tex === 'atlas' && p.frame) {
       const img = this.assets[p.frame.image];
       if (!img?.width) return null;
@@ -93,6 +104,14 @@ export class FxLayer {
       return { frame: ringFrame(p.width || 2, p.w), additive: false, key: 'ringW' };
     const t = (this.textures as any)[p.tex];
     if (!t) return null;
+    if (!lowQuality && FLOW_SHAPES.has(p.tex)) {
+      if (p.layer === 'ground' && this.flowAlphaMat)
+        return { frame: t.frame, additive: false, key: 'ground-flow', mat: this.flowAlphaMat };
+      if (p.plain && this.flowAlphaMat)
+        return { frame: t.frame, additive: false, key: 'flow-alpha', mat: this.flowAlphaMat };
+      if (!p.plain && this.flowAddMat)
+        return { frame: t.frame, additive: true, key: 'flow-add', mat: this.flowAddMat };
+    }
     // All generated shapes live in one atlas: additive prims share the
     // 'vfx' batch (1 draw call), plain prims batch per material too.
     if (p.layer === 'ground') return { frame: t.frame, additive: false, key: 'ground' };
@@ -100,7 +119,7 @@ export class FxLayer {
   }
 
   sync(g: any, pos: (x: number, y: number, z?: number) => { x: number; y: number },
-    GROUND: any, QUALITY: any[], brightArena = false) {
+    GROUND: any, QUALITY: any[], brightArena = false, lowQuality = false) {
     for (const gr of this.groups.values()) gr.used = 0;
     this.textUsed = 0;
     const tierOf = () => g.profile?.inventory?.find((i: any) =>
@@ -109,7 +128,7 @@ export class FxLayer {
     this.lastPrims = fx.prims;
     let live = 0;
     for (const p of fx.prims) {
-      const resolved = this.frame(p);
+      const resolved = this.frame(p, lowQuality);
       if (!resolved) continue;
       const gr = this.group(resolved.key);
       let s = gr.sprites[gr.used];
@@ -120,12 +139,10 @@ export class FxLayer {
         n.parent = gr.parent;
         s = n.addComponent(Sprite);
         s.sizeMode = Sprite.SizeMode.CUSTOM;
-        if (resolved.additive && this.addMat) s.customMaterial = this.addMat;
         gr.sprites.push(s);
       }
-      if (resolved.additive && this.addMat && s.customMaterial !== this.addMat)
-        s.customMaterial = this.addMat;
-      if (!resolved.additive) s.customMaterial = null;
+      const targetMat = resolved.mat ?? (resolved.additive ? this.addMat : null);
+      if (s.customMaterial !== targetMat) s.customMaterial = targetMat;
       gr.used++; live++;
       s.spriteFrame = resolved.frame;
       s.node.active = true;
@@ -261,8 +278,22 @@ export class FxLayer {
       }
       const [total, size] = sizes[b.preset] || sizes.kill;
       const c = toColor(b.preset === 'pickup' ? '#ffe9a8' : b.preset === 'salvage' ? '#f2c96b' : b.preset === 'parry' ? '#f2ecff' : b.preset === 'crit' ? '#ffd966' : colors[0]);
-      ps.spriteFrame = (b.preset === 'crit' || b.preset === 'parry' || b.preset === 'killElite' || b.preset === 'killBoss' || b.preset === 'land')
-        ? this.textures.flare.frame : this.textures.soft.frame;
+      // 按事件类型与职业分流锐利粒子贴图
+      if (b.preset === 'crit' || b.preset === 'parry' || b.preset === 'bossPhase' || b.preset === 'killBoss') {
+        ps.spriteFrame = (this.textures as any).diamondStar?.frame || this.textures.flare.frame;
+      } else if (b.preset === 'land') {
+        ps.spriteFrame = (this.textures as any).smokePuff?.frame || this.textures.soft.frame;
+      } else if (b.preset === 'kill' || b.preset === 'killElite') {
+        ps.spriteFrame = b.cls === 'thunder'
+          ? ((this.textures as any).arcBolt?.frame || this.textures.flare.frame)
+          : b.cls === 'spear'
+            ? ((this.textures as any).smokePuff?.frame || this.textures.soft.frame)
+            : ((this.textures as any).sparkNeedle?.frame || this.textures.flare.frame);
+      } else if (b.preset === 'pickup' || b.preset === 'salvage') {
+        ps.spriteFrame = this.textures.flare.frame;
+      } else {
+        ps.spriteFrame = this.textures.soft.frame;
+      }
       ps.totalParticles = total;
       ps.startSize = size * 6.5; ps.startSizeVar = size * 2.4;
       ps.endSize = size * 0.8;

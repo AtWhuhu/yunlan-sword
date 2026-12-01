@@ -126,7 +126,7 @@ test("six realms have different layouts, task order and physically connected obj
   g.profile.unlocked = 7;
   g.enter(7);
   g.enemies = [];
-  const boss = g.spawn({ boss: true, x: 0, y: 700 });
+  const boss = g.spawn({ boss: true, x: g.player.x, y: g.player.y - 220 });
   g.hitEnemy(boss, 1e8);
   assert.ok(boss.hp > 0);
   g.updateEnemies(0.05);

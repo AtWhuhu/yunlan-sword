@@ -1,7 +1,7 @@
 import { STAGES } from "./content.js";
 import { MAPS, onRoad, segmentDistance } from "./maps.js";
-export const WORLD_LIMIT = 1800;
-export const WORLD_VERSION = 4;
+export const WORLD_LIMIT = 2800;
+export const WORLD_VERSION = 5;
 export const POINTS = [
   { x: -370, y: 530 },
   { x: 470, y: -40 },
@@ -31,7 +31,7 @@ export function makeWorld(stageId, camp = false) {
     ...layout.points,
     ...layout.route,
   ];
-  const propCount = !camp && layout === MAPS[0] ? 0 : 155;
+  const propCount = !camp && layout === MAPS[0] ? 0 : 280;
   for (let i = 0; i < propCount; i++) {
     const x = (random() - 0.5) * layout.width,
       y = (random() - 0.5) * layout.height;
@@ -66,13 +66,14 @@ export function makeWorld(stageId, camp = false) {
   }
   const objects = [];
   if (camp) {
+    const sy = layout.spawn.y;
     objects.push(
-      { id: "spring", type: "spring", x: 0, y: 730, radius: 0 },
-      { id: "forge", type: "forge", x: 170, y: 500, radius: 30 },
-      { id: "portal", type: "portal", x: -100, y: 240, radius: 0 },
+      { id: "spring", type: "spring", x: 0, y: sy - 190, radius: 0 },
+      { id: "forge", type: "forge", x: 170, y: sy - 420, radius: 30 },
+      { id: "portal", type: "portal", x: -100, y: sy - 680, radius: 0 },
     );
     return {
-      props: props.filter((p) => p.y < -100 || Math.abs(p.x) > 390),
+      props: props.filter((p) => p.y < sy - 1020 || Math.abs(p.x) > 390),
       objects,
       camp,
       layout,
@@ -154,7 +155,7 @@ export function terrainAt(world, x, y, time = 0) {
   if (layout === MAPS[2]) return "ice";
   if (layout.pools?.some((p) => Math.hypot(x - p.x, y - p.y) < 175))
     return "lava";
-  if (layout === MAPS[5] && time % 24 < 12 && Math.hypot(x, y) < 1180)
+  if (layout === MAPS[5] && time % 24 < 12 && Math.hypot(x, y) < 1720)
     return "water";
   return "ground";
 }
@@ -232,7 +233,7 @@ export function unstuckBody(world, body) {
 // A small shared navigation grid also keeps monsters on floating-island bridges.
 // It is built once per map; reverse distance fields are reused while a target stays in its cell.
 export function pathTo(world, from, target, budget = { remaining: Infinity }) {
-  const step = 50,
+  const step = 65,
     l = world.layout,
     nx = Math.floor(l.width / step) + 1,
     ny = Math.floor(l.height / step) + 1;

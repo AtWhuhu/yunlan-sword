@@ -19,6 +19,10 @@ import {
   GEM_TYPES,
   socketLimit,
 } from "../../../../../../src/equipment.js";
+import {
+  canEquipItem,
+  equipMinRealm,
+} from "../../../../../../src/progression-caps.js";
 import { GEAR_SETS } from "../../../../../../src/late-content.js";
 import { growthLevel } from "../../../../../../src/growth.js";
 import {
@@ -201,7 +205,7 @@ const tileModel = (g, ui, item, slot) => ({
         : item.name.replace(/\s+/g, ""))
     : "",
   nameColor: item ? QUALITY_COLORS[item.tier] || P.silver : P.silver,
-  tap: item ? () => (ui.itemId = item.uid) : null,
+  tap: item ? () => { ui.itemId = item.uid; g?.emit?.("uiClick"); } : null,
 });
 export const BAG_COLUMNS = 4;
 export const BAG_PAGE_SIZE = BAG_COLUMNS * 3;
@@ -259,6 +263,7 @@ export function bagModel(g, ui) {
       tap: () => {
         ui.bagFilter = id;
         ui.page = 0;
+        g?.emit?.("uiTab");
       },
     })),
     items: items
@@ -270,8 +275,8 @@ export function bagModel(g, ui) {
       })),
     empty: !items.length,
     guideTap: () => ui.open("gearGuide"),
-    prevTap: () => ui.page--,
-    nextTap: () => ui.page++,
+    prevTap: () => { ui.page--; g?.emit?.("uiClick"); },
+    nextTap: () => { ui.page++; g?.emit?.("uiClick"); },
     prevDisabled: ui.page === 0,
     nextDisabled: ui.page === pages - 1,
     equipBestTap: () => g.equipBest(),
@@ -280,6 +285,7 @@ export function bagModel(g, ui) {
       const plan = quickMergeEquipment(p);
       if (!plan.count) {
         g.notify("没有可安全合成的三件套，或灵石不足");
+        g?.emit?.("uiError");
         return;
       }
       ui.confirm(
@@ -416,6 +422,8 @@ export function detailModel(g, ui) {
   }
   const color = QUALITY[item.tier].color,
     gain = g.equipmentGain(item),
+    canWear = canEquipItem(p, item),
+    needRealm = equipMinRealm(item.tier),
     worn = p.inventory.find((i) => i.uid === p.equipped[item.slot]),
     stats = itemStats(item),
     compare = worn ? itemStats(worn) : null;
@@ -428,8 +436,16 @@ export function detailModel(g, ui) {
     sub: `${QUALITY[item.tier].name} · ${levelText(item)} · ${SLOT_NAMES[item.slot]} · 灵器武力 ${itemPower(item)}`,
     gain: equipped(p, item.uid)
       ? "正在佩戴"
-      : `换上后角色武力 ${gain >= 0 ? "+" : "−"}${Math.abs(gain)}`,
-    gainColor: equipped(p, item.uid) ? P.muted : gain > 0 ? "#9be3b0" : P.red,
+      : !canWear
+        ? `需${REALMS[needRealm]}境方可佩戴`
+        : `换上后角色武力 ${gain >= 0 ? "+" : "−"}${Math.abs(gain)}`,
+    gainColor: equipped(p, item.uid)
+      ? P.muted
+      : !canWear
+        ? P.red
+        : gain > 0
+          ? "#9be3b0"
+          : P.red,
     setLine:
       item.setId || item.refined
         ? `${GEAR_SETS[item.setId]?.name || "无套系"}${item.refined ? " · 已精炼" : ""} · 自动整理保留`
@@ -472,8 +488,12 @@ export function detailModel(g, ui) {
         tier: key ? Math.min(5, +key.split(":")[1] - 1) : -1,
       };
     }),
-    equipLabel: equipped(p, item.uid) ? "正在佩戴" : "佩戴此装备",
-    equipDisabled: !!equipped(p, item.uid),
+    equipLabel: equipped(p, item.uid)
+      ? "正在佩戴"
+      : !canWear
+        ? `需${REALMS[needRealm]}境`
+        : "佩戴此装备",
+    equipDisabled: !!equipped(p, item.uid) || !canWear,
     equipUpgrade: ui.hasUpgrade("equip", item.uid),
     equipTap: () => g.equip(item.uid),
     forgeUpgrade: ui.hasUpgrade("forge", item.uid),
@@ -568,7 +588,7 @@ export function helpModel(g, ui) {
       ],
       [
         "陆 · 探索与存档",
-        "按金色箭头找目标，灵灯要驻守、灵舟要护送。每五秒自动存档，菜单暂停时战斗停下；换设备先导出。音效与特效来源：vinish.dev (CC BY 4.0)。",
+        "按金色箭头寻踪刷怪、追猎领主或直奔首领决战。每五秒自动存档，菜单暂停时战斗停下；换设备先导出。音效与特效来源：vinish.dev (CC BY 4.0)。",
       ],
     ],
     hint1: touch

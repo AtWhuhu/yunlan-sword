@@ -247,7 +247,7 @@ class NavBar {
   readonly g: Grp;
   private footer: UiSprite;
   private tabs: { icon: UiIcon; label: UiLabel; hit: HitArea; dot: UiSprite; board: ReturnType<typeof tabBoard> }[] = [];
-  constructor(parent: Node, skin: UiSkin, fonts: any, ui: any, assets: any) {
+  constructor(parent: Node, skin: UiSkin, fonts: any, private ui: any, assets: any) {
     this.g = grp(parent, 'nav');
     const { spr, ico, lab, hit } = this.g;
     this.footer = new UiSprite(spr, skin.solid.frame, { color: PAPER[1] });
@@ -269,7 +269,7 @@ class NavBar {
       w.board.select(t.selected);
       w.icon.set(t.icon, 33, '#ffffff', null);
       w.label.set(t.label, INK);
-      w.hit.action = () => inkPress(w.board, t.tap, [w.icon.node, w.label.node]);
+      w.hit.action = () => { this.ui?.game?.emit?.('uiTab'); inkPress(w.board, t.tap, [w.icon.node, w.label.node]); };
       w.dot.node.active = !!t.upgrade;
     });
   }
@@ -327,7 +327,7 @@ class HomeScreen {
   private profileG: Grp; private classG: Grp; private actions: Grp;
   private coinL: UiLabel; private clsRealm: UiLabel; private powerL: UiLabel; private growth: UiLabel;
   private hero: UiSprite | null = null; private heroAssets: any; private clsTitle: UiLabel;
-  private pedestal: UiSprite; private classPlaque: Node;
+  private pedestal: UiSprite; private aura: UiSprite; private classPlaque: Node;
   private storyIcon: UiIcon; private storyTitle: UiLabel; private storySub: UiLabel; private storyHit: HitArea;
   private storyBoard: ReturnType<typeof inkBoard>;
   private sys: { icon: UiIcon; l1: UiLabel; l2: UiLabel; hit: HitArea; dot: UiSprite; board: ReturnType<typeof inkBoard> }[] = [];
@@ -370,6 +370,9 @@ class HomeScreen {
     inkBoard(spr, 23, 474, 73, 26);
     text(lab, fonts, 12, INK, 60, 485, '听云台', 'center', true);
     this.pedestal = ellipse(spr, skin, 278, 507, 42, 8, '#302b4342');
+    this.aura = new UiSprite(spr, skin.circle.frame, { color: '#9af0c4' });
+    this.aura.place(278, 505, 176, 84, 0.5, 0.5);
+    this.aura.node.active = false;
     if (assets?.cloudwakeHeroes?.width)
       this.hero = new UiSprite(ico, frameFor(assets.cloudwakeHeroes, 0, 0, 512, 1024));
     this.classPlaque = inkBoard(spr, 226, 506, 104, 28, GOLD).node;
@@ -416,7 +419,7 @@ class HomeScreen {
     this.retry.action = () => inkPress(retry, () => this.retryTap(), [this.retryLabel.node]);
   }
   private retryTap: () => void = () => {};
-  update(m: any, ui: any, platform: { x: number; y: number }) {
+  update(m: any, ui: any, platform: { x: number; y: number }, visualTime = 0) {
     this.profileG.root.active = m.hasProfile; this.classG.root.active = !m.hasProfile;
     this.note.node.active = this.helpL.node.active = !m.hasProfile;
     const actionOffset = m.hasProfile ? Math.max(0, M.navTop(ui) - 743) : 0;
@@ -450,6 +453,15 @@ class HomeScreen {
       this.hero.place(platform.x - w / 2, platform.y + 29 - h, w, h);
     }
     this.pedestal.place(platform.x - 42, platform.y - 8, 84, 16);
+    const auraImg = this.heroAssets?.vfxAura;
+    if (auraImg?.width) {
+      const idx = Math.floor(((visualTime * 0.35) % 1) * 64);
+      const cell = auraImg.width / 8;
+      this.aura.s.spriteFrame = frameFor(auraImg, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
+      this.aura.place(platform.x, platform.y + 4, 174, 82, 0.5, 0.5);
+      this.aura.tint(['#9af0c4', '#d1b0ff', '#ffd19b'][m.heroIndex % 3] || '#9af0c4', 0.42);
+      this.aura.node.active = true;
+    } else this.aura.node.active = false;
     this.classPlaque.setPosition(platform.x - 52, -(platform.y + 18));
     this.clsTitle.place(platform.x, platform.y + 30);
     this.clsTitle.set(m.clsTitle);
@@ -1012,7 +1024,7 @@ export class MenuLayer {
     this.backdrop.update(vh, off, t, this.assets.sunriseCamp);
     this.backdrop.node.active = homeMode;
     this.home.g.root.active = homeMode;
-    if (homeMode) this.home.update(M.homeModel(g, ui), ui, this.backdrop.platform);
+    if (homeMode) this.home.update(M.homeModel(g, ui), ui, this.backdrop.platform, t);
     this.bag.g.root.active = panel === 'bag';
     this.vault.g.root.active = panel === 'vault';
     this.lootFilter.g.root.active = panel === 'lootFilter';

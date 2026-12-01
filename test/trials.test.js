@@ -71,7 +71,13 @@ test("daily gating is per theme and Beijing date, survives reloads and blocks ba
 });test("thirty tower floors are sequential, reward once, and old floors stay rewardless even without receipts", () => {
   const p = fixture().profile;
   assert.ok(newChallenge(p, "tower", 2).error);
-  for (let floor = 1; floor <= 30; floor++) {
+  for (let floor = 1; floor <= 10; floor++) {
+    const c = newChallenge(p, "tower", floor);
+    assert.ok(claimChallenge(p, finish(c)).ok);
+  }
+  assert.ok(newChallenge(p, "tower", 11).error);
+  p.unlocked = 47;
+  for (let floor = 11; floor <= 30; floor++) {
     const c = newChallenge(p, "tower", floor);
     assert.ok(claimChallenge(p, finish(c)).ok);
     assert.equal(p.progression.tower.best, floor);

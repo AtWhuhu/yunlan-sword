@@ -1,4 +1,15 @@
 import { GEAR_SETS } from "./late-content.js";
+import {
+  stageDropTierCap,
+  mergeTierCap,
+  forgeCap,
+  gemRankCap,
+  canEquipItem,
+  equipMinRealm,
+  equipRequirementError,
+  TIER_NAMES,
+} from "./progression-caps.js";
+export { canEquipItem, equipMinRealm, equipRequirementError };
 export const SLOTS = ["weapon", "robe", "crown", "boots", "ring", "charm"];
 export const SLOT_NAMES = {
   weapon: "武器",
@@ -117,18 +128,35 @@ export const WEAPON_TRAITS = {
   },
 };
 export function makeItem(profile, random, stage = 0, options = {}) {
-  const n = random(),
-    weights = options.boss
-      ? [0.04, 0.23, 0.68, 0.94, 0.995]
-      : [0.4, 0.73, 0.92, 0.986, 0.999];
-  let tier = weights.findIndex((w) => n < w);
-  if (tier < 0) tier = 5;
-  tier = options.tier ?? tier;
+  const n = random();
+  const region = Math.max(0, Math.min(5, Math.floor((stage || 0) / 8)));
+  const cap = stageDropTierCap(profile, stage);
+  let tier;
+  if (options.guaranteedTop) {
+    tier = options.tier ?? cap;
+  } else if (options.tier !== undefined) {
+    tier = Math.max(0, Math.min(5, options.tier));
+  } else if (cap <= 0) {
+    tier = 0;
+  } else if (cap === 1) {
+    tier = options.boss ? (n < 0.35 ? 0 : 1) : (n < 0.7 ? 0 : 1);
+  } else {
+    tier = options.boss
+      ? (n < 0.42 ? cap - 1 : cap)
+      : (n < 0.2 ? cap - 2 : n < 0.72 ? cap - 1 : cap);
+  }
   const slot =
     options.slot ||
-    (random() < 0.27 ? "weapon" : SLOTS[Math.floor(random() * SLOTS.length)]);
+    (options.guaranteedTop
+      ? SLOTS[Math.floor(random() * SLOTS.length)]
+      : random() < 0.27
+        ? "weapon"
+        : SLOTS[Math.floor(random() * SLOTS.length)]);
   const level =
-    options.level || Math.max(1, stage + 1 + Math.floor(random() * 3) - 1);
+    options.level ||
+    (options.guaranteedTop
+      ? (region + 1) * 8
+      : Math.max(1, stage + 1 + Math.floor(random() * 3) - 1));
   const styles = [
     { name: "锋锐", stat: "atk", value: 2 + level * 0.3 },
     { name: "厚土", stat: "def", value: 2 + level * 0.25 },
@@ -158,8 +186,9 @@ export function makeItem(profile, random, stage = 0, options = {}) {
     uid: `i${++profile.seq}`,
     setId:
       tier >= 2 &&
-      Math.max(-1, ...(profile.completed || [])) >= 14 &&
-      (options.boss || random() < 0.3)
+      ((region >= 5 && options.guaranteedTop) ||
+        (Math.max(-1, ...(profile.completed || [])) >= 14 &&
+          (options.boss || options.guaranteedTop || random() < 0.3)))
         ? Object.keys(GEAR_SETS)[Math.min(2, Math.floor(random() * 3))]
         : null,
     refined: false,
@@ -180,7 +209,7 @@ export function makeStarterWeapon(profile, random) {
     spear: ["度云枪", "pierce"],
   }[profile.classId];
   return {
-    ...makeItem(profile, random, 0, { slot: "weapon", tier: 2, level: 2 }),
+    ...makeItem(profile, random, 0, { slot: "weapon", tier: 1, level: 2 }),
     name: `${WEAPON_TRAITS[trait].name}·${name}`,
     trait,
   };
@@ -282,6 +311,11 @@ export function mergeEquipment(profile, uids) {
     )
   )
     return { error: "三件须同部位同品质同套系；待定洗炼或已精炼副料不能合成" };
+  const cap = mergeTierCap(profile);
+  if (main.tier + 1 > cap)
+    return {
+      error: `当前最高可合成${TIER_NAMES[cap]}，继续开荒秘境并突破境界可解锁更高品阶`,
+    };
   const cost = 35 * (main.tier + 1);
   if (profile.coins < cost) return { error: `需要 ${cost} 灵石` };
   // Validation precedes every mutation. Strongest input keeps its forge and gems.
@@ -310,6 +344,9 @@ export function forgeEquipment(profile, uid) {
   const item = profile.inventory.find((i) => i.uid === uid);
   if (!item) return { error: "请先选择装备" };
   if (item.forge >= 12) return { error: "已达锻造上限 +12" };
+  const cap = forgeCap(profile);
+  if (item.forge >= cap)
+    return { error: `当前境锻造上限 +${cap}，开荒下一境可解锁更高锻造` };
   const cost = forgeCost(item);
   if (profile.coins < cost.coins || profile.ore < cost.ore)
     return { error: `需要 ${cost.coins} 灵石、${cost.ore} 玄铁` };
@@ -330,7 +367,7 @@ export function quickMergeEquipment(profile, apply = false) {
         ...g,
         items: g.items.filter(
           (i) =>
-            i.tier <= 2 &&
+            i.tier < Math.min(3, mergeTierCap(copy)) &&
             i.forge === 0 &&
             !i.gems.length &&
             !i.setId &&
@@ -426,6 +463,9 @@ export function mergeGem(profile, key) {
     !(profile.gems[key] >= 3)
   )
     return { error: "需要三枚同类同阶灵晶，最高五阶" };
+  const cap = gemRankCap(profile);
+  if (+rank >= cap)
+    return { error: `当前境灵晶上限 ${cap} 阶，开荒下一境可继续合成` };
   const next = `${type}:${+rank + 1}`;
   profile.gems[key] -= 3;
   profile.gems[next] = (profile.gems[next] || 0) + 1;
@@ -434,6 +474,7 @@ export function mergeGem(profile, key) {
 // Swapping gear carries the higher forge level and the best gems onto the new
 // piece; gems that do not fit its sockets go back to the gem pouch.
 export function equipItem(profile, item) {
+  if (!canEquipItem(profile, item)) return false;
   const worn = profile.inventory.find((i) => i.uid === profile.equipped[item.slot]);
   profile.equipped[item.slot] = item.uid;
   if (!worn || worn === item) return false;

@@ -193,7 +193,7 @@ test("all three classes get one blue opening weapon even with no random drops", 
     resumed.start();
     kill(resumed);
     const [blue] = resumed.drops.filter((d) => d.kind === "item");
-    assert.equal(blue.item.tier, 2);
+    assert.equal(blue.item.tier, 1);
     assert.equal(blue.item.slot, "weapon");
     assert.ok(blue.item.name.endsWith(suffix));
     assert.equal(blue.item.trait, trait);
@@ -220,6 +220,7 @@ test("all three classes get one blue opening weapon even with no random drops", 
 test("a stronger piece replaces cultivated gear and inherits its forge and gems", () => {
   for (const mods of [{ forge: 1 }, { gems: ["ruby:1"] }, { refined: true }]) {
     const g = game(), p = g.profile;
+    p.realm = 4;
     const worn = p.inventory.find((item) => item.uid === p.equipped.weapon);
     Object.assign(worn, mods);
     g.refreshStats();
@@ -241,6 +242,7 @@ test("a stronger piece replaces cultivated gear and inherits its forge and gems"
 });
 test("one-touch equip swaps a forged low-level weapon for a stronger higher-quality one", () => {
   const g = game(), p = g.profile;
+  p.realm = 4;
   const worn = makeItem(p, g.random, 0, { tier: 2, level: 3, slot: "weapon" });
   worn.forge = 7;
   worn.gems = ["ruby:3", "moon:1"];
@@ -265,6 +267,7 @@ test("one-touch equip swaps a forged low-level weapon for a stronger higher-qual
 test("one-touch equip takes two set pieces together when only the pair raises power", () => {
   const g = game(), p = g.profile;
   p.completed = [14];
+  p.realm = 1;
   const pieces = ["weapon", "ring"].map((slot) => {
     const worn = makeItem(p, g.random, 0, { tier: 2, level: 20, slot });
     const set = makeItem(p, g.random, 0, { tier: 2, level: 19, slot });
@@ -284,6 +287,7 @@ test("one-touch equip takes two set pieces together when only the pair raises po
 });
 test("gems that do not fit the new piece go back to the pouch", () => {
   const g = game(), p = g.profile;
+  p.realm = 4;
   const worn = makeItem(p, g.random, 0, { tier: 5, level: 3, slot: "ring" });
   worn.gems = ["ruby:1", "ruby:4", "jade:2"];
   const next = makeItem(p, g.random, 0, { tier: 1, level: 9, slot: "ring" });
@@ -311,6 +315,7 @@ test("a higher-rank gem replaces the weakest one in a full socket", () => {
 });
 test("equipping changes actual combat statistics, not only a display score", () => {
   const g = game();
+  g.profile.realm = 3;
   const before = { ...g.stats },
     item = makeItem(g.profile, seeded(1), 4, {
       tier: 4,
@@ -344,6 +349,8 @@ test("merge rejects reused, equipped or mismatched inputs and returns consumed g
   const p = newProfile(),
     random = seeded(10);
   p.coins = 999;
+  p.unlocked = 8;
+  p.realm = 1;
   const a = makeItem(p, random, 0, { tier: 1, slot: "ring", level: 1 }),
     b = makeItem(p, random, 0, { tier: 1, slot: "ring", level: 3 }),
     c = makeItem(p, random, 0, { tier: 1, slot: "ring", level: 5 });
@@ -510,7 +517,7 @@ test("six bosses have different telegraphed patterns and a second phase", () => 
 test("all 48 stages have reachable objective mechanisms and enforce sequential unlocks", () => {
   assert.equal(STAGES.length, 48);
   assert.equal(new Set(STAGES.map((s) => s.region)).size, 6);
-  assert.equal(new Set(STAGES.map((s) => s.type)).size, 9);
+  assert.equal(new Set(STAGES.map((s) => s.type)).size, 6);
   const locked = game();
   assert.equal(locked.enter(1), false);
   for (const stage of STAGES) {
@@ -659,6 +666,7 @@ test("gems only fit their parts and misfits go back to the pouch", () => {
   assert.match(g.previewSocket(weapon.uid, "amber:2").error, /法衣/);
   assert.ok(!g.previewSocket(weapon.uid, "moon:1").error);
   const robe = makeItem(p, g.random, 0, { tier: 3, slot: "robe" });
+  p.realm = 2;
   robe.gems = ["ruby:3", "jade:2"];
   p.inventory.push(robe);
   const clean = cleanProfile(JSON.parse(JSON.stringify(p)));
@@ -720,6 +728,7 @@ test("one-touch socketing matches the best complete gem loadout", () => {
     const r = seeded(seed * 7919), g = new Game(newProfile("sword", r), r);
     g.start();
     const p = g.profile;
+    p.realm = 4;
     p.completed = [Math.floor(r() * 10)];
     for (const slot of ["weapon", "robe", "crown", "boots", "ring", "charm"]) {
       const item = makeItem(p, r, 0, { tier: Math.floor(r() * 6), slot });

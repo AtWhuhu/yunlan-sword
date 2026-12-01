@@ -1,4 +1,5 @@
 import { CLASSES, REALMS, ACHIEVEMENTS } from "./content.js";
+import { realmCap, realmUnlockRequirement } from "./progression-caps.js";
 import { SLOTS, GEM_TYPES, itemStats, makeItem, returnMisfitGems } from "./equipment.js";
 import { GEAR_SETS } from "./late-content.js";
 import { newGrowth, cleanGrowth, growthBonuses } from "./growth.js";
@@ -270,6 +271,11 @@ export function realmCost(profile) {
 export function breakthrough(profile) {
   if (profile.realm >= REALMS.length - 1)
     return { error: "已臻渡劫，继续淬炼灵器吧" };
+  const cap = realmCap(profile);
+  if (profile.realm >= cap)
+    return {
+      error: `当前境最高可突破至${REALMS[cap]}，${realmUnlockRequirement(profile.realm + 1)}`,
+    };
   const cost = realmCost(profile);
   if (
     profile.cultivation < cost.cultivation ||

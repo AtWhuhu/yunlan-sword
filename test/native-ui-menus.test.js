@@ -21,9 +21,9 @@ function setup(started = true) {
   return { g, ui };
 }
 const tap = (ui, x, y) => { pointerDown(ui, 1, x, y); pointerUp(ui, 1, x, y); };
-const better = (g, slot = "weapon", tier = 4) => {
+const better = (g, slot = "weapon", tier = 1) => {
   const item = makeItem(g.profile, g.random, 20, { tier, slot });
-  item.atk = (item.atk || 0) + 500;
+  item.affixes = [{ stat: "atk", value: 500 }];
   g.profile.inventory.push(item);
   return item;
 };

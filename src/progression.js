@@ -1,4 +1,5 @@
 import { growthLevel } from "./growth.js";
+import { flightLevelCap } from "./progression-caps.js";
 import {
   LATE_SYSTEMS,
   FLIGHTS,
@@ -243,7 +244,7 @@ export function progressionCost(p, action, id, uid) {
     return { coins: 200 };
   if (action === "awaken" && owns(FLIGHTS, id) && !q.flights[id])
     return { coins: 250, ore: 30, feathers: 4 };
-  if (action === "flightLevel" && q.flights[id] && q.flights[id] < 10) {
+  if (action === "flightLevel" && q.flights[id] && q.flights[id] < flightLevelCap(p)) {
     const lv = q.flights[id];
     return { coins: 90 + lv * 60, ore: 10 + lv * 4, feathers: lv + 1 };
   }
@@ -300,7 +301,14 @@ export function advanceProgression(p, action, id, uid, random = Math.random) {
     return { ok: true };
   }
   const cost = progressionCost(p, action, id, uid);
-  if (!cost) return { error: "无法培养、已满级或未满足研习条件" };
+  if (!cost) {
+    if (action === "flightLevel" && q.flights[id] >= flightLevelCap(p) && q.flights[id] < 10) {
+      return {
+        error: `当前境飞剑上限 ${flightLevelCap(p)} 阶，开荒后续秘境可继续温养`,
+      };
+    }
+    return { error: "无法培养、已满级或未满足研习条件" };
+  }
   if (Object.entries(cost).some(([k, n]) => (k in q ? q[k] : p[k]) < n))
     return { error: "灵石或培养材料不足" };
   for (const [k, n] of Object.entries(cost))
