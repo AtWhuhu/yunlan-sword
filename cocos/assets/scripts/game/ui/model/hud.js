@@ -122,7 +122,7 @@ export function guideBattle(g, ui) {
 export function dockModel(g, ui) {
   const p = g.profile;
   return {
-    y: dockY(ui), gearActive: ui.battleGearOpen, moreActive: ui.battleMoreOpen,
+    y: dockY(ui), gearActive: ui.battleGearOpen, skillsActive: ui.battleSkillsOpen, moreActive: ui.battleMoreOpen,
     autoSkills: p.settings.autoSkills,
     potions: p.potions, potionEnabled: !(!g.active || g.potionCooldown > 0),
     gearUpgrade: ui.hasUpgrade("bag"), moreUpgrade: ui.hasUpgrade("more"),

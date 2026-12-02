@@ -28,7 +28,7 @@ const setIf = (obj: object, key: string, v: any, apply: (v: any) => void) => {
 export class UiLabel {
   readonly node: Node; private l: Label;
   private ink: typeof col;
-  constructor(parent: Node, opts: { size?: number; color?: string; align?: string; bold?: boolean; serif?: Font | null; sans?: Font | null; serifFlag?: boolean; onDark?: boolean } = {}) {
+  constructor(parent: Node, opts: { size?: number; color?: string; align?: string; bold?: boolean; serif?: Font | null; sans?: Font | null; serifFlag?: boolean; onDark?: boolean; lineHeight?: number } = {}) {
     this.ink = opts.onDark ? col : paperInk;
     this.node = new Node('label'); this.node.layer = Layers.Enum.UI_2D;
     const ut = this.node.addComponent(UITransform);
@@ -37,17 +37,21 @@ export class UiLabel {
     this.l.cacheMode = Label.CacheMode.NONE;
     this.l.font = opts.serifFlag && opts.serif ? opts.serif : opts.sans || null;
     this.l.fontSize = opts.size || 13;
+    if (opts.lineHeight) this.l.lineHeight = opts.lineHeight;
     this.l.isBold = !!opts.bold;
     this.l.color = this.ink(opts.color || '#423224');
     this.l.horizontalAlign = opts.align === 'center' ? Label.HorizontalAlign.CENTER : opts.align === 'right' ? Label.HorizontalAlign.RIGHT : Label.HorizontalAlign.LEFT;
     this.l.verticalAlign = Label.VerticalAlign.CENTER;
-    ut.setContentSize(240, (opts.size || 13) * 1.6);
+    ut.setContentSize(240, (opts.lineHeight || (opts.size || 13) * 1.6));
     ut.setAnchorPoint(opts.align === 'center' ? 0.5 : opts.align === 'right' ? 1 : 0, 0.5);
     this.node.parent = parent;
   }
-  set(str: string, color?: string, alpha = 1) {
+  set(str: string, color?: string, alpha = 1, onDark?: boolean) {
     setIf(this.l, 's', str, (v) => (this.l.string = v));
-    if (color !== undefined) setIf(this.l, 'c', color + alpha, () => (this.l.color = this.ink(color, alpha)));
+    if (color !== undefined) {
+      const inkFn = onDark === undefined ? this.ink : (onDark ? col : paperInk);
+      setIf(this.l, 'c', `${color}:${alpha}:${onDark ?? ''}`, () => (this.l.color = inkFn(color, alpha)));
+    }
   }
   setSize(size: number) { if (this.l.fontSize !== size) this.l.fontSize = size; }
   place(x: number, y: number) { this.node.setPosition(x, -y, 0); return this; }
@@ -116,7 +120,7 @@ export class UiButton {
     this.lip = new UiSprite(bgParent, skin.btnLip.frame, { sliced: true });
     this.bg = new UiSprite(bgParent, skin.btnSecondary.frame, { sliced: true, name: 'face-' + id });
     const lp = opts.labelParent || this.node;
-    this.label = new UiLabel(lp, { align: 'center', sans: fonts.sans, serif: fonts.serif });
+    this.label = new UiLabel(lp, { align: 'center', bold: true, sans: fonts.sans, serif: fonts.serif });
     this.node.parent = hitParent;
     this.layered = !!opts.labelParent;
     this.placeFace();
@@ -124,9 +128,9 @@ export class UiButton {
       action: () => {
         if (this.disabled) return;
         Tween.stopAllByTarget(this.press);
-        this.press.value = .92;
+        this.press.value = .93;
         this.placeFace();
-        tween(this.press).delay(.07).to(.13, { value: 1 }, {
+        tween(this.press).delay(.06).to(.12, { value: 1 }, {
           easing: 'quadOut', onUpdate: () => this.placeFace(),
         }).start();
         this.handler?.();
@@ -136,14 +140,14 @@ export class UiButton {
   private placeFace() {
     const { x, y, w, h } = this.rect;
     const cx = x + w / 2, cy = y + h / 2;
-    const lip = this.round ? 0 : 4;
-    const pressDrop = (1 - this.press.value) * 60;
+    const lip = this.round ? 0 : 3;
+    const pressDrop = (1 - this.press.value) * 44;
     // Outer extruded base spans the FULL button rect (100% flush with side/bottom silhouette);
     // top face sits cleanly at the top and slides down into the base on press.
     this.lip.place(cx, cy, w, h, .5, .5);
     this.bg.place(cx, cy - lip / 2 + pressDrop, w, h - lip, .5, .5);
     this.bg.node.setScale(1, 1, 1);
-    this.label.place(this.layered ? cx : 0, (this.layered ? cy : 0) - lip / 2 - 1 + pressDrop);
+    this.label.place(this.layered ? cx : 0, (this.layered ? cy : 0) - lip / 2 - 0.5 + pressDrop);
   }
   setActive(v: boolean) {
     this.node.active = v; this.bg.node.active = v; this.label.node.active = v; if (this.dot) this.dot.node.active = v;
@@ -171,20 +175,26 @@ export class UiButton {
     const lip = opts.skin[kind === 'btnPrimary' ? 'btnGoldLip' : kind === 'btnSelected' ? 'btnCoralLip' : 'btnLip'].frame;
     if (this.lip.s.spriteFrame !== lip) this.lip.s.spriteFrame = lip;
     this.disabled = !!opts.disabled;
-    if (opts.label !== undefined)
-      this.label.set(opts.label, opts.disabled ? '#775e42' : '#423224');
+    if (opts.label !== undefined) {
+      const darkFace = kind === 'btnSelected' || kind === 'circleBtn';
+      const labelColor = opts.disabled ? '#877560'
+        : darkFace ? '#fff4d8'
+        : kind === 'btnPrimary' || kind === 'circleSelected' ? '#3a220c'
+        : '#2e231c';
+      this.label.set(opts.label, labelColor, 1, darkFace);
+    }
     this.label.setSize(this.rect.h < 32 ? 11 : 14);
     if (opts.upgrade && !opts.disabled) {
-      if (!this.dot) this.dot = new UiSprite(this.bg.node.parent!, opts.skin.circle.frame, { color: '#c84b27' });
+      if (!this.dot) this.dot = new UiSprite(this.bg.node.parent!, (opts.skin.dot || opts.skin.circle).frame);
       this.dot.node.active = true;
-      this.dot.place(this.rect.x + this.rect.w - 8 - 4.5, this.rect.y + 7 - 4.5, 9, 9);
+      this.dot.place(this.rect.x + this.rect.w - 11, this.rect.y + 1, 11, 11);
     } else if (this.dot) this.dot.node.active = false;
   }
 }
 export class UiBar {
   private bg: UiSprite; private fill: UiSprite;
-  constructor(parent: Node, skin: UiSkin, w: number, h: number) {
-    this.bg = new UiSprite(parent, skin.pill.frame, { color: '#ab865a66' });
+  constructor(parent: Node, skin: UiSkin, w: number, h: number, trackColor = '#213a3688') {
+    this.bg = new UiSprite(parent, skin.pill.frame, { color: trackColor });
     this.bg.place(0, 0, w, h);
     this.fill = new UiSprite(parent, skin.pill.frame);
     this.fill.place(1, 1, w - 2, h - 2);
