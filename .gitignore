@@ -27,3 +27,8 @@ cocos/assets/scripts/generated/
 cocos/runtime-manifest.json
 __pycache__/
 .probe/
+
+# generated art scratch
+dsh-image-gen/
+art/out/
+art/preview/
