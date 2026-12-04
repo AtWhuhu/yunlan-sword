@@ -988,7 +988,8 @@ export class Game {
     this.attackAnim = 0.55;
     this.facing = angle;
     this.lastAttackKind = "skill";
-    this.floating(skill.name, p.x, p.y, this.cls.color, true,"skill",index);
+    // Auto casts already show on the dock; only manual casts get the name banner.
+    if (!automatic) this.floating(skill.name, p.x, p.y, this.cls.color, true,"skill",index);
     this.emit("skill", { style: this.profile.classId, index });
     this.shake = 0.13;
     const seals = this.profile.skillSeals[this.profile.classId][index];

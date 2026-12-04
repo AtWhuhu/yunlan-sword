@@ -82,13 +82,13 @@ test('hero flying swords + weapon glow only for sword class', () => {
     .prims.filter(p => p.tex === 'atlas').length, 0);
 });
 
-test('skill channel texts emit legacy pill spec', () => {
+test('skill channel texts emit the gilded-scroll pill spec', () => {
   const g = game({ texts: [{ text: '剑气纵横', channel: 'skill', color: '#abc',
     x: 100, y: 300, life: 1, max: 1 }] });
   const { texts } = describeFx(g, pos, GROUND, QUALITY, () => 1);
-  assert.equal(texts[0].size, 14);
-  assert.equal(texts[0].color, '#fff4e3');
-  assert.equal(texts[0].pill.fill, '#172338ed');
+  assert.equal(texts[0].size, 15);
+  assert.equal(texts[0].color, '#4a2508');
+  assert.equal(texts[0].pill.fill, '#f6dc92f2');
   assert.equal(texts[0].pill.w, Math.min(224, '剑气纵横'.length * 14 + 24));
   // y = max(184, p.y - 112); p.y = 300*0.55 = 165 → clamped to 184.
   assert.equal(texts[0].y, 184);

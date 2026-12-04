@@ -713,13 +713,13 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       }
     }
     if (t.channel === 'skill') {
-      // Legacy: dark rounded pill pinned above the hero, clamped to viewport.
+      // Gilded-scroll banner pinned above the hero, clamped to viewport.
       const w = Math.min(224, String(t.text).length * 14 + 24);
       texts.push({ text: String(t.text),
         x: Math.max(w / 2 + 12, Math.min(W - w / 2 - 12, p.x)),
-        y: Math.max(184, p.y - 112), size: 14, color: '#fff4e3', bold: true,
+        y: Math.max(184, p.y - 112), size: 15, color: '#4a2508', bold: true,
         alpha: Math.min(1, t.life * 3), channel: 'skill', scale: 1,
-        pill: { w, h: 26, fill: '#172338ed', border: t.color + '8a' } });
+        pill: { w, h: 28, fill: '#f6dc92f2', border: '#a8661cdd' } });
     } else {
       const isCrit = String(t.text).startsWith('暴');
       const peak = isCrit ? 1.62 : t.large ? 1.42 : 1.24;

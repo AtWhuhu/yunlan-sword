@@ -306,3 +306,13 @@ test("skills only damage enemies after physical wave/projectile/blade/chain cont
 
 
 
+
+test("only manual casts float the skill-name banner; auto casts stay quiet", () => {
+  const g = battle();
+  g.texts = [];
+  g.cast(0, { automatic: true });
+  assert.equal(g.texts.filter((t) => t.channel === "skill").length, 0);
+  g.cooldowns[0] = 0; g.player.stamina = g.stats.stamina;
+  g.cast(0);
+  assert.equal(g.texts.filter((t) => t.channel === "skill").length, 1);
+});

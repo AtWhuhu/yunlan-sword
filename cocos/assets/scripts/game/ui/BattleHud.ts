@@ -68,9 +68,9 @@ class PortraitCard {
     // frame's native size when update() swaps spriteFrames.
     this.avatar.s.sizeMode = Sprite.SizeMode.CUSTOM;
     this.cls = new UiLabel(p, { size: 15, bold: true, color: '#fff4d6', sans: fonts.sans, onDark: true }); this.cls.place(82, 42);
-    this.realm = new UiLabel(p, { size: 10, color: '#bfe2d6', sans: fonts.sans, onDark: true }); this.realm.place(127, 43);
+    this.realm = new UiLabel(p, { size: 11, color: '#bfe2d6', sans: fonts.sans, onDark: true }); this.realm.place(127, 43);
     this.power = new UiLabel(p, { size: 12, bold: true, color: '#ffd97a', sans: fonts.sans, onDark: true }); this.power.place(82, 61);
-    this.hpText = new UiLabel(p, { size: 8.5, color: '#e2f0ea', align: 'right', sans: fonts.sans, onDark: true }); this.hpText.place(252, 61);
+    this.hpText = new UiLabel(p, { size: 11, color: '#e2f0ea', align: 'right', sans: fonts.sans, onDark: true }); this.hpText.place(252, 61);
     const hb = new Node('bars'); hb.layer = Layers.Enum.UI_2D; hb.addComponent(UITransform); hb.parent = p; hb.setPosition(82, -74);
     this.hpBar = new UiBar(hb, skin, 170, 6, '#0d2623cc');
     const sb = new Node('bars2'); sb.layer = Layers.Enum.UI_2D; sb.addComponent(UITransform); sb.parent = p; sb.setPosition(82, -83);
@@ -103,7 +103,7 @@ class ObjectiveCard {
     const mark = new UiSprite(this.root, skin.rrSm.frame, { color: '#c9462e' });
     mark.place(20, 113, 3, 62);
     this.title = new UiLabel(this.root, { size: 14, bold: true, sans: fonts.sans }); this.title.place(30, 123);
-    this.phase = new UiLabel(this.root, { size: 10.5, bold: true, align: 'right', sans: fonts.sans }); this.phase.place(230, 124);
+    this.phase = new UiLabel(this.root, { size: 11, bold: true, align: 'right', sans: fonts.sans }); this.phase.place(230, 124);
     this.time = new UiLabel(this.root, { size: 17, bold: true, align: 'right', sans: fonts.sans }); this.time.place(276, 122);
     this.timerRoot = new Node('runTimer'); this.timerRoot.layer = Layers.Enum.UI_2D;
     this.timerRoot.addComponent(UITransform); this.timerRoot.parent = this.root; this.timerRoot.setPosition(30, -136);
@@ -582,7 +582,7 @@ class UnleashButton {
     this.shadow.place(1, -5); this.shadow.set('无双');
     this.label = new UiLabel(this.root, { size: 17, bold: true, align: 'center', serif: fonts.serif, serifFlag: true, sans: fonts.sans, onDark: true });
     this.label.place(0, -6); this.label.set('无双');
-    this.sub = new UiLabel(this.root, { size: 10, bold: true, align: 'center', sans: fonts.sans, onDark: true });
+    this.sub = new UiLabel(this.root, { size: 11, bold: true, align: 'center', sans: fonts.sans, onDark: true });
     this.sub.place(0, 14); this.sub.set('0%');
     this.hit = new HitArea(this.root, ui, 'unleash', { x: -40, y: -40, w: 80, h: 80 }, () => {});
   }
@@ -921,14 +921,14 @@ export class BattleHud {
     this.mapIcon = new UiIcon(this.mapRoot, this.skin, assets, 26); this.mapIcon.node.setPosition(321, -121);
     this.mapIcon.set('map', 26, '#ffffff', null);
     const mapTag = new UiSprite(this.mapRoot, this.skin.resPill.frame, { sliced: true }); mapTag.place(302, 144, 38, 16);
-    this.mapLabel = new UiLabel(this.mapRoot, { size: 9.5, color: '#2e231c', align: 'center', bold: true, sans: fonts.sans });
+    this.mapLabel = new UiLabel(this.mapRoot, { size: 11, color: '#2e231c', align: 'center', bold: true, sans: fonts.sans });
     this.mapLabel.place(321, 152); this.mapLabel.set('行记');
     this.mapHit = new HitArea(this.mapRoot, ui, 'minimap', { x: 295, y: 95, w: 52, h: 68 }, () => ui.open('story'));
     this.pause = new UiButton(p, this.skin, fonts, 'pause', { x: 358, y: 98, w: 46, h: 46 });
     const pauseTag = new Node('pauseTag'); pauseTag.layer = Layers.Enum.UI_2D; pauseTag.addComponent(UITransform); pauseTag.parent = p;
     const pausePill = new UiSprite(pauseTag, this.skin.resPill.frame, { sliced: true }); pausePill.place(362, 144, 38, 16);
     this.pauseTagNode = pauseTag;
-    this.pauseLabel = new UiLabel(pauseTag, { size: 9.5, color: '#2e231c', align: 'center', bold: true, sans: fonts.sans });
+    this.pauseLabel = new UiLabel(pauseTag, { size: 11, color: '#2e231c', align: 'center', bold: true, sans: fonts.sans });
     this.pauseLabel.place(381, 152); this.pauseLabel.set('暂停');
     this.dock = new DockW(p, this.skin, fonts, ui, assets);
     const qr = new Node('quick'); qr.layer = Layers.Enum.UI_2D; qr.addComponent(UITransform); qr.parent = p;
@@ -936,7 +936,7 @@ export class BattleHud {
     const qib = rectNode(qr, this.skin, 46, 6, 40, 40, '#f4e7cb', '#7a5c3a', true);
     const qi = new UiIcon(qib, this.skin, assets, 34); qi.node.setPosition(20, -20);
     const qt = new UiLabel(qr, { size: 13, bold: true, sans: fonts.sans }); qt.place(94, 17);
-    const qs = new UiLabel(qr, { size: 10, color: '#6b533b', sans: fonts.sans }); qs.place(94, 36);
+    const qs = new UiLabel(qr, { size: 11, color: '#6b533b', sans: fonts.sans }); qs.place(94, 36);
     const qb = new UiButton(qr, this.skin, fonts, 'quickEquip', { x: 276, y: 7, w: 110, h: 38 });
     this.quick = { root: qr, iconBg: qib, icon: qi, text: qt, sub: qs, btn: qb };
     this.notices = new NoticeStack(p, this.skin, fonts);
