@@ -265,7 +265,9 @@ export class YunlanBootstrap extends Component {
       if(q.slowFrames>=60)q.lowQuality=true;}
     this.resumed=false;
     this.simulation.update(Math.min(.05,dt));
-    const battle=this.battle,worldOn=this.simulation.mode==='playing'&&!this.simulation.inCamp&&!this.uiVm?.panel&&this.gates.battle;
+    // The battlefield stays drawn under the victory/defeat scroll so the result shade shows the cleared arena.
+    const mode=this.simulation.mode,worldOn=(mode==='playing'||mode==='victory'||mode==='dead')&&!this.simulation.inCamp&&!this.uiVm?.panel&&this.gates.battle;
+    const battle=this.battle;
     if(battle){battle.clipNode.active=worldOn;if(worldOn)battle.sync(this.simulation,this.viewportHeight,dt,this.quality.lowQuality);}
     if(this.uiVm){
       this.uiVm.viewportHeight=this.viewportHeight;

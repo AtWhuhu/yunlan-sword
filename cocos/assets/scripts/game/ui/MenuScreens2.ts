@@ -263,7 +263,7 @@ export class AdventureScreen {
   // tower
   private towerG: Grp;
   private twHead: UiLabel; private twLock: UiLabel; private twLockG: Node;
-  private twFloors: { plate: UiSprite; seal: UiSprite; chest: UiIcon; label: UiLabel; mark: UiLabel; hit: HitArea }[] = [];
+  private twFloors: { plate: UiSprite; seal: UiSprite; sealL: UiLabel; chest: UiSprite | null; label: UiLabel; mark: UiLabel; hit: HitArea }[] = [];
   private twUp: UiButton; private twDown: UiButton; private twName: UiLabel;
   private twR: UiLabel[] = []; private twB: UiButton; private twFoot: UiLabel;
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
@@ -376,10 +376,14 @@ export class AdventureScreen {
         const plate = new UiSprite(s, skin.ribbon ? skin.ribbon.frame : skin.plate.frame, { sliced: true }); plate.place(112, y, 208, 46);
         const lb = label(l, fonts, 15, CI, 'center', true); lb.place(216, y + 23);
         const mark = label(l, fonts, 11, CJ, 'left', true); mark.place(258, y + 23);
-        const seal = new UiSprite(s, skin.sealRing.frame); seal.place(84, y + 3, 40, 40);
-        const chest = new UiIcon(i3, skin, assets, 30); chest.node.setPosition(338, -(y + 23));
+        // Cleared floors: filled cinnabar seal with a tick, stamped on the plaque's left end.
+        const seal = new UiSprite(s, skin.circle.frame, { color: '#c8402c' }); seal.place(120, y + 9, 28, 28);
+        const sealL = label(l, fonts, 15, '#fff4d6', 'center', true, true); sealL.place(134, y + 23); sealL.set('✓');
+        // Every fifth floor: the painted treasure chest from the props atlas (cell 5).
+        const chest = assets?.props?.width ? new UiSprite(i3, frameFor(assets.props, 256, 320, 256, 320)) : null;
+        if (chest) chest.place(318, y - 8, 48, 60);
         const hit = new HitArea(h, ui, `towerRow${k}`, { x: 112, y, w: 208, h: 46 }, () => {});
-        this.twFloors.push({ plate, seal, chest, label: lb, mark, hit });
+        this.twFloors.push({ plate, seal, sealL, chest, label: lb, mark, hit });
       }
       this.twUp = new UiButton(s, skin, fonts, 'towerUp', { x: 360, y: 288, w: 44, h: 44 }, { labelParent: l, hitParent: h });
       this.twDown = new UiButton(s, skin, fonts, 'towerDown', { x: 360, y: 556, w: 44, h: 44 }, { labelParent: l, hitParent: h });
@@ -448,10 +452,9 @@ export class AdventureScreen {
         const tint = f.state === 'locked' ? '#9aa39e' : f.selected ? '#ffe7a3' : '#ffffff';
         w.plate.tint(tint);
         w.label.set(f.label, f.state === 'locked' ? CD : f.selected ? '#7a3c0c' : CI);
-        w.seal.node.active = f.state === 'cleared';
+        w.seal.node.active = w.sealL.node.active = f.state === 'cleared';
         w.mark.node.active = f.selected; if (f.selected) w.mark.set('当前', CJ);
-        w.chest.node.active = !!f.treasure;
-        if (f.treasure) w.chest.set('weapon', 30, f.state === 'locked' ? '#9aa39e' : '#ffffff', f.state === 'cleared' ? null : 4);
+        if (w.chest) { w.chest.node.active = !!f.treasure; if (f.treasure) w.chest.tint(f.state === 'locked' ? '#a4aca8' : '#ffffff'); }
         w.hit.action = f.tap;
       });
       this.twUp.set({ label: '上', kind: 'circle', disabled: !t.canUp, skin: this.skin }); (this.twUp as any).handler = t.up;
@@ -496,7 +499,7 @@ export class AdventureScreen {
     });
     const f = m.focus;
     if (f) {
-      this.fTitle.set(`${f.code} · ${f.title}`, f.locked ? CD : CI);
+      this.fTitle.set(f.title, f.locked ? CD : CI);
       this.fStars.node.active = !f.gate; this.fStars.set(f.starText, f.starColor);
       this.fGateRoot.active = !!f.gate;
       if (f.gate) { this.fGate.set(f.gate.ratio, '#c48a2c', 120, 6); this.fStars.node.active = true; this.fStars.set(`${f.gate.have}/${f.gate.need}`, CG); }
@@ -979,8 +982,7 @@ export class CultivationScreen {
     }
     this.chDesc = [0, 1].map((i) => { const l = label(lab, fonts, 11, CM, 'center'); l.place(216, 678 + i * 15); return l; });
     this.talReset = new UiButton(spr, skin, fonts, 'talentReset', { x: 266, y: 674, w: 138, h: 34 }, { labelParent: lab, hitParent: hit });
-    this.talG.push(ph.node, this.talHead.node, ...this.chB.flat().map((b) => b.node),
-      ...this.chDesc.map((l) => l.node), this.talReset.node);
+    this.talG.push(ph.node, this.talHead.node, ...this.chDesc.map((l) => l.node));
     // seals sub-view
     this.seTitle = label(lab, fonts, 17, CG); this.seTitle.place(29, 241);
     this.seBack = new UiButton(spr, skin, fonts, 'sealBack', { x: 293, y: 222, w: 111, h: 36 }, { labelParent: lab, hitParent: hit });
@@ -999,6 +1001,9 @@ export class CultivationScreen {
     this.cls.forEach(({ hit }) => (hit.node.active = mode === 'realm'));
     this.rBtn.setActive(mode === 'realm'); this.campB.setActive(mode === 'realm' && !!m.realm?.campTap);
     this.talG.forEach((n) => (n.active = mode === 'talents'));
+    // UiButton.node is only the hotspot; face, lip and label need setActive.
+    if (mode !== 'talents') { this.chB.flat().forEach((b) => b.setActive(false)); this.talReset.setActive(false); }
+    else this.talReset.setActive(true);
     this.slotRows.forEach(({ hit }) => (hit.node.active = mode === 'talents'));
     if (mode === 'talents' && m.talents) {
       const t = m.talents;
