@@ -21,16 +21,16 @@ import art_cutout as A  # noqa: E402
 # skin key: (sheet, piece index, width, height, insets L, T, R, B)
 PIECES = {
     # buttons sheet (find_objects reading order)
-    "btnPrimary":     ("buttons", 0, 56, 56, 11, 11, 11, 11),
-    "btnSecondary":   ("buttons", 1, 56, 56, 11, 11, 11, 11),
-    "btnSelected":    ("buttons", 2, 56, 56, 11, 11, 11, 11),
-    "btnDisabled":    ("buttons", 3, 56, 56, 11, 11, 11, 11),
+    "btnPrimary":     ("buttons", 0, 120, 48, 14, 12, 14, 12),
+    "btnSecondary":   ("buttons", 1, 120, 48, 14, 12, 14, 12),
+    "btnSelected":    ("buttons", 2, 120, 48, 14, 12, 14, 12),
+    "btnDisabled":    ("buttons", 3, 120, 48, 14, 12, 14, 12),
     "circleBtn":      ("buttons", 4, 96, 96, 0, 0, 0, 0),
     "circleSelected": ("buttons", 5, 96, 96, 0, 0, 0, 0),
     "gemWell":        ("buttons", 6, 64, 64, 0, 0, 0, 0),
     "sealRing":       ("buttons", 7, 64, 64, 0, 0, 0, 0),
-    "resPill":        ("buttons", 8, 96, 30, 18, 8, 18, 8),
-    "tabRail":        ("buttons", 9, 120, 33, 20, 9, 20, 9),
+    "resPill":        ("buttons", 8, 96, 30, 18, 14, 18, 14),
+    "tabRail":        ("buttons", 9, 120, 33, 20, 15, 20, 15),
     "diamond":        ("buttons", 10, 32, 32, 0, 0, 0, 0),
     "dot":            ("buttons", 12, 24, 24, 0, 0, 0, 0),
     # panels sheet
@@ -41,11 +41,54 @@ PIECES = {
     "cardJade":       ("panels", 4, 84, 114, 20, 22, 20, 22),
     "cardAmber":      ("panels", 5, 84, 114, 20, 22, 20, 22),
     "cardViolet":     ("panels", 6, 84, 114, 20, 22, 20, 22),
-    "jadeDock":       ("panels", 7, 216, 44, 44, 12, 44, 12),
-    "ribbon":         ("panels", 8, 200, 48, 34, 12, 34, 12),
+    "jadeDock":       ("panels", 7, 216, 44, 44, 20, 44, 20),
+    "ribbon":         ("panels", 8, 200, 48, 34, 22, 34, 22),
 }
 SHEETS = {"buttons": root / "art/raw/ui-buttons.jpg", "panels": root / "art/raw/ui-panels.jpg"}
 ATLAS_W, PAD = 512, 2
+
+
+def slice_safe(img, l, t, r, b):
+    """Make a painted frame safe for Cocos SLICED stretching.
+
+    The edge strips and centre between the insets get stretched; any texture
+    that varies along the stretch direction smears into streaks. Average the
+    top/bottom/centre bands across x and the left/right/centre bands across y
+    so stretching only repeats a uniform profile, keeping corners untouched.
+    """
+    if not (l or t or r or b):
+        return img
+    w, h = img.size
+    px = img.load()
+    out = img.copy()
+    o = out.load()
+    x0, x1, y0, y1 = l, w - r, t, h - b
+    if x1 - x0 > 0:
+        for y in range(h):
+            acc = [0, 0, 0, 0]
+            for x in range(x0, x1):
+                c = px[x, y]
+                a = c[3]
+                acc[0] += c[0] * a; acc[1] += c[1] * a; acc[2] += c[2] * a; acc[3] += a
+            n = x1 - x0
+            col = (0, 0, 0, 0) if acc[3] == 0 else (
+                round(acc[0] / acc[3]), round(acc[1] / acc[3]), round(acc[2] / acc[3]), round(acc[3] / n))
+            for x in range(x0, x1):
+                o[x, y] = col
+    if y1 - y0 > 0:
+        src = out.copy().load()
+        for x in list(range(0, x0)) + list(range(x1, w)):
+            acc = [0, 0, 0, 0]
+            for y in range(y0, y1):
+                c = src[x, y]
+                a = c[3]
+                acc[0] += c[0] * a; acc[1] += c[1] * a; acc[2] += c[2] * a; acc[3] += a
+            n = y1 - y0
+            col = (0, 0, 0, 0) if acc[3] == 0 else (
+                round(acc[0] / acc[3]), round(acc[1] / acc[3]), round(acc[2] / acc[3]), round(acc[3] / n))
+            for y in range(y0, y1):
+                o[x, y] = col
+    return out
 
 
 def main():
@@ -57,7 +100,7 @@ def main():
     for key, (sheet, idx, w, h, *ins) in PIECES.items():
         src = pieces[sheet][idx]
         bbox = A.obj_bbox(src)
-        img = src.crop(bbox).resize((w, h), Image.LANCZOS)
+        img = slice_safe(src.crop(bbox).resize((w, h), Image.LANCZOS), *ins)
         items.append((key, img, ins))
     # shelf pack, tallest first
     items.sort(key=lambda t: -t[1].height)

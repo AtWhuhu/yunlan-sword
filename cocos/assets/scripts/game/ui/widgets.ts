@@ -140,7 +140,9 @@ export class UiButton {
   private placeFace() {
     const { x, y, w, h } = this.rect;
     const cx = x + w / 2, cy = y + h / 2;
-    const lip = this.round ? 0 : 3;
+    // Painted kit buttons carry their own bevel; the procedural 3px lip only
+    // backs the code-drawn skin, otherwise it shows as a band under the face.
+    const lip = this.round || (this.skinRef as any).painted ? 0 : 3;
     const pressDrop = (1 - this.press.value) * 44;
     // Outer extruded base spans the FULL button rect (100% flush with side/bottom silhouette);
     // top face sits cleanly at the top and slides down into the base on press.
@@ -151,7 +153,7 @@ export class UiButton {
   }
   setActive(v: boolean) {
     this.node.active = v; this.bg.node.active = v; this.label.node.active = v; if (this.dot) this.dot.node.active = v;
-    this.lip.node.active = v && !this.round;
+    this.lip.node.active = v && !this.round && !(this.skinRef as any).painted;
   }
   // Reposition the container, background and layered label (design coords center).
   moveTo(cx: number, cy: number) {
@@ -169,7 +171,7 @@ export class UiButton {
     if (round !== this.round) {
       this.round = round;
       this.bg.s.type = round ? Sprite.Type.SIMPLE : Sprite.Type.SLICED;
-      this.lip.node.active = !round && this.node.active;
+      this.lip.node.active = !round && this.node.active && !(opts.skin as any).painted;
       this.placeFace();
     }
     const lip = opts.skin[kind === 'btnPrimary' ? 'btnGoldLip' : kind === 'btnSelected' ? 'btnCoralLip' : 'btnLip'].frame;
