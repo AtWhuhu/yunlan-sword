@@ -423,6 +423,29 @@ test("adventure stages: region tabs, stage states and free replay entry confirm"
   assert.ok(ui2.dialog, "replay entry asks for confirmation");
 });
 
+test("adventure path map: focus follows the next open stage, node taps select, region chips drop the 锁 prefix", () => {
+  const { g, ui } = setup();
+  ui.mapRegion = 0;
+  g.profile.unlocked = 2; g.profile.completed = [0, 1];
+  let m = M2.adventureModel(g, ui);
+  assert.equal(m.focus.i, 2, "first open uncleared stage is focused");
+  assert.equal(m.stages.filter((s) => s.current).length, 1);
+  assert.equal(m.focus.action, "启程");
+  assert.equal(m.stages[0].code, "1-1");
+  m.stages[0].select();
+  m = M2.adventureModel(g, ui);
+  assert.equal(m.focus.i, 0);
+  assert.equal(m.focus.action, "重游");
+  m.stages[5].select();
+  m = M2.adventureModel(g, ui);
+  assert.equal(m.focus.action, "未开启");
+  assert.equal(m.focus.gate, null, "order-locked stages never show a star gate");
+  assert.ok(m.regions.every((r) => !r.label.includes("锁")));
+  assert.equal(m.regions[1].locked, true);
+  m.regions[1].tap();
+  assert.equal(ui.mapStage, null, "switching region resets the focus");
+});
+
 test("adventure stage cells show 0-3 stars and the boss stage is star-gated", async () => {
   const { BOSS_STAR_GATE } = await import("../src/stars.js");
   const { g, ui } = setup();

@@ -85,11 +85,11 @@ export function adventureModel(g, ui) {
 }
 function stagesSection(g, ui) {
   const p = g.profile, tab = ui.mapRegion ?? 0;
-  return {
+  const out = {
     regionStars: regionStars(p, tab), regionStarMax: 24, bossGate: BOSS_STAR_GATE,
     regions: REGIONS.map((r, i) => ({
-      id: i, label: `${i * 8 <= p.unlocked ? "" : "锁 · "}${r.name}`,
-      selected: i === tab, tap: () => (ui.mapRegion = i),
+      id: i, label: r.name, short: r.name.slice(0, 2), locked: i * 8 > p.unlocked,
+      selected: i === tab, tap: () => { ui.mapRegion = i; ui.mapStage = null; },
     })),
     region: {
       name: REGIONS[tab].name,
@@ -111,7 +111,7 @@ function stagesSection(g, ui) {
       const underpowered = !locked && isUnderpowered(g.stats.power, stage, done);
       const active = !g.inCamp && g.stageId === stage.id;
       return {
-        i, x: 23 + (i % 2) * 197, y: 396 + Math.floor(i / 2) * 74,
+        i, code: `${tab + 1}-${i + 1}`, locked, orderLocked, done, active,
         title: stage.title,
         fill: active ? "#f4d8a1" : locked ? "#f2e9d5" : "#fff8e7",
         edge: locked ? "#b58b5555" : underpowered ? "#b6663899" : done ? "#7e985966" : "#dfc59299",
@@ -122,9 +122,11 @@ function stagesSection(g, ui) {
         stars, starText: "★".repeat(stars) + "☆".repeat(3 - stars),
         starColor: stars >= 3 ? "#d89a1f" : stars ? "#b88a3a" : "#c2b59e",
         boss: stage.type === "boss", starGated,
-        gate: starGated ? { have: gateStars, need: BOSS_STAR_GATE, ratio: Math.min(1, gateStars / BOSS_STAR_GATE) } : null,
+        gate: starGated && !orderLocked ? { have: gateStars, need: BOSS_STAR_GATE, ratio: Math.min(1, gateStars / BOSS_STAR_GATE) } : null,
         subColor: locked ? C.dim : underpowered ? C.red : C.muted,
         state: locked ? "锁" : active ? "当前" : done ? "重游 ›" : "启程 ›",
+        action: orderLocked ? "未开启" : starGated ? "星数不足" : done ? "重游" : "启程",
+        select: () => { ui.mapStage = i; },
         tap: () => {
           if (orderLocked) { g.notify("请先完成上一道历练"); return; }
           if (starGated) { g.notify(`本境累计 ${BOSS_STAR_GATE} 星开启首领关，当前 ${gateStars} 星`); return; }
@@ -147,6 +149,15 @@ function stagesSection(g, ui) {
     }),
     foot: `本境 ★${regionStars(p, tab)}/24 · 已通 ${p.completed.length} / 48 · 当前武力 ${g.stats.power}`,
   };
+  // Path map focus: the tapped node, else the first open uncleared stage, else
+  // the furthest open one. The info card under the map acts on this stage.
+  const st = out.stages;
+  const open = st.filter((x) => !x.locked);
+  const pick = Number.isInteger(ui.mapStage) && st[ui.mapStage] ? ui.mapStage
+    : (open.find((x) => !x.done) || open[open.length - 1] || st[0]).i;
+  st.forEach((x) => { x.current = x.i === pick; });
+  out.focus = st[pick];
+  return out;
 }
 function confirmRetry(ui, stage, action) {
   ui.confirm("重新入境", "本局从头开始，计时与目标进度重置。", action);

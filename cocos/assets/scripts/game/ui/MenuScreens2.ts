@@ -230,6 +230,10 @@ class GrowthPic {
 // --------------------------------------------------------------- adventure
 // 首页（历练页）：关卡 / 巡猎 / 问剑塔 三分区共用一个外壳；存档未建立时
 // 只渲染分区钮与顶部设置/主线按钮。
+// Stage nodes on the painted map path (design px, centre), bottom → top; #8 is the boss.
+const STAGE_NODES: [number, number][] = [
+  [92, 576], [206, 590], [330, 562], [300, 494], [176, 474], [72, 430], [150, 382], [304, 404],
+];
 export class AdventureScreen {
   readonly g: Grp; private shell: PanelShell; private close: UiButton;
   private tabs: Tabs; private setB: UiButton; private storyB: UiButton;
@@ -238,9 +242,11 @@ export class AdventureScreen {
   private regions: UiButton[] = [];
   private boss: UiSprite | null = null; private bossAssets: any;
   private rname: UiLabel; private rsub: UiLabel;
-  private stages: { bg: UiSprite; t: UiLabel; s: UiLabel; st: UiLabel; stars: UiLabel;
-    gateRoot: Node; gate: UiBar; hit: HitArea }[] = [];
-  private foot: UiLabel; private rstars: UiLabel;
+  private stages: { glow: UiSprite; ring: UiSprite; face: UiSprite | null; code: UiLabel; stars: UiLabel; hit: HitArea }[] = [];
+  private pathDots: UiSprite[] = [];
+  private rstars: UiLabel;
+  private fTitle: UiLabel; private fSub: UiLabel; private fStars: UiLabel; private fGo: UiButton;
+  private fGateRoot: Node; private fGate: UiBar;
   // farm
   private farmG: Grp; private setupG: Grp; private runG: Grp;
   private frTabs: Tabs;
@@ -269,29 +275,45 @@ export class AdventureScreen {
     this.stagesG = grp(this.g.root, 'advStages');
     {
       const { spr: s, ico: i2, lab: l, hit: h } = this.stagesG;
+      // Region chips: one row, locked regions greyed (no "锁 ·" prefix).
       for (let i = 0; i < 6; i++)
         this.regions.push(new UiButton(s, skin, fonts, `region${i}`,
-          { x: 23 + (i % 3) * 132, y: 238 + Math.floor(i / 3) * 38, w: 124, h: 32 }, { labelParent: l, hitParent: h }));
-      const card = new UiSprite(s, skin.plate.frame, { sliced: true }); card.place(23, 322, 386, 82);
-      if (assets?.bosses?.width) this.boss = new UiSprite(i2, frameFor(assets.bosses, 0, 0, 320, 320));
-      this.rname = label(l, fonts, 23, CG, 'left', true); this.rname.place(41, 347);
-      this.rsub = label(l, fonts, 12, CM); this.rsub.place(42, 372);
-      this.rstars = label(l, fonts, 11, CG, 'left', true); this.rstars.place(42, 392);
-      for (let i = 0; i < 8; i++) {
-        const x = 23 + (i % 2) * 197, y = 414 + Math.floor(i / 2) * 74;
-        const bg = new UiSprite(s, skin.plate.frame, { sliced: true }); bg.place(x, y, 188, 65);
-        const t = label(l, fonts, 13, CG, 'left', true); t.place(x + 12, y + 19);
-        const sub = label(l, fonts, 10, CM); sub.place(x + 12, y + 41);
-        const st = label(l, fonts, 9, CG, 'right'); st.place(x + 174, y + 55);
-        const stars = label(l, fonts, 12, CG, 'right', true); stars.place(x + 176, y + 18);
-        const gateRoot = new Node('bossGate'); gateRoot.layer = this.g.root.layer; gateRoot.addComponent(UITransform); gateRoot.parent = s;
-        gateRoot.setPosition(x + 12, -(y + 52));
-        const gate = new UiBar(gateRoot, skin, 110, 4, '#7a5c3a33');
-        gateRoot.active = false;
-        const ha = new HitArea(h, ui, `stage${i}`, { x, y, w: 188, h: 65 }, () => {});
-        this.stages.push({ bg, t, s: sub, st, stars, gateRoot, gate, hit: ha });
+          { x: 18 + i * 66, y: 236, w: 62, h: 30 }, { labelParent: l, hitParent: h }));
+      // Painted mountain map inside a scroll frame; stages are nodes on its path.
+      const frame = new UiSprite(s, skin.plate.frame, { sliced: true }); frame.place(18, 274, 396, 348);
+      if (assets?.stageMap?.width) {
+        const a = assets.stageMap, crop = Math.round(a.width * 336 / 384);
+        new UiSprite(s, frameFor(a, 0, a.height - crop - 40, a.width, crop)).place(24, 280, 384, 336);
       }
-      this.foot = label(l, fonts, 11, CM, 'center'); this.foot.place(216, 724);
+      const veil = new UiSprite(s, skin.gradient('v', [[0, '#f6ecd7e6'], [1, '#f6ecd700']])); veil.place(24, 280, 384, 70);
+      if (assets?.bosses?.width) this.boss = new UiSprite(i2, frameFor(assets.bosses, 0, 0, 320, 320));
+      this.rname = label(l, fonts, 22, CG, 'left', true); this.rname.place(36, 302);
+      this.rsub = label(l, fonts, 11, CM); this.rsub.place(37, 325);
+      this.rstars = label(l, fonts, 12, CG, 'left', true); this.rstars.place(37, 343);
+      for (let i = 0; i < 7; i++)
+        for (let k = 0; k < 3; k++) {
+          const d = new UiSprite(s, (skin.diamond || skin.dot).frame); d.node.active = false; this.pathDots.push(d);
+        }
+      for (let i = 0; i < 8; i++) {
+        const [x, y] = STAGE_NODES[i], r = i === 7 ? 34 : 25;
+        const glow = new UiSprite(s, skin.circle.frame, { color: '#ffe39a88' }); glow.place(x - r - 9, y - r - 9, r * 2 + 18, r * 2 + 18);
+        const ring = new UiSprite(s, skin.circleBtn.frame); ring.place(x - r, y - r, r * 2, r * 2);
+        const face = i === 7 && assets?.bosses?.width ? new UiSprite(i2, frameFor(assets.bosses, 0, 0, 320, 320)) : null;
+        if (face) face.place(x - r + 7, y - r + 5, r * 2 - 14, r * 2 - 14);
+        const code = label(l, fonts, i === 7 ? 12 : 14, '#fff4d6', 'center', true, true);
+        code.place(x, i === 7 ? y + r - 8 : y);
+        const stars = label(l, fonts, 11, '#d89a1f', 'center', true, true); stars.place(x, y + r + 9);
+        const ha = new HitArea(h, ui, `stage${i}`, { x: x - r - 6, y: y - r - 6, w: r * 2 + 12, h: r * 2 + 22 }, () => {});
+        this.stages.push({ glow, ring, face, code, stars, hit: ha });
+      }
+      // Focus card: the selected node's title, requirement, stars and one action.
+      new UiSprite(s, skin.plate.frame, { sliced: true }).place(18, 630, 396, 96);
+      this.fTitle = label(l, fonts, 17, CI, 'left', true); this.fTitle.place(36, 656);
+      this.fStars = label(l, fonts, 14, '#d89a1f', 'left', true); this.fStars.place(36, 683);
+      this.fSub = label(l, fonts, 12, CM); this.fSub.place(36, 706);
+      this.fGateRoot = new Node('bossGate'); this.fGateRoot.layer = this.g.root.layer; this.fGateRoot.addComponent(UITransform); this.fGateRoot.parent = s;
+      this.fGateRoot.setPosition(112, -683); this.fGate = new UiBar(this.fGateRoot, skin, 120, 6, '#7a5c3a33'); this.fGateRoot.active = false;
+      this.fGo = new UiButton(s, skin, fonts, 'stageGo', { x: 270, y: 654, w: 128, h: 48 }, { labelParent: l, hitParent: h });
     }
     // ---------- farm section ----------
     this.farmG = grp(this.g.root, 'advFarm');
@@ -402,23 +424,43 @@ export class AdventureScreen {
     }
     if (!hasStages) return;
     m.regions.forEach((r: any, i: number) => {
-      this.regions[i].set({ label: r.label, kind: r.selected ? 'selected' : 'secondary', skin: this.skin });
+      this.regions[i].set({ label: r.short, kind: r.selected ? 'selected' : 'secondary', disabled: r.locked && !r.selected, skin: this.skin });
       (this.regions[i] as any).handler = r.tap;
     });
-    const bf = this.boss && frameFor(this.bossAssets.bosses, (m.region.index % 3) * 320, Math.floor(m.region.index / 3) * 320, 320, 320);
-    if (this.boss && bf) { if (this.boss.s.spriteFrame !== bf) this.boss.s.spriteFrame = bf; this.boss.place(365 - 45, 404 - 91, 91, 91); this.boss.s.color = col('#ffffffcc'); }
+    const ri = m.region.index, bf = this.boss && frameFor(this.bossAssets.bosses, (ri % 3) * 320, Math.floor(ri / 3) * 320, 320, 320);
+    if (this.boss && bf) { if (this.boss.s.spriteFrame !== bf) this.boss.s.spriteFrame = bf; this.boss.place(304, 256, 110, 110); }
     this.rname.set(m.region.name, m.region.color); this.rsub.set(m.region.subtitle);
     this.rstars.set(`本境 ★ ${m.regionStars}/${m.regionStarMax} · 首领关需 ${m.bossGate} 星`, m.regionStars >= m.bossGate ? CJ : CG);
-    m.stages.forEach((s: any, i: number) => {
+    m.stages.forEach((st: any, i: number) => {
       const w = this.stages[i];
-      w.bg.tint(s.fill); (w.bg as any).edge?.(s.edge);
-      w.t.set(s.title, s.titleColor); w.s.set(s.sub, s.subColor);
-      w.st.set(s.state); w.hit.action = s.tap;
-      w.stars.set(s.starText, s.starColor);
-      w.gateRoot.active = !!s.gate;
-      if (s.gate) w.gate.set(s.gate.ratio, '#c48a2c', 110, 4);
+      w.glow.node.active = !!st.current;
+      w.ring.s.spriteFrame = (st.current ? this.skin.circleSelected : this.skin.circleBtn).frame;
+      w.ring.tint(st.locked ? '#8f9a94' : '#ffffff');
+      if (w.face) { if (bf && w.face.s.spriteFrame !== bf) w.face.s.spriteFrame = bf; w.face.tint(st.locked ? '#7d8783' : '#ffffff'); }
+      w.code.set(st.code, st.locked ? '#c9d3cd' : st.current ? '#3a220c' : '#fff4d6', 1, !st.current);
+      w.stars.node.active = !st.locked;
+      if (!st.locked) w.stars.set(st.starText, st.starColor, 1, true);
+      w.hit.action = st.select;
+      if (i < 7) {
+        const [x0, y0] = STAGE_NODES[i], [x1, y1] = STAGE_NODES[i + 1];
+        for (let k = 0; k < 3; k++) {
+          const t = (k + 1) / 4, d = this.pathDots[i * 3 + k];
+          d.node.active = true;
+          d.place(x0 + (x1 - x0) * t - 5, y0 + (y1 - y0) * t - 5, 10, 10);
+          d.tint(st.done ? '#f0c766' : '#c8c2b0', st.done ? 1 : 0.8);
+        }
+      }
     });
-    this.foot.set(m.foot);
+    const f = m.focus;
+    if (f) {
+      this.fTitle.set(`${f.code} · ${f.title}`, f.locked ? CD : CI);
+      this.fStars.node.active = !f.gate; this.fStars.set(f.starText, f.starColor);
+      this.fGateRoot.active = !!f.gate;
+      if (f.gate) { this.fGate.set(f.gate.ratio, '#c48a2c', 120, 6); this.fStars.node.active = true; this.fStars.set(`${f.gate.have}/${f.gate.need}`, CG); }
+      this.fSub.set(f.sub, f.subColor);
+      this.fGo.set({ label: f.action, kind: 'primary', disabled: f.locked, skin: this.skin });
+      (this.fGo as any).handler = f.tap;
+    }
   }
 }
 
