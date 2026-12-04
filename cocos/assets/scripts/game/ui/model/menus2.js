@@ -258,8 +258,8 @@ function farmSection(g, ui) {
     hint: fields.length ? "已通关场地巡猎，不替你推进历练或主线" : "先亲自通关本境一道历练",
     budget: rules.entry != null ? `预算 ${config.budget} · 切换` : "免费巡猎",
     budgetTap: rules.entry != null ? () => cycle("budget", FARM_BUDGETS) : null,
-    seconds: `上限 ${dur(config.seconds)}`, secondsTap: () => cycle("seconds", FARM_SECONDS),
-    quality: config.sellFloor < 0 ? "自动出售：关闭" : `自动出售：${QUALITY[config.sellFloor].name}及以下`,
+    seconds: `时长 ${Math.round(config.seconds / 60)}分钟`, secondsTap: () => cycle("seconds", FARM_SECONDS),
+    quality: config.sellFloor < 0 ? "不自动出售" : `出售${QUALITY[config.sellFloor].name}及以下`,
     qualityTap: () => cycle("sellFloor", [-1, 0, 1, 2, 3, 4]),
     costs: rules.entry != null
       ? `入场 ${rules.entry} · 普妖 ${rules.normal} · 精英 ${rules.elite} 灵石`

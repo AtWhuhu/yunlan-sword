@@ -324,22 +324,29 @@ export class AdventureScreen {
     {
       this.setupG = grp(this.farmG.root, 'setup'); this.runG = grp(this.farmG.root, 'run');
       const S = this.setupG, R = this.runG;
-      this.frTabs = new Tabs(S, skin, fonts, ui, 6, 238);
-      const hb = new UiSprite(S.spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); hb.place(24, 282, 384, 66);
-      this.fname = label(S.lab, fonts, 17, CG); this.fname.place(40, 308);
-      this.fhint = label(S.lab, fonts, 11, CM); this.fhint.place(40, 333);
-      [[24, 'farmBudget'], [221, 'farmDuration']].forEach(([x, id]: any) =>
-        this.cfgB.push(new UiButton(S.spr, skin, fonts, id, { x, y: 362, w: 187, h: 40 }, { labelParent: S.lab, hitParent: S.hit })));
-      this.cfgB.push(new UiButton(S.spr, skin, fonts, 'farmQuality', { x: 24, y: 414, w: 384, h: 40 }, { labelParent: S.lab, hitParent: S.hit }));
-      this.cost = label(S.lab, fonts, 13, CG); this.cost.place(28, 484);
-      this.res = label(S.lab, fonts, 12, CI); this.res.place(28, 512);
-      this.rules = [0, 1].map((i) => { const l = label(S.lab, fonts, 11, CM); l.place(28, 539 + i * 18); return l; });
-      this.err = [0, 1].map((i) => { const l = label(S.lab, fonts, 11, '#b3402c'); l.place(28, 580 + i * 17); return l; });
-      this.onB = new UiButton(S.spr, skin, fonts, 'farmOnline', { x: 24, y: 620, w: 187, h: 43 }, { labelParent: S.lab, hitParent: S.hit });
-      this.offB = new UiButton(S.spr, skin, fonts, 'farmOffline', { x: 221, y: 620, w: 187, h: 43 }, { labelParent: S.lab, hitParent: S.hit });
-      this.lastBg = new UiSprite(S.spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); this.lastBg.place(24, 678, 384, 58);
-      this.last1 = label(S.lab, fonts, 10, CM); this.last1.place(36, 699);
-      this.last2 = label(S.lab, fonts, 10, CG); this.last2.place(36, 722);
+      // Painted hunting-ground scene up top, its name on a ribbon.
+      new UiSprite(S.spr, skin.plate.frame, { sliced: true }).place(18, 236, 396, 170);
+      if (assets?.farmScene?.width) {
+        const a = assets.farmScene, ch = Math.round(a.width * 158 / 384);
+        new UiSprite(S.spr, frameFor(a, 0, Math.round((a.height - ch) / 2), a.width, ch)).place(24, 242, 384, 158);
+      }
+      new UiSprite(S.spr, skin.resPill.frame, { sliced: true }).place(30, 362, 214, 32);
+      this.fname = label(S.lab, fonts, 16, '#fff4d6', 'left', true, true); this.fname.place(44, 378);
+      this.frTabs = new Tabs(S, skin, fonts, ui, 6, 416);
+      this.fhint = label(S.lab, fonts, 12, CM, 'center'); this.fhint.place(216, 466);
+      // Three config tokens in one row: budget/free, duration, auto-sell.
+      [[24, 'farmBudget'], [154, 'farmDuration'], [284, 'farmQuality']].forEach(([x, id]: any) =>
+        this.cfgB.push(new UiButton(S.spr, skin, fonts, id, { x, y: 482, w: 124, h: 44 }, { labelParent: S.lab, hitParent: S.hit })));
+      new UiSprite(S.spr, skin.plate.frame, { sliced: true }).place(18, 534, 396, 74);
+      this.cost = label(S.lab, fonts, 13, CG, 'left', true); this.cost.place(34, 554);
+      this.res = label(S.lab, fonts, 11, CI); this.res.place(34, 574);
+      this.rules = [0, 1].map((i) => { const l = label(S.lab, fonts, 11, CM); l.place(34, 574 + i * 17); return l; });
+      this.err = [0, 1].map((i) => { const l = label(S.lab, fonts, 12, '#b3402c', 'center'); l.place(216, 618 + i * 17); return l; });
+      this.onB = new UiButton(S.spr, skin, fonts, 'farmOnline', { x: 24, y: 640, w: 187, h: 50 }, { labelParent: S.lab, hitParent: S.hit });
+      this.offB = new UiButton(S.spr, skin, fonts, 'farmOffline', { x: 221, y: 640, w: 187, h: 50 }, { labelParent: S.lab, hitParent: S.hit });
+      this.lastBg = new UiSprite(S.spr, skin.ribbon ? skin.ribbon.frame : skin.rr.frame, { sliced: true }); this.lastBg.place(24, 698, 384, 44);
+      this.last1 = label(S.lab, fonts, 11, CM); this.last1.place(44, 711);
+      this.last2 = label(S.lab, fonts, 11, CG); this.last2.place(44, 729);
       const rb = new UiSprite(R.spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); rb.place(24, 238, 384, 340);
       this.rTitle = label(R.lab, fonts, 19, CG, 'center'); this.rTitle.place(216, 271);
       this.rTime = label(R.lab, fonts, 16, CI, 'center'); this.rTime.place(216, 310);
@@ -419,10 +426,10 @@ export class AdventureScreen {
           this.cfgB[i].set({ label: t, kind: 'secondary', skin: this.skin });
         });
         (this.cfgB[0] as any).handler = s.budgetTap; (this.cfgB[1] as any).handler = s.secondsTap; (this.cfgB[2] as any).handler = s.qualityTap;
-        this.cost.set(s.costs); this.res.set(s.reserve);
-        const rl = wrapTokens((s.rules || '').split(''), 376, 11);
+        this.cost.set(s.costs); this.res.set(s.reserve); this.res.node.active = !!s.reserve;
+        const rl = s.reserve ? [] : wrapTokens((s.rules || '').split(''), 364, 11);
         this.rules.forEach((l, i) => { l.node.active = !!rl[i]; if (rl[i]) l.set(rl[i]); });
-        const el = s.error ? wrapTokens(s.error.split(''), 376, 11) : [];
+        const el = s.error ? wrapTokens(s.error.split(''), 376, 12) : [];
         this.err.forEach((l, i) => { l.node.active = !!el[i]; if (el[i]) l.set(el[i]); });
         this.onB.set({ label: '在线挂机', kind: 'primary', disabled: s.disabled, skin: this.skin }); (this.onB as any).handler = s.onlineTap;
         this.offB.set({ label: '离线出发', kind: 'secondary', disabled: s.disabled, skin: this.skin }); (this.offB as any).handler = s.offlineTap;
