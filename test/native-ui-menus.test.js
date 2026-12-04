@@ -11,6 +11,7 @@ import {
   NAV_TABS,
 } from "../cocos/assets/scripts/game/ui/model/menus.js";
 import { QUALITY, itemPower, makeItem } from "../src/equipment.js";
+import { towerRewardText } from "../cocos/assets/scripts/game/ui/model/hud.js";
 
 function setup(started = true) {
   const g = new Game(null);
@@ -523,6 +524,19 @@ test("adventure tower tab: 30 floors, locked gate before 1-8 clear, floor select
   assert.equal(ui.towerFloor, 1);
   assert.match(m.tower.floor, /第1层/);
   assert.ok(m.tower.btn && !m.tower.btnDisabled);
+});
+
+test("tower reward text: gems summed, gear flag readable, no raw object/boolean leak", () => {
+  const { g, ui } = setup();
+  g.profile.completed = [7];
+  ui.adventureTab = "tower";
+  ui.towerFloor = 1;
+  const { reward } = M2.adventureModel(g, ui).tower;
+  assert.equal(reward, "玄铁 +3 · 修为 +95 · 灵晶 ×1");
+  assert.doesNotMatch(reward, /\[object Object\]|gear|false|true/);
+  assert.equal(towerRewardText({ ore: 3, cultivation: 95, gems: { "ruby:1": 1 }, gear: false }), "玄铁 +3 · 修为 +95 · 灵晶 ×1");
+  assert.equal(towerRewardText({ ore: 7, gems: { "ruby:1": 1, "jade:1": 2 }, gear: true }), "玄铁 +7 · 灵晶 ×3 · 顶阶灵器");
+  assert.equal(towerRewardText(null), "");
 });
 
 test("forge: merge groups, recipes, forge costs and socket gems", () => {

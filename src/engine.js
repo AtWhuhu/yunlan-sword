@@ -2284,7 +2284,7 @@ export class Game {
   changeClass(id) {
     if (!CLASSES.some((c) => c.id === id)) return false;
     if (!this.inCamp) {
-      this.notify("转修请先返回宗门");
+      this.notify("转修请先返回历练");
       return false;
     }
     this.profile.classId = id;
@@ -3634,7 +3634,7 @@ export class Game {
     this.collectNearby(true);
     if (this.drops.some((d) => d.kind === "item"))
       return { error: "先收取当前地图遗留装备" };
-    if (!this.returnCamp()) return { error: "请先返回宗门" };
+    if (!this.returnCamp()) return { error: "请先返回历练" };
     const result = beginFarming(this.profile, this.stats, options);
     if (result.error) return result;
     if (result.run.kind === "online") {

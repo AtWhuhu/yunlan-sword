@@ -794,7 +794,7 @@ class ResultScreen {
     if (m.won) {
       this.next.set({ label: m.nextLabel, kind: 'primary', skin: skin }); (this.next as any).handler = m.onNext;
       this.again.set({ label: m.againLabel, kind: 'secondary', skin: skin }); (this.again as any).handler = m.onAgain;
-      this.camp.set({ label: '返回宗门', kind: 'secondary', skin: skin }); (this.camp as any).handler = m.onCamp;
+      this.camp.set({ label: '返回历练', kind: 'secondary', skin: skin }); (this.camp as any).handler = m.onCamp;
     } else {
       const b = m.bestStep;
       this.best.set({ label: b.label, kind: b.disabled ? 'secondary' : 'selected', disabled: b.disabled, upgrade: !b.disabled, skin: skin });
@@ -806,7 +806,7 @@ class ResultScreen {
       });
       this.retry.set({ label: '整装重试', kind: 'primary', skin: skin }); (this.retry as any).handler = m.onRetry;
       this.bag.set({ label: '检查装备', kind: 'secondary', skin: skin }); (this.bag as any).handler = m.onBag;
-      this.deadCamp.set({ label: '返回宗门', kind: 'secondary', skin: skin }); (this.deadCamp as any).handler = m.onCamp;
+      this.deadCamp.set({ label: '返回历练', kind: 'secondary', skin: skin }); (this.deadCamp as any).handler = m.onCamp;
     }
   }
 }
@@ -851,7 +851,7 @@ class TrialResult {
     this.notes.forEach((l, i) => { l.node.active = i < t.note.length; if (i < t.note.length) l.set(t.note[i]); });
     this.again.set({ label: t.againLabel, kind: 'primary', disabled: t.againDisabled, skin: skin }); (this.again as any).handler = t.onAgain;
     this.book.set({ label: '返回试炼录', kind: 'secondary', skin: skin }); (this.book as any).handler = t.onBook;
-    this.camp.set({ label: '返回宗门', kind: 'secondary', skin: skin }); (this.camp as any).handler = t.onCamp;
+    this.camp.set({ label: '返回历练', kind: 'secondary', skin: skin }); (this.camp as any).handler = t.onCamp;
   }
 }
 
@@ -862,7 +862,6 @@ export class BattleHud {
   private boss: BossBar;
   private mapBtn: UiSprite; mapHit: HitArea; mapLabel: UiLabel; pause: UiButton; pauseTagNode: Node; pauseLabel: UiLabel;
   private dock: DockW;
-  private hint: Node; hintLabel: UiLabel;
   private quick: { root: Node; iconBg: Node; icon: UiIcon; text: UiLabel; sub: UiLabel; btn: UiButton };
   private notices: NoticeStack; confirm: ConfirmDialog; paused: PausedOverlay;
   private boons: BoonOverlay; private unleash: UnleashButton;
@@ -897,10 +896,6 @@ export class BattleHud {
     this.pauseLabel = new UiLabel(pauseTag, { size: 9.5, color: '#2e231c', align: 'center', bold: true, sans: fonts.sans });
     this.pauseLabel.place(381, 152); this.pauseLabel.set('暂停');
     this.dock = new DockW(p, this.skin, fonts, ui, assets);
-    this.hint = rectNode(p, this.skin, 121, 0, 190, 36, null, null);
-    const hp = new UiSprite(this.hint, this.skin.plate.frame, { sliced: true }); hp.place(0, 0, 190, 36);
-    this.hintLabel = new UiLabel(this.hint, { size: 14, align: 'center', sans: fonts.sans }); this.hintLabel.place(95, 18); this.hintLabel.set('按住空地拖动行走');
-    this.hint.active = false;
     const qr = new Node('quick'); qr.layer = Layers.Enum.UI_2D; qr.addComponent(UITransform); qr.parent = p;
     const qp = new UiSprite(qr, this.skin.plate.frame, { sliced: true }); qp.place(38, 0, 356, 52);
     const qib = rectNode(qr, this.skin, 46, 6, 40, 40, '#f4e7cb', '#7a5c3a', true);
@@ -939,7 +934,6 @@ export class BattleHud {
     this.pause.setActive(hudOn);
     this.pauseTagNode.active = hudOn;
     this.boss.root.active = false;
-    this.hint.active = false;
     this.quick.root.active = false;
     if (hudOn) {
       this.portrait.update(M.hudModel(g));
@@ -948,9 +942,6 @@ export class BattleHud {
       this.boss.update(om.boss || null);
       this.mapIcon.set('map', 28, '#ffffff', null);
       this.pause.set({ label: '❚❚', kind: 'circle', skin: this.skin }); (this.pause as any).handler = () => g.pause();
-      const hint = M.movementHintModel(g, ui);
-      this.hint.active = !!hint;
-      if (hint) this.hint.setPosition(0, -(hint.y - 18), 0);
       const qm = M.quickEquipModel(g, ui);
       this.quick.root.active = !!qm;
       if (qm) {

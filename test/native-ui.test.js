@@ -9,7 +9,7 @@ import { BAG_COLUMNS, BAG_PAGE_SIZE, bagModel, navModel } from "../cocos/assets/
 import {
   hudModel, objectiveModel, dockModel,
   quickEquipModel, noticesModel, dialogModel, resultModel, wrapTokens,
-  pausedModel, movementHintModel,
+  pausedModel,
   objectiveToken, dockY, clockText, PHASES, starConditions, lootModel,
 } from "../cocos/assets/scripts/game/ui/model/hud.js";
 
@@ -141,7 +141,6 @@ test("normal battles and static camp have no auto-navigation, and camp blocks wo
   const campObj = objectiveModel(g, ui);
   assert.equal(campObj.navAction, null);
   assert.equal(campObj.navLabel, null);
-  assert.equal(movementHintModel(g, ui), null);
   pointerDown(ui, 31, 216, 400);
   pointerMove(ui, 31, 260, 440);
   assert.deepEqual(g.move, { x: 0, y: 0 });

@@ -36,6 +36,7 @@ import {
   TIER_NAMES,
 } from "../../../../../../src/progression-caps.js";
 import { UI_COLORS } from "./palette.js";
+import { towerRewardText } from "./hud.js";
 
 const C = {
   gold: UI_COLORS.gold, bamboo: UI_COLORS.bamboo, ink: UI_COLORS.ink,
@@ -48,10 +49,6 @@ const growthLevel = growthApi.growthLevel || (() => 0);
 const growthCost = growthApi.growthCost || (() => null);
 
 const dur = (s) => `${Math.floor(s / 60)}分${Math.floor(s % 60)}秒`;
-const rewardText = (r) =>
-  Object.entries(r || {}).map(([k, n]) =>
-    `${{ cultivation: "修为", ore: "玄铁", coins: "灵石", gems: "灵晶",
-        petFood: "灵饵", petSigils: "灵契碎片", eggs: "灵卵" }[k] || k}${n}`).join(" · ");
 const costText = (c, names) =>
   c ? Object.entries(c).map(([k, n]) => `${names[k] || k}${n}`).join(" · ") : null;
 
@@ -295,9 +292,7 @@ function towerSection(g, ui) {
     else launch();
   };
   const raw = towerFloorRewards ? towerFloorRewards(ui.towerFloor, p) : null;
-  const rewards = raw
-    ? `${rewardText(raw)}${raw.gear ? " · 顶阶灵器" : ""}`
-    : "";
+  const rewards = towerRewardText(raw);
   return {
     head: `已登 ${best}/${Math.min(tCap, 30)} 层（满30层）· 首次逐层领取奖励`,
     floors: Array.from({ length: 30 }, (_, i) => ({

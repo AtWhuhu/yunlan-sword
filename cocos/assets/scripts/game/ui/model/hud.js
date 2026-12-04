@@ -166,10 +166,6 @@ export function quickEquipModel(g, ui) {
     label: `装备 +${gain}`, tap: () => g.quickEquip(item.uid),
   };
 }
-export function movementHintModel(g, ui) {
-  return !g.inCamp && g.active && !g.profile.movementHintSeen
-    ? { y: (ui.viewportHeight || 800) - 202 } : null;
-}
 export function noticesModel(g, ui) {
   const battle = g.mode === "playing" && !g.inCamp && !ui.panel && !ui.itemId;
   const stageBanner = g.region && g.stage ? `${g.region.name} · ${g.stage.name}` : "";
@@ -340,21 +336,32 @@ export function resultModel(g, ui) {
   }
   return m;
 }
-const TRIAL_LABELS = { cultivation: "修为", ore: "玄铁", coins: "灵石", gems: "灵晶", petFood: "灵饵", petSigils: "灵契碎片", eggs: "灵卵", gear: "装备" };
+const TRIAL_LABELS = { cultivation: "修为", ore: "玄铁", coins: "灵石", gems: "灵晶", petFood: "灵饵", petSigils: "灵契碎片", eggs: "灵卵" };
+// 问剑塔奖励说明：gems 是 {种类:阶 → 枚数} 对象，gear 为真表示本层送顶阶灵器。
+export function towerRewardText(raw) {
+  if (!raw) return "";
+  const parts = [];
+  for (const [k, n] of Object.entries(raw)) {
+    if (k === "gear") continue;
+    if (k === "gems") {
+      const total = Object.values(n || {}).reduce((a, b) => a + b, 0);
+      if (total > 0) parts.push(`灵晶 ×${total}`);
+    } else if (typeof n === "number" && n > 0) parts.push(`${TRIAL_LABELS[k] || k} +${n}`);
+  }
+  if (raw.gear) parts.push("顶阶灵器");
+  return parts.join(" · ");
+}
 const towerFloorRewards = progApi.towerFloorRewards || null;
 export function trialResultModel(g, ui) {
   const c = g.mission.challenge, won = g.mode === "victory";
   const id = won && c.kind === "tower" && c.id < 30 ? Math.min(30, c.id + 1) : c.id;
   const rw = c.kind === "tower" && towerFloorRewards ? towerFloorRewards(c.id, g.profile) : null;
-  const rewardText = (raw) => raw
-    ? Object.entries(raw).map(([k, n]) => (k === "gems" ? `灵晶 ×${Object.values(n || {}).reduce((a, b) => a + b, 0)}` : `${TRIAL_LABELS[k] || k}${typeof n === "number" ? ` +${n}` : n ? " 一件" : ""}`)).join(" · ")
-    : "";
   return {
     won, name: challengeName(c),
     stat: `三波试炼 · ${Math.floor(g.mission.time)}息 · 斩妖${g.mission.kills}`,
     note: wrapTokens((won
-      ? c.rewarded ? `材料已领取：${rewardText(rw) || "见塔层清单"}`
-        : g.mission.claimed ? "重修不重复发材料，已过层数与先前奖励保留。" : "材料未领取，可归宗后重新挑战。"
+      ? c.rewarded ? `材料已领取：${towerRewardText(rw) || "见塔层清单"}`
+        : g.mission.claimed ? "重修不重复发材料，已过层数与先前奖励保留。" : "材料未领取，可返回历练后重新挑战。"
       : "本次未完成，整装后可重试。").split(""), 336, 13),
     againLabel: won && c.kind === "tower" && c.id < 30 ? "前往下一层" : "再战此层",
     onAgain: () => { if (g.beginTrial(c.kind, id).ok) ui.close(); },
