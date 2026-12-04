@@ -283,6 +283,7 @@ function farmSection(g, ui) {
 // 给每层首通奖励；g.beginTrial("tower", floor) → {ok} 或 {error}。
 const towerFloorRewards = progApi.towerFloorRewards || null;
 const towerUnlocked = progApi.towerUnlocked || ((p) => !!p?.completed?.includes(7));
+export const TOWER_SPAN = 5;
 function towerSection(g, ui) {
   const p = g.profile;
   const tw = p?.progression?.tower || { best: 0, claimed: [] };
@@ -304,12 +305,31 @@ function towerSection(g, ui) {
   };
   const raw = towerFloorRewards ? towerFloorRewards(ui.towerFloor, p) : null;
   const rewards = towerRewardText(raw);
+  // Tower body shows TOWER_SPAN floors; the window follows the selected floor
+  // until the player scrolls it with up/down.
+  const span = TOWER_SPAN, maxStart = 30 - span + 1;
+  if (!Number.isInteger(ui.towerWindow)) ui.towerWindow = ui.towerFloor - Math.floor(span / 2);
+  ui.towerWindow = Math.min(maxStart, Math.max(1, ui.towerWindow));
+  const open = Math.min(tCap, best + 1);
+  const floorState = (f) => f <= best ? "cleared" : f === ui.towerFloor ? "current" : f <= open ? "open" : "locked";
+  const window = Array.from({ length: span }, (_, k) => {
+    const f = ui.towerWindow + span - 1 - k;
+    return {
+      f, label: `第${f}层`, state: floorState(f), selected: f === ui.towerFloor,
+      treasure: f % 5 === 0, disabled: f > open,
+      tap: () => { if (f <= open) ui.towerFloor = f; },
+    };
+  });
   return {
-    head: `已登 ${best}/${Math.min(tCap, 30)} 层（满30层）· 首次逐层领取奖励`,
+    head: unlocked ? `已登 ${best}/${Math.min(tCap, 30)} 层 · 首次逐层领取奖励` : "问剑塔 · 三十层",
+    window,
+    canUp: ui.towerWindow < maxStart, canDown: ui.towerWindow > 1,
+    up: () => { ui.towerWindow = Math.min(maxStart, ui.towerWindow + span - 1); },
+    down: () => { ui.towerWindow = Math.max(1, ui.towerWindow - span + 1); },
     floors: Array.from({ length: 30 }, (_, i) => ({
       f: i + 1, label: `${i + 1}${i + 1 <= best ? " ✓" : ""}`,
       selected: ui.towerFloor === i + 1, disabled: i + 1 > Math.min(tCap, best + 1),
-      tap: () => (ui.towerFloor = i + 1),
+      tap: () => { ui.towerFloor = i + 1; ui.towerWindow = null; },
     })),
     floor: `第${ui.towerFloor}层 · 三波${ui.towerFloor % 5 === 0 ? "含守境者与护阵" : "含精英"}`,
     reward: ui.towerFloor <= best

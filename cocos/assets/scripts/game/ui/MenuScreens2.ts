@@ -236,6 +236,7 @@ class GrowthPic {
 const STAGE_NODES: [number, number][] = [
   [175, 604], [282, 578], [182, 523], [281, 491], [148, 450], [248, 417], [166, 375], [284, 312],
 ];
+const TOWER_SPAN = M2.TOWER_SPAN;
 export class AdventureScreen {
   readonly g: Grp; private shell: PanelShell; private close: UiButton;
   private tabs: Tabs; private setB: UiButton; private storyB: UiButton;
@@ -261,8 +262,9 @@ export class AdventureScreen {
   private rL: UiLabel[] = []; private rNote: UiLabel[] = []; private rStop: UiButton; private rFoot: UiLabel;
   // tower
   private towerG: Grp;
-  private twHead: UiLabel; private twLock: UiLabel;
-  private floors: UiButton[] = []; private twName: UiLabel;
+  private twHead: UiLabel; private twLock: UiLabel; private twLockG: Node;
+  private twFloors: { plate: UiSprite; seal: UiSprite; chest: UiIcon; label: UiLabel; mark: UiLabel; hit: HitArea }[] = [];
+  private twUp: UiButton; private twDown: UiButton; private twName: UiLabel;
   private twR: UiLabel[] = []; private twB: UiButton; private twFoot: UiLabel;
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
     this.bossAssets = assets;
@@ -352,16 +354,39 @@ export class AdventureScreen {
     // ---------- tower section ----------
     this.towerG = grp(this.g.root, 'advTower');
     {
-      const { spr: s, lab: l, hit: h } = this.towerG;
-      this.twHead = label(l, fonts, 14, CG, 'center'); this.twHead.place(216, 254);
-      this.twLock = label(l, fonts, 13, CM, 'center'); this.twLock.place(216, 420);
-      for (let f = 0; f < 30; f++)
-        this.floors.push(new UiButton(s, skin, fonts, `towerFloor${f}`,
-          { x: 24 + (f % 6) * 65, y: 282 + Math.floor(f / 6) * 45, w: 59, h: 35 }, { labelParent: l, hitParent: h }));
-      this.twName = label(l, fonts, 17, CI, 'center'); this.twName.place(216, 538);
-      this.twR = [0, 1].map((i) => { const l2 = label(l, fonts, 12, CG); l2.place(32, 575 + i * 23); return l2; });
-      this.twB = new UiButton(s, skin, fonts, 'towerStart', { x: 24, y: 652, w: 384, h: 39 }, { labelParent: l, hitParent: h });
-      this.twFoot = label(l, fonts, 10, CM, 'center'); this.twFoot.place(216, 709);
+      const { spr: s, ico: i3, lab: l, hit: h } = this.towerG;
+      // Painted tower body; five floor plaques ride up its front.
+      new UiSprite(s, skin.plate.frame, { sliced: true }).place(18, 236, 396, 386);
+      if (assets?.towerArt?.width) {
+        const a = assets.towerArt, sh = Math.round(a.width * 374 / 384);
+        new UiSprite(s, frameFor(a, 0, Math.max(0, Math.round((a.height - sh) * 0.35)), a.width, Math.min(sh, a.height))).place(24, 242, 384, 374);
+      }
+      this.twHead = label(l, fonts, 13, '#fff4d6', 'center', true, true);
+      new UiSprite(s, skin.resPill.frame, { sliced: true }).place(96, 248, 240, 26);
+      this.twHead.place(216, 261);
+      for (let k = 0; k < TOWER_SPAN; k++) {
+        const y = 288 + k * 64;
+        const plate = new UiSprite(s, skin.ribbon ? skin.ribbon.frame : skin.plate.frame, { sliced: true }); plate.place(112, y, 208, 46);
+        const lb = label(l, fonts, 15, CI, 'center', true); lb.place(216, y + 23);
+        const mark = label(l, fonts, 11, CJ, 'left', true); mark.place(258, y + 23);
+        const seal = new UiSprite(s, skin.sealRing.frame); seal.place(84, y + 3, 40, 40);
+        const chest = new UiIcon(i3, skin, assets, 30); chest.node.setPosition(338, -(y + 23));
+        const hit = new HitArea(h, ui, `towerRow${k}`, { x: 112, y, w: 208, h: 46 }, () => {});
+        this.twFloors.push({ plate, seal, chest, label: lb, mark, hit });
+      }
+      this.twUp = new UiButton(s, skin, fonts, 'towerUp', { x: 360, y: 288, w: 44, h: 44 }, { labelParent: l, hitParent: h });
+      this.twDown = new UiButton(s, skin, fonts, 'towerDown', { x: 360, y: 556, w: 44, h: 44 }, { labelParent: l, hitParent: h });
+      // Floor card: name, rewards, one action.
+      new UiSprite(s, skin.plate.frame, { sliced: true }).place(18, 630, 396, 100);
+      this.twName = label(l, fonts, 16, CI, 'left', true); this.twName.place(34, 654);
+      this.twR = [0, 1].map((i) => { const l2 = label(l, fonts, 12, CG); l2.place(34, 680 + i * 20); return l2; });
+      this.twB = new UiButton(s, skin, fonts, 'towerStart', { x: 280, y: 650, w: 122, h: 48 }, { labelParent: l, hitParent: h });
+      this.twFoot = label(l, fonts, 11, CM, 'center'); this.twFoot.place(216, 742);
+      // Locked overlay covers the whole tower until 1-8 is cleared.
+      this.twLockG = new Node('towerLock'); this.twLockG.layer = this.g.root.layer; this.twLockG.addComponent(UITransform); this.twLockG.parent = l;
+      new UiSprite(this.twLockG, skin.solid.frame, { color: '#16302ccc' }).place(24, 242, 384, 374);
+      new UiSprite(this.twLockG, skin.plate.frame, { sliced: true }).place(66, 396, 300, 64);
+      this.twLock = label(this.twLockG, fonts, 14, CI, 'center', true); this.twLock.place(216, 428);
     }
   }
   update(m: any, ui: any) {
@@ -407,19 +432,27 @@ export class AdventureScreen {
     }
     if (hasTower) {
       const t = m.tower;
-      this.twHead.set(t.head);
+      this.twHead.set(t.head, '#fff4d6', 1, true);
       const locked = !!t.locked;
-      this.twLock.node.active = locked;
+      this.twLockG.active = locked;
       if (locked) this.twLock.set(t.lockText || '');
-      this.floors.forEach((b, i) => {
-        const f = t.floors[i];
-        b.set({ label: f.label, kind: f.selected ? 'selected' : 'secondary', disabled: !!f.disabled, skin: this.skin });
-        (b as any).handler = f.tap;
+      (t.window || []).forEach((f: any, k: number) => {
+        const w = this.twFloors[k];
+        const tint = f.state === 'locked' ? '#9aa39e' : f.selected ? '#ffe7a3' : '#ffffff';
+        w.plate.tint(tint);
+        w.label.set(f.label, f.state === 'locked' ? CD : f.selected ? '#7a3c0c' : CI);
+        w.seal.node.active = f.state === 'cleared';
+        w.mark.node.active = f.selected; if (f.selected) w.mark.set('当前', CJ);
+        w.chest.node.active = !!f.treasure;
+        if (f.treasure) w.chest.set('weapon', 30, f.state === 'locked' ? '#9aa39e' : '#ffffff', f.state === 'cleared' ? null : 4);
+        w.hit.action = f.tap;
       });
+      this.twUp.set({ label: '上', kind: 'circle', disabled: !t.canUp, skin: this.skin }); (this.twUp as any).handler = t.up;
+      this.twDown.set({ label: '下', kind: 'circle', disabled: !t.canDown, skin: this.skin }); (this.twDown as any).handler = t.down;
       this.twName.set(t.floor);
-      const rl = wrapTokens((t.reward || '').split(''), 376, 12);
+      const rl = wrapTokens((t.reward || '').split(''), 236, 12);
       this.twR.forEach((l, i) => { l.node.active = !!rl[i]; if (rl[i]) l.set(rl[i]); });
-      this.twB.set({ label: t.btn, kind: 'primary', disabled: locked || !!t.btnDisabled, skin: this.skin });
+      this.twB.set({ label: t.btn.length > 4 ? '重修' : t.btn, kind: 'primary', disabled: locked || !!t.btnDisabled, skin: this.skin });
       (this.twB as any).handler = t.tap;
       this.twFoot.set(t.foot);
       return;

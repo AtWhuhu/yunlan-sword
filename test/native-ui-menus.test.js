@@ -549,6 +549,25 @@ test("adventure tower tab: 30 floors, locked gate before 1-8 clear, floor select
   assert.ok(m.tower.btn && !m.tower.btnDisabled);
 });
 
+test("tower body: five-floor window follows the selection, scrolls, marks treasure floors", () => {
+  const { g, ui } = setup();
+  g.profile.completed = [7];
+  ui.adventureTab = "tower";
+  let t = M2.adventureModel(g, ui).tower;
+  assert.equal(t.window.length, M2.TOWER_SPAN);
+  assert.deepEqual(t.window.map((f) => f.f), [5, 4, 3, 2, 1], "top of the tower is drawn first");
+  assert.equal(t.window.find((f) => f.f === 1).state, "current");
+  assert.equal(t.window.find((f) => f.f === 2).state, "locked");
+  assert.equal(t.window.find((f) => f.f === 5).treasure, true);
+  assert.equal(t.canDown, false);
+  t.up();
+  t = M2.adventureModel(g, ui).tower;
+  assert.deepEqual(t.window.map((f) => f.f), [9, 8, 7, 6, 5]);
+  t.window[4].tap();
+  assert.equal(ui.towerFloor, 1, "locked floors cannot be selected");
+  assert.doesNotMatch(M2.adventureModel(g, ui).tower.head, /0\/0/);
+});
+
 test("tower reward text: gems summed, gear flag readable, no raw object/boolean leak", () => {
   const { g, ui } = setup();
   g.profile.completed = [7];
