@@ -271,6 +271,16 @@ test("a tap on empty ground calls moveTo; a drag steers and ends movement", () =
   pointerDown(ui, 11, 216, 100); pointerUp(ui, 11);
   assert.ok(moved && moved[1] !== my, "second tap retargets moveTo");
 });
+test("a tap unprojects with the camera and vertical offset the battle layer drew with", () => {
+  const { g, ui } = setup();
+  let moved = null; g.moveTo = (x, y) => { moved = [x, y]; };
+  // Tall phone: viewport 960 -> offsetY = 480 - GROUND.y; view camera above the hero.
+  g.renderView = { x: 30, y: -200, offsetY: 480 - 342 };
+  pointerDown(ui, 41, 216, 480 + 46); pointerUp(ui, 41);
+  assert.ok(moved);
+  assert.ok(Math.abs(moved[0] - 30) < 1e-6, "screen centre x maps to the view camera x");
+  assert.ok(Math.abs(moved[1] - (-200 + 46 / 0.46)) < 1e-6, "46px below centre is 100 world units below the view camera");
+});
 test("drag can start anywhere outside a HUD hotspot, including noninteractive top and dock gaps", () => {
   const { g, ui } = setup();
   for (const [id, y] of [[21, 100], [22, dockY(ui) + 10]]) {

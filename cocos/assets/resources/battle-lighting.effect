@@ -71,7 +71,9 @@ CCProgram arena-fs %{
 
     // Seamless full-screen infinite-canvas hand-painted celadon-jade flagstones.
     // Cross-fade tile edges into a half-tile offset sample so tile seams disappear completely.
-    vec2 tileSize = vec2(440., 440.);
+    // Larger tiles, taller in world y so the 0.46 vertical squash keeps the
+    // painted flagstones roughly square on screen instead of brick-like.
+    vec2 tileSize = vec2(560., 760.);
     vec2 st = world / tileSize;
     vec2 tileUv = fract(st);
     vec2 offsetUv = fract(st + vec2(0.5, 0.5));
@@ -98,7 +100,7 @@ CCProgram arena-fs %{
 
     // Ground value sits in mid-low celadon-slate range so luminous sword qi, fire rings,
     // lightning arcs, and floating crit numbers pop dramatically off the battlefield.
-    col *= vec3(0.80, 0.83, 0.85);
+    col *= vec3(0.92, 0.94, 0.94);
 
     // Soft edge framing vignette for depth without hard borders.
     float edgeDist = length((p - vec2(0.5, 0.48)) * vec2(0.85, 1.05));

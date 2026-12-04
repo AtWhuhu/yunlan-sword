@@ -91,7 +91,11 @@ export function pointerUp(v, id) {
     // Tap (undragged touch) on empty ground sets a move target — the lead
     // bug report: pointerUp only cleared steering, taps never moved.
     if (!t.dragged && typeof v.game.moveTo === "function" && v.game.camera) {
-      const w = unproject(t.x, t.y, { x: v.game.camera.x, y: v.game.camera.y });
+      // Use the camera and vertical offset the battle layer actually drew with;
+      // the simulation camera differs (view lead, edge clamp, tall viewports).
+      const view = v.game.renderView;
+      const w = view ? unproject(t.x, t.y - view.offsetY, view)
+        : unproject(t.x, t.y, { x: v.game.camera.x, y: v.game.camera.y });
       v.game.moveTo(w.x, w.y);
     }
   }

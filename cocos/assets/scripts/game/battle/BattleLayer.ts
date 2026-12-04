@@ -647,6 +647,35 @@ export class BattleLayer {
     const edge = S.arenaBoundary(layout);
     this.seaSlabs(edge.sea);
     this.mistEdges(edge.mist);
+    this.cloudRim(edge.ground);
+  }
+  // Billowy cloud puffs along the painted-ground edge so it never reads as a
+  // straight line between ground and cloud sea.
+  private rimSprites: Sprite[] = [];
+  private cloudRim(r: { x: number; y: number; w: number; h: number }) {
+    const pts: { x: number; y: number; s: number }[] = [];
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    const step = 150;
+    for (let x = r.x; x <= r.x + r.w; x += step) {
+      pts.push({ x: x + rnd() * 50, y: r.y - 20 - rnd() * 40, s: 230 + rnd() * 120 });
+      pts.push({ x: x + rnd() * 50, y: r.y + r.h + 20 + rnd() * 40, s: 230 + rnd() * 120 });
+    }
+    for (let y = r.y + step; y < r.y + r.h; y += step) {
+      pts.push({ x: r.x - 20 - rnd() * 40, y: y + rnd() * 50, s: 230 + rnd() * 120 });
+      pts.push({ x: r.x + r.w + 20 + rnd() * 40, y: y + rnd() * 50, s: 230 + rnd() * 120 });
+    }
+    const frame = (this.textures as any).cloudPuff?.frame || this.textures.soft.frame;
+    ensure(this.rimSprites, pts.length, () => spriteOf(this.child(this.groundNode, 'cloud-rim')));
+    for (let i = 0; i < this.rimSprites.length; i++) {
+      const s = this.rimSprites[i], p = pts[i];
+      s.node.active = !!p;
+      if (!p) continue;
+      s.spriteFrame = frame;
+      s.color = toColor('#ffffff', 1);
+      ui(s.node, p.s, p.s * 0.8);
+      s.node.setPosition(p.x, -p.y);
+    }
   }
   private seaSprites: Sprite[] = [];
   private seaSlabs(slabs: { x: number; y: number; w: number; h: number }[]) {
@@ -684,14 +713,14 @@ export class BattleLayer {
       s.node.active = !!e;
       if (!e) continue;
       s.spriteFrame = this.textures.mist.frame;
-      s.color = toColor('#e6ede0', 0.94);
+      s.color = toColor('#f6f2e4', 0.9);
       ui(s.node, e.w, e.len);
       s.node.setPosition(e.x, -e.y);
       s.node.angle = e.angle;
     }
   }
-  private syncTiles(g: any, vh: number) {
-    const r = S.tileRange(g.camera, vh, GROUND, g.world.layout);
+  private syncTiles(g: any, vh: number, camera = g.camera) {
+    const r = S.tileRange(camera, vh, GROUND, g.world.layout);
     const key = `${r.startX},${r.endX},${r.startY},${r.endY},${g.region.terrain}`;
     if (key === this.tileKey) return;
     this.tileKey = key;
@@ -733,20 +762,34 @@ export class BattleLayer {
     return !!this.arena && !g.inCamp && g.region?.terrain === 0;
   }
   private viewCamera(g: any, height: number) {
-    if (!this.arenaEnabled(g)) return g.camera;
-    const lead = height / GROUND.sy;
     const bounds = g.world.layout;
-    const south = clamp((bounds.height / 2 - g.player.y - 335) / 200, 0, 1);
-    return {
-      x: clamp(g.camera.x, g.player.x - 66, g.player.x + 66),
-      y: clamp(g.camera.y, g.player.y - lead * (.115 + south * .085), g.player.y - lead * .10),
-    };
+    let cam = g.camera;
+    if (this.arenaEnabled(g)) {
+      const lead = height / GROUND.sy;
+      const south = clamp((bounds.height / 2 - g.player.y - 335) / 200, 0, 1);
+      cam = {
+        x: clamp(g.camera.x, g.player.x - 66, g.player.x + 66),
+        y: clamp(g.camera.y, g.player.y - lead * (.115 + south * .085), g.player.y - lead * .10),
+      };
+    }
+    // Never show more than SEA_PEEK world units of cloud sea past the painted
+    // ground: tall phones see ~2090 units, the ground is 1400 + 2*ARENA_DECOR.
+    if (!g.inCamp && bounds?.width > 0 && bounds?.height > 0) {
+      const SEA_PEEK = 120;
+      const hw = bounds.width / 2 + S.ARENA_DECOR, hh = bounds.height / 2 + S.ARENA_DECOR;
+      const vx = W / 2 / GROUND.sx, vy = height / 2 / GROUND.sy;
+      const ry = Math.max(0, hh - vy + SEA_PEEK), rx = Math.max(0, hw - vx + SEA_PEEK);
+      cam = { x: clamp(cam.x, -rx, rx), y: clamp(cam.y, -ry, ry) };
+    }
+    return cam;
   }
   sync(g: any, viewportHeight: number, dt: number, lowQuality = false) {
     this.lowQuality = lowQuality;
     this.now = g.visualTime;
     const vh = viewportHeight;
     const camera = this.viewCamera(g, vh);
+    // Input unprojects taps with exactly what was drawn (camera + vertical offset).
+    g.renderView = { x: camera.x, y: camera.y, offsetY: vh / 2 - GROUND.y };
     this.node.setPosition(-W / 2, vh / 2);
     const pos = (x: number, y: number, z = 0) => {
       const p = project(x, y, z, camera);
@@ -770,12 +813,12 @@ export class BattleLayer {
       this.plaza.node.setPosition(W / 2, -vh / 2);
       this.plazaView.set(g.camera.x * GROUND.sx / 101, g.camera.y * GROUND.sy / 65, W, vh);
       this.plaza.customMaterial!.setProperty('plazaView', this.plazaView);
-    } else if (!this.brightArena) this.syncTiles(g, vh);
+    } else if (!this.brightArena) this.syncTiles(g, vh, camera);
     if (this.tileLowQ !== lowQuality) {
       this.tileLowQ = lowQuality;
       for (const s of this.tiles) s.customMaterial = lowQuality ? null : this.terrainMat;
     }
-    this.terrainNode.setPosition(-g.camera.x * GROUND.sx, g.camera.y * GROUND.sy);
+    this.terrainNode.setPosition(-camera.x * GROUND.sx, camera.y * GROUND.sy);
     const frame = S.describeFrame(g, pos, D, W, vh);
     // Below-actor world elements: hazard telegraphs, drops, area markers.
     const below = [...frame.hazards, ...frame.drops, ...frame.areas];

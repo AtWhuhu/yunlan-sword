@@ -173,13 +173,13 @@ export class ItemTile {
     // One baked frame sprite (fill+edge+inset+hairline in the alpha channel)
     // replaces the legacy 4-sprite cell stack — every leaf costs draw calls.
     this.frame = new UiSprite(l.spr, skin.cell.frame, { sliced: true, color: '#777e9d' }); this.frame.place(x, y, s, s);
-    this.icon = new UiIcon(l.ico, skin, assets, s - 5); this.icon.node.setPosition(x + s / 2, -(y + s / 2 - 1));
+    this.icon = new UiIcon(l.ico, skin, assets, s - 18); this.icon.node.setPosition(x + s / 2, -(y + s / 2 - 7));
     this.emptyD = diamond(l.spr, skin, x + s / 2, y + s / 2, 3.5, '#c9a56677'); this.emptyD.node.active = false;
     this.forgeBg = new UiSprite(l.spr, skin.rrSm.frame, { sliced: true, color: '#215953e6' }); this.forgeBg.place(x + s - 24, y + 3, 21, 14);
     this.forgeL = label(l.lab, fonts, 11, '#ffe8a8', 'right', true, true); this.forgeL.place(x + s - 6, y + 10);
-    this.compactBg = new UiSprite(l.spr, skin.rrSm.frame, { sliced: true, color: '#fbf5e8e6' }); this.compactBg.place(x + 3, y + s - 16, s - 6, 13);
-    this.compactL = label(l.lab, fonts, 11, '#5a4533'); this.compactL.place(x + 6, y + s - 9.5);
-    this.wornL = label(l.lab, fonts, 11, '#226552', 'right', true); this.wornL.place(x + s - 6, y + s - 9.5);
+    this.compactBg = new UiSprite(l.spr, skin.rrSm.frame, { sliced: true, color: '#fbf5e8' }); this.compactBg.place(x + 3, y + s - 18, s - 6, 16);
+    this.compactL = label(l.lab, fonts, 11, '#5a4533'); this.compactL.place(x + 6, y + s - 10);
+    this.wornL = label(l.lab, fonts, 11, '#226552', 'right', true); this.wornL.place(x + s - 6, y + s - 10);
     this.dot = new UiSprite(l.spr, (skin.dot || skin.circle).frame); this.dot.place(x + 2, y + 2, 11, 11); this.dot.node.active = false;
     this.nameL = label(l.lab, fonts, 11, '#5f4936', 'center'); this.nameL.place(x + s / 2, y + s + 8);
     this.nameL.node.active = false;
@@ -197,7 +197,7 @@ export class ItemTile {
     const q = m.color;
     this.frame.tint(m.tier >= 0 ? q : '#c9a56699');
     this.icon.node.active = true; this.emptyD.node.active = false;
-    this.icon.set(m.slot, this.size - 5, '#ffffff', m.tier >= 0 ? m.tier : null);
+    this.icon.set(m.slot, this.size - 18, '#ffffff', m.tier >= 0 ? m.tier : null);
     this.icon.node.children[0].getComponent(Sprite)!.color = col(m.tier >= 0 ? '#ffffffff' : '#ffffff31');
     this.forgeBg.node.active = this.forgeL.node.active = !!m.forge;
     if (m.forge) this.forgeL.set(`+${m.forge}`, '#ffe8a8', 1, true);
@@ -341,9 +341,9 @@ export class PanelShell {
       ic.set(iconKeys[i], 18, '#ffffff', null);
       this.pillIcons.push(ic);
     }
-    this.coins = label(this.off.lab, fonts, 11.5, '#8c4714', 'left', true); this.coins.place(47, 155);
-    this.ore = label(this.off.lab, fonts, 11.5, '#4b3b2c', 'left', true); this.ore.place(182, 155);
-    this.essence = label(this.off.lab, fonts, 11.5, '#256056', 'left', true); this.essence.place(317, 155);
+    this.coins = label(this.off.lab, fonts, 12, '#ffe39a', 'left', true, true); this.coins.place(47, 155);
+    this.ore = label(this.off.lab, fonts, 12, '#f6ecd2', 'left', true, true); this.ore.place(182, 155);
+    this.essence = label(this.off.lab, fonts, 12, '#bff0d6', 'left', true, true); this.essence.place(317, 155);
     rule(this.off.spr, skin, 20, 182, W - 40, '#c7a05e66', 1.2);
   }
   update(m: any, contentOff: number) {
@@ -509,7 +509,7 @@ class BagScreen {
     text(lab, fonts, 11, '#7a5f42', 74, 75, '器 藏 山 海 · 锋 芒 自 成');
     const cb = new UiSprite(spr, skin.resPill.frame, { sliced: true }); cb.place(296, 26, 118, 28);
     const ci = new UiIcon(ico, skin, assets, 22); ci.node.setPosition(312, -40); ci.set('coins', 22, '#ffffff', null);
-    this.coinL = label(lab, fonts, 13, '#8c4714', 'right', true); this.coinL.place(403, 40);
+    this.coinL = label(lab, fonts, 13, '#ffe39a', 'right', true, true); this.coinL.place(403, 40);
     rule(spr, skin, 20, 86, 392);
     this.preview = grp(this.g.root, 'bag-preview');
     ellipse(this.preview.spr, skin, 117, 259, 81, 13, '#9a7a4830');

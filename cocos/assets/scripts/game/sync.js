@@ -358,7 +358,7 @@ export function tileRange(camera, viewportHeight, GROUND, layout = null) {
 // (texture ramps along local +x, so the angle points outward); `sea` are four
 // cloud-sea slabs outside them, tiled with the painted cloudSea texture.
 export const ARENA_MIST = 188;
-export const ARENA_DECOR = 260;
+export const ARENA_DECOR = 400;
 export function arenaBoundary(layout, apron = 1600) {
   const w = layout.width + ARENA_DECOR * 2, h = layout.height + ARENA_DECOR * 2, m = ARENA_MIST;
   const mist = [

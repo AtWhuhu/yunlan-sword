@@ -99,9 +99,6 @@ class ObjectiveCard {
     this.root.addComponent(UITransform); this.root.parent = p;
     const bg = plate(this.root, skin, 14, 104, 270, 81);
     bg.tint('#ffffffeb');
-    // Subtle cinnabar-red bookmark ribbon along left edge
-    const mark = new UiSprite(this.root, skin.rrSm.frame, { color: '#c9462e' });
-    mark.place(20, 113, 3, 62);
     this.title = new UiLabel(this.root, { size: 14, bold: true, sans: fonts.sans }); this.title.place(30, 123);
     this.phase = new UiLabel(this.root, { size: 11, bold: true, align: 'right', sans: fonts.sans }); this.phase.place(230, 124);
     this.time = new UiLabel(this.root, { size: 17, bold: true, align: 'right', sans: fonts.sans }); this.time.place(276, 122);
@@ -921,15 +918,15 @@ export class BattleHud {
     this.mapIcon = new UiIcon(this.mapRoot, this.skin, assets, 26); this.mapIcon.node.setPosition(321, -121);
     this.mapIcon.set('map', 26, '#ffffff', null);
     const mapTag = new UiSprite(this.mapRoot, this.skin.resPill.frame, { sliced: true }); mapTag.place(302, 144, 38, 16);
-    this.mapLabel = new UiLabel(this.mapRoot, { size: 11, color: '#2e231c', align: 'center', bold: true, sans: fonts.sans });
-    this.mapLabel.place(321, 152); this.mapLabel.set('行记');
+    this.mapLabel = new UiLabel(this.mapRoot, { size: 11, color: '#fff4d6', align: 'center', bold: true, sans: fonts.sans, onDark: true });
+    this.mapLabel.place(321, 152); this.mapLabel.set('行记', '#fff4d6', 1, true);
     this.mapHit = new HitArea(this.mapRoot, ui, 'minimap', { x: 295, y: 95, w: 52, h: 68 }, () => ui.open('story'));
     this.pause = new UiButton(p, this.skin, fonts, 'pause', { x: 358, y: 98, w: 46, h: 46 });
     const pauseTag = new Node('pauseTag'); pauseTag.layer = Layers.Enum.UI_2D; pauseTag.addComponent(UITransform); pauseTag.parent = p;
     const pausePill = new UiSprite(pauseTag, this.skin.resPill.frame, { sliced: true }); pausePill.place(362, 144, 38, 16);
     this.pauseTagNode = pauseTag;
-    this.pauseLabel = new UiLabel(pauseTag, { size: 11, color: '#2e231c', align: 'center', bold: true, sans: fonts.sans });
-    this.pauseLabel.place(381, 152); this.pauseLabel.set('暂停');
+    this.pauseLabel = new UiLabel(pauseTag, { size: 11, color: '#fff4d6', align: 'center', bold: true, sans: fonts.sans, onDark: true });
+    this.pauseLabel.place(381, 152); this.pauseLabel.set('暂停', '#fff4d6', 1, true);
     this.dock = new DockW(p, this.skin, fonts, ui, assets);
     const qr = new Node('quick'); qr.layer = Layers.Enum.UI_2D; qr.addComponent(UITransform); qr.parent = p;
     const qp = new UiSprite(qr, this.skin.plate.frame, { sliced: true }); qp.place(38, 0, 356, 52);
