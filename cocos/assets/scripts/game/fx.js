@@ -302,7 +302,7 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
     if (f.type === 'parry') {
       const r = (f.r || 96) * (0.85 + t * 0.45);
       shockRing(prims, p.x, p.y - 22, r * 0.72, r * 0.52, '#a8e8ff', '#ffffff', 3.5, fade);
-      flipbook(prims, 'vfxParry', p.x, p.y - 26, r * 1.85, t, 0, '#9eeeff', Math.min(1, fade * 1.3), true);
+      flipbook(prims, 'vfxParry', p.x, p.y - 26, r * 1.85, t, 0, '#a8f0cf', Math.min(1, fade * 1.3), true);
       flipbook(prims, 'vfxParry', p.x, p.y - 26, r * 1.65, t, 0, '#ffffff', Math.min(1, fade * 1.1), false);
       continue;
     }
@@ -380,13 +380,13 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       const ang = f.angle || 0;
       if (brightArena) {
         solid(prims, 'swordArc', p.x, p.y - 22, rx * 2.55, ry * 2.55, ang, '#ffffff', Math.min(1, fade * 1.25));
-        flipbook(prims, 'vfxSlash', p.x, p.y - 24, rx * 2.85, t, ang, '#18c8ff', 1, true);
-        flipbook(prims, 'vfxSlash', p.x, p.y - 24, rx * 2.65, t, ang, '#e8ffff', 0.8, false);
+        flipbook(prims, 'vfxSlash', p.x, p.y - 24, rx * 2.85, t, ang, '#3fd9a0', 1, true);
+        flipbook(prims, 'vfxSlash', p.x, p.y - 24, rx * 2.65, t, ang, '#eafff4', 0.8, false);
       } else {
         prim(prims, 'crescent', p.x, p.y - 22, rx * 2.3, ry * 2.3, ang, color + '88', fade * (26 * (1 - t) + 3) / 22);
         prim(prims, 'crescent', p.x, p.y - 22, rx * 2.05, ry * 2.05, ang, '#fff4cc', fade * (10 * (1 - t) + 2) / 10);
         prim(prims, 'crescent', p.x, p.y - 22, rx * 1.9, ry * 1.9, ang, '#ffffff', fade * (3 * (1 - t) + 1) / 3);
-        flipbook(prims, 'vfxSlash', p.x, p.y - 22, rx * 2.6, t, ang, '#56e8ff', 0.95, false);
+        flipbook(prims, 'vfxSlash', p.x, p.y - 22, rx * 2.6, t, ang, '#8ff2c4', 0.95, false);
       }
     } else if (f.type === 'skillContact') {
       // Compact blade-contact spark only; never draw ground discs or shockwaves per hit enemy
