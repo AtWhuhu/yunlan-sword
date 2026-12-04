@@ -703,39 +703,46 @@ class ResultScreen {
   best: UiButton; bestDetail: UiLabel; alts: UiButton[] = [];
   retry: UiButton; bag: UiButton; deadCamp: UiButton;
   shade: UiShade;
-  private sunburst: UiSprite;
+  private sunburst: UiSprite; private plaqueNode: Node | null = null;
+  private shownAt = -1; private wasActive = false;
   constructor(p: Node, skin: UiSkin, fonts: any, private assets: any) {
     this.root = new Node('result'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
-    this.shade = new UiShade(this.root, skin, '#152523bf');
-    this.sunburst = new UiSprite(this.root, skin.circle.frame, { color: '#ffd978' });
-    this.sunburst.place(216, 224, 340, 340, 0.5, 0.5);
-    this.sunburst.node.active = false;
+    // Lighter shade so the cleared battlefield stays visible behind the scroll.
+    this.shade = new UiShade(this.root, skin, '#15252380');
     plate(this.root, skin, 23, 154, 386, 499);
+    // Sun rays sit above the scroll, behind the title plaque.
+    this.sunburst = new UiSprite(this.root, skin.circle.frame, { color: '#ffd978' });
+    this.sunburst.place(216, 232, 300, 300, 0.5, 0.5);
+    this.sunburst.node.active = false;
     this.chipBg = rectNode(this.root, skin, 155, 178, 122, 23, '#fbf4e4', '#c7a05e99', true);
-    this.chipL = new UiLabel(this.chipBg, { size: 10, color: '#9b5114', align: 'center', bold: true, sans: fonts.sans }); this.chipL.place(61, 11.5);
+    this.chipL = new UiLabel(this.chipBg, { size: 11, color: '#9b5114', align: 'center', bold: true, sans: fonts.sans }); this.chipL.place(61, 11.5);
+    this.chipBg.active = false;
+    const before = this.root.children.length;
     modalPlaque(this.root, skin, 214, 282);
+    this.plaqueNode = this.root.children[before] || null;
     this.title = new UiLabel(this.root, { size: 30, color: '#fff4d6', align: 'center', bold: true, serif: fonts.serif, serifFlag: true, sans: fonts.sans, onDark: true }); this.title.place(216, 240);
     this.region = new UiLabel(this.root, { size: 14, color: '#6a523b', align: 'center', sans: fonts.sans }); this.region.place(216, 283);
     for (let i = 0; i < 3; i++) {
       const st = new UiLabel(this.root, { size: 34, bold: true, align: 'center', sans: fonts.sans }); st.place(156 + i * 60, 318); st.node.active = false;
-      const c = new UiLabel(this.root, { size: 10, align: 'center', sans: fonts.sans }); c.place(156 + i * 60, 345); c.node.active = false;
+      const c = new UiLabel(this.root, { size: 11, align: 'center', sans: fonts.sans }); c.place(156 + i * 60, 345); c.node.active = false;
       this.stars.push(st); this.starConds.push(c);
     }
-    this.bestL = new UiLabel(this.root, { size: 10, bold: true, color: '#c8381f', align: 'center', sans: fonts.sans }); this.bestL.place(216, 298); this.bestL.node.active = false;
+    this.bestL = new UiLabel(this.root, { size: 11, bold: true, color: '#c8381f', align: 'center', sans: fonts.sans }); this.bestL.place(216, 298); this.bestL.node.active = false;
+    // Loot: four 86x62 cells, 34px icon over an 11px name.
     for (let i = 0; i < 4; i++) {
-      const x = 41 + i * 89;
-      const bg = rectNode(this.root, skin, x, 408, 83, 38, '#fbf5e8cc', '#c7a05e99', true);
-      const icon = new UiIcon(bg, skin, assets, 26); icon.node.setPosition(18, -19);
-      const name = new UiLabel(bg, { size: 9, sans: fonts.sans }); name.place(34, 19);
+      const x = 39 + i * 90;
+      const bg = rectNode(this.root, skin, x, 402, 86, 62, '#fbf5e8cc', '#c7a05e99', true);
+      const icon = new UiIcon(bg, skin, assets, 34); icon.node.setPosition(43, -23);
+      const name = new UiLabel(bg, { size: 11, align: 'center', sans: fonts.sans }); name.place(43, 50);
       bg.active = false; this.lootIcons.push({ bg, icon, name });
     }
     for (let i = 0; i < 7; i++) { const l = new UiLabel(this.root, { align: 'center', sans: fonts.sans }); l.node.active = false; this.stats.push(l); }
-    this.next = new UiButton(this.root, skin, fonts, 'nextStage', { x: 49, y: 471, w: 334, h: 45 });
-    this.again = new UiButton(this.root, skin, fonts, 'stageAgain', { x: 49, y: 534, w: 161, h: 37 });
-    this.camp = new UiButton(this.root, skin, fonts, 'campAfterWin', { x: 224, y: 534, w: 159, h: 37 });
+    this.next = new UiButton(this.root, skin, fonts, 'nextStage', { x: 49, y: 490, w: 334, h: 48 });
+    this.again = new UiButton(this.root, skin, fonts, 'stageAgain', { x: 49, y: 552, w: 161, h: 40 });
+    this.camp = new UiButton(this.root, skin, fonts, 'campAfterWin', { x: 224, y: 552, w: 159, h: 40 });
     this.best = new UiButton(this.root, skin, fonts, 'bestStep', { x: 51, y: 374, w: 330, h: 42 });
-    this.bestDetail = new UiLabel(this.root, { size: 10, color: '#6a523b', align: 'center', sans: fonts.sans }); this.bestDetail.place(216, 428);
+    this.bestDetail = new UiLabel(this.root, { size: 11, color: '#6a523b', align: 'center', sans: fonts.sans }); this.bestDetail.place(216, 428);
     for (let i = 0; i < 3; i++)
       this.alts.push(new UiButton(this.root, skin, fonts, `recoverAlt${i}`, { x: 51 + i * 112, y: 443, w: 106, h: 32 }));
     this.retry = new UiButton(this.root, skin, fonts, 'retryStage', { x: 51, y: 490, w: 330, h: 44 });
@@ -744,14 +751,28 @@ class ResultScreen {
   }
   update(m: any, skin: UiSkin, visualTime = 0) {
     this.root.active = !!m && !m.trial;
-    if (!m || m.trial) return;
+    if (!this.root.active) { this.wasActive = false; return; }
+    if (!this.wasActive) { this.wasActive = true; this.shownAt = visualTime; }
+    // Entrance timeline (seconds since shown): plaque drops in, stars pop one by
+    // one, numbers count up, loot cells flip in.
+    const t = Math.max(0, visualTime - this.shownAt);
+    const pop = (start: number, dur = 0.28) => {
+      const k = Math.min(1, Math.max(0, (t - start) / dur));
+      return k <= 0 ? 0 : k < 0.6 ? (k / 0.6) * 1.25 : 1.25 - (k - 0.6) / 0.4 * 0.25;
+    };
+    const roll = (text: string, start: number) => {
+      const k = Math.min(1, Math.max(0, (t - start) / 0.8));
+      return k >= 1 ? text : String(text || '').replace(/\d+/g, (n) => String(Math.round(Number(n) * k)));
+    };
+    if (this.plaqueNode) { const s = Math.min(1, pop(0, 0.32) || 0.01); this.plaqueNode.setScale(s, s, 1); }
+    this.title.node.setScale(Math.max(0.01, pop(0.05, 0.32)), Math.max(0.01, pop(0.05, 0.32)), 1);
     const sunImg = this.assets?.vfxSunburst;
     if (m.won && sunImg?.width) {
       const idx = Math.floor(((visualTime * 0.45) % 1) * 64);
       const cell = sunImg.width / 8;
       this.sunburst.s.spriteFrame = frameFor(sunImg, (idx % 8) * cell, Math.floor(idx / 8) * cell, cell, cell);
       this.sunburst.node.angle = -(visualTime * 18) % 360;
-      this.sunburst.tint('#ffd97a', 0.55);
+      this.sunburst.tint('#ffd97a', 0.7 * Math.min(1, t / 0.5));
       this.sunburst.node.active = true;
     } else this.sunburst.node.active = false;
     this.chipL.set(m.won ? '六 境 历 练' : '道 途 尚 长');
@@ -763,6 +784,8 @@ class ResultScreen {
       if (!m.won) return;
       const lit = i < m.stars;
       st.set(lit ? '★' : '☆', lit ? '#e0a02a' : '#b9a68a');
+      const sc = lit ? Math.max(0.01, pop(0.35 + i * 0.25)) : Math.min(1, t / 0.35);
+      st.node.setScale(sc, sc, 1);
       const ok = !!m.starFlags?.[i];
       this.starConds[i].set(`${ok ? '◆' : '◇'} ${m.starLabels[i]}`, ok ? '#456e46' : '#9a8670');
     });
@@ -775,19 +798,19 @@ class ResultScreen {
       const it = items[i];
       t.bg.active = !!it && m.won;
       if (!it || !m.won) return;
+      const flip = pop(1.3 + i * 0.12, 0.3);
+      t.bg.setScale(Math.max(0.01, flip), 1, 1);
       (t.bg.children[0] as any).getComponent(Sprite).color = col(it.color + '24');
       (t.bg.children[1] as any).getComponent(Sprite).color = col(it.color + 'aa');
       t.icon.set(it.slot, 26, it.color, it.tier);
       t.name.set(it.name, '#2e231c');
     });
     const lines: [string, number, number, string, number?][] = m.won ? [
-      [m.time, 216, 366, '#2e231c', 12],
-      [loot ? loot.text : m.loot, 216, 390, '#2e231c', 14],
-      [items.length ? '' : m.xp, 216, 420, '#6a523b', 12],
-      [loot?.salvage || m.bonus || '', 216, 454, '#9b5114', 11],
-      [loot?.more ? `另有 ${loot.more} 件灵器已入行囊` : '', 216, 586, '#6a523b', 10],
-      [`${m.reward} · ${m.loot}`, 216, 607, '#6a523b', 10],
-      ['掉落已自动收入行囊', 216, 626, '#6a523b', 10],
+      [roll(m.time, 0.9), 216, 366, '#2e231c', 13],
+      [roll(loot ? loot.text : m.loot, 1.0), 216, 388, '#2e231c', 16],
+      [items.length ? '' : m.xp, 216, 430, '#6a523b', 12],
+      [loot?.salvage || m.bonus || '', 216, 476, '#9b5114', 11],
+      [`掉落已自动收入行囊${loot?.more ? ` · 另有 ${loot.more} 件` : ''}`, 216, 612, '#6a523b', 11],
     ] : [
       [m.reasonText, 216, 314, '#2e231c', 13],
       [m.keptText, 216, 336, '#6a523b', 12],
@@ -986,6 +1009,7 @@ export class BattleHud {
     for (const overlay of [this.paused, this.result, this.trial, this.boons, this.confirm]) {
       if (overlay.root.active) overlay.shade.fit(ui.viewportHeight);
     }
-    this.notices.update(M.upgradeActive(g) ? [] : M.noticesModel(g, ui));
+    const resultUp = g.mode === 'victory' || g.mode === 'dead';
+    this.notices.update(M.upgradeActive(g) || resultUp ? [] : M.noticesModel(g, ui));
   }
 }
