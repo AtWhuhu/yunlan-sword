@@ -99,6 +99,7 @@ def find_objects(sheet, min_frac=0.15, step=4, grow=1):
         mask.paste(sm, (b[0], b[1]))
         piece = sheet.copy(); piece.putalpha(ImageChops.multiply(sheet.split()[3], mask))
         res.append(piece.crop(b))
+    find_objects.boxes = out
     print(f"  found {len(res)} objects in {len(rows)} rows: {[len(r) for r in rows]}")
     return res
 

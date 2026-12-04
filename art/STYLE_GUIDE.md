@@ -69,3 +69,16 @@ no text, no letters, no numbers, no watermark.
 | 4 | terrain / sunriseStone / 场外云海 | 不透明 JPG | 地面、场外 |
 | 5 | UI 切图 | 九宫格 | 面板、按钮、页签、底座、卡框 |
 | 6 | vfx* | 512² RGBA | 特效序列（风格微调，最后做） |
+
+## 界面 UI 切图（第 5 批）
+
+| 原稿 | 内容 |
+|---|---|
+| art/raw/ui-buttons.jpg | 四态方按钮、圆按钮两态、灵晶孔、印章环、资源胶囊、页签轨道、菱形饰、红点 |
+| art/raw/ui-panels.jpg | 卷轴面板、玉牌标题、选中页签、卡背、三品质卡面、底部导航条、提示丝带 |
+
+`python3 scripts/build_ui_kit.py` 把两张原稿抠图、缩放成设计像素尺寸，打成 512² 的
+`assets/ui-kit.png`（量化版 `assets/wechat/ui-kit.png`），并生成
+`cocos/assets/scripts/game/ui/UiKitLayout.ts`（每块的矩形与九宫格边距）。
+UiSkin 加载到 uiKit 贴图后，用手绘切图替换同名的代码绘制皮肤；贴图缺失时自动退回代码绘制。
+九宫格规则：装饰只放四角，四边是可拉伸的均匀边带，中心平涂。

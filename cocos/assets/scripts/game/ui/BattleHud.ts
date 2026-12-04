@@ -869,7 +869,7 @@ export class BattleHud {
   private intro: Node; private introName: UiLabel; private introSub: UiLabel;
   constructor(parent: Node, private assets: any, private fonts: { sans: Font | null; serif: Font | null },
     private ui: any, private textures: any, public skin?: UiSkin) {
-    this.skin = skin || createUiSkin();
+    this.skin = skin || createUiSkin(assets);
     UiButton.registry = ui;
     this.node = new Node('battle-hud'); this.node.layer = Layers.Enum.UI_2D;
     this.node.addComponent(UITransform); this.node.parent = parent;

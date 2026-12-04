@@ -1,4 +1,5 @@
 import { Texture2D, SpriteFrame, Rect } from 'cc';
+import { UI_KIT_LAYOUT } from './UiKitLayout';
 
 // Baked-once UI skin atlas (1024^2, separate from the VFX atlas): rounded-rect
 // fills/strokes (9-slice), celadon-jade & gilded scroll plaques, silk parchment
@@ -321,7 +322,22 @@ const SHAPES: [string, number, number, Fill][] = [
 export interface UiSkinEntry { frame: SpriteFrame }
 export type UiSkin = Record<string, any> & { atlas: Texture2D;
   gradient: (dir: string, stops: [number, string][]) => SpriteFrame };
-export function createUiSkin(): UiSkin {
+// Painted UI kit (assets/ui-kit.png via scripts/build_ui_kit.py): when the
+// uiKit texture is loaded, its frames replace the procedural ones under the
+// same keys, so every call site picks them up unchanged.
+function applyUiKit(out: Record<string, UiSkinEntry>, kit: { texture: Texture2D } | undefined) {
+  if (!kit?.texture) return;
+  for (const [key, [x, y, w, h, l, t, r, b]] of Object.entries(UI_KIT_LAYOUT)) {
+    const frame = new SpriteFrame();
+    frame.texture = kit.texture;
+    frame.rect = new Rect(x, y, w, h);
+    frame.packable = false;
+    frame.insetLeft = l; frame.insetTop = t; frame.insetRight = r; frame.insetBottom = b;
+    out[key] = { frame };
+  }
+  (out as any).painted = true;
+}
+export function createUiSkin(assets?: any): UiSkin {
   const W = 1024, H = 512;
   const pixels = new Uint8Array(W * H * 4);
   const out: Record<string, UiSkinEntry> = {};
@@ -358,6 +374,7 @@ export function createUiSkin(): UiSkin {
   }
   texture.uploadData(pixels);
   (out as any).atlas = texture;
+  applyUiKit(out, assets?.uiKit);
   // Gradients bake lazily into the SAME atlas (free shelf space) so gradient
   // fills batch with every other skin sprite instead of switching textures.
   const state = { x, y, shelf };

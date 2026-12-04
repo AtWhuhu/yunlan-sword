@@ -21,7 +21,7 @@ const mappings={
     sunriseStone:'assets/wechat/cloudwake-sunrise-stone.jpg',
     cloudwakeRooms:'assets/wechat/cloudwake-rooms.jpg',cloudwakeSpells:'assets/wechat/cloudwake-spells.png',
     cloudwakeSkills:'assets/wechat/cloudwake-skills.png',cloudwakeSkillOutlines:'assets/wechat/cloudwake-skill-outlines.png',
-    cloudwakeHub:'assets/wechat/cloudwake-hub.jpg',cloudwakeIcons:'assets/wechat/cloudwake-icons.png',cloudwakeIconOutlines:'assets/wechat/cloudwake-icon-outlines.png',
+    cloudwakeHub:'assets/wechat/cloudwake-hub.jpg',cloudwakeIcons:'assets/wechat/cloudwake-icons.png',uiKit:'assets/wechat/ui-kit.png',cloudwakeIconOutlines:'assets/wechat/cloudwake-icon-outlines.png',
     vfxSlash:'assets/wechat/vfx/vfx-slash.png',vfxCross:'assets/wechat/vfx/vfx-cross.png',
     vfxSpin:'assets/wechat/vfx/vfx-spin.png',vfxThrust:'assets/wechat/vfx/vfx-thrust.png',
     vfxLightning:'assets/wechat/vfx/vfx-lightning.png',vfxSkyStrike:'assets/wechat/vfx/vfx-skystrike.png',

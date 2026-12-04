@@ -41,7 +41,8 @@ async function artAssets() {
   return assets;
 }
 test('Creator staging retains every source byte and all rules/layout inputs',async()=>{
-  const m=await manifest();assert.equal(Object.keys(m.resources).length,36);
+  const m=await manifest();assert.equal(Object.keys(m.resources).length,37);
+  assert.deepEqual(m.resources.uiKit,{bundle:'world',path:'uiKit'},'手绘界面切图随 world 分包加载');
   assert.ok(!('sectMap' in m.resources),'cloudwake-sect-map.jpg 不再入包');
   for(const name of ['sunriseCamp','sunriseForge','sunriseStone'])
     assert.deepEqual(m.resources[name],{bundle:'world',path:name});
