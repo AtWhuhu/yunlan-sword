@@ -112,13 +112,13 @@ test("tileRange mirrors the ground() coverage window", () => {
   assert.ok(r.endY > r.startY);
 });
 
-test("tileRange clips to the arena plus one tile of apron", () => {
-  const layout = { width: 900, height: 1400 };
+test("tileRange clips to the arena plus the painted decor margin and one tile of apron", () => {
+  const layout = { width: 900, height: 1400 }, hw = 450 + S.ARENA_DECOR, hh = 700 + S.ARENA_DECOR;
   const far = S.tileRange({ x: 5000, y: -5000 }, 800, GROUND, layout);
-  assert.ok(far.endX < far.startX || far.startX >= Math.floor(-450 / 256) - 1);
+  assert.ok(far.endX < far.startX || far.startX >= Math.floor(-hw / 256) - 1);
   const mid = S.tileRange({ x: 0, y: 0 }, 800, GROUND, layout);
-  assert.ok(mid.startX >= Math.floor(-450 / 256) - 1 && mid.endX <= Math.ceil(450 / 256));
-  assert.ok(mid.startY >= Math.floor(-700 / 256) - 1 && mid.endY <= Math.ceil(700 / 256));
+  assert.ok(mid.startX >= Math.floor(-hw / 256) - 1 && mid.endX <= Math.ceil(hw / 256));
+  assert.ok(mid.startY >= Math.floor(-hh / 256) - 1 && mid.endY <= Math.ceil(hh / 256));
   assert.ok(mid.endX >= mid.startX && mid.endY >= mid.startY);
   const open = S.tileRange({ x: 0, y: 0 }, 800, GROUND);
   assert.ok(open.endX - open.startX >= mid.endX - mid.startX, "no layout keeps the legacy window");
@@ -128,11 +128,15 @@ test("arena boundary rings the arena with outward mist and an opaque cloud sea",
   const b = S.arenaBoundary({ width: 900, height: 1400 });
   assert.equal(b.mist.length, 4);
   assert.deepEqual(b.mist.map((m) => m.angle), [180, 0, 90, -90]);
-  assert.ok(b.mist[0].x < -450 && b.mist[1].x > 450 && b.mist[2].y < -700 && b.mist[3].y > 700);
+  const hw = 450 + S.ARENA_DECOR, hh = 700 + S.ARENA_DECOR;
+  assert.ok(b.mist[0].x < -hw && b.mist[1].x > hw && b.mist[2].y < -hh && b.mist[3].y > hh);
   assert.deepEqual(b.rim, { x: -450, y: -700, w: 900, h: 1400 });
-  // Cloud sea never overlaps the playable arena.
+  assert.deepEqual(b.ground, { x: -hw, y: -hh, w: hw * 2, h: hh * 2 });
+  // A portrait screen (~1870 world units tall) fits inside the painted ground.
+  assert.ok(b.ground.h >= 800 / 0.46 + 100);
+  // Cloud sea never overlaps the painted ground.
   for (const r of b.sea) {
-    const overlapX = r.x < 450 && r.x + r.w > -450, overlapY = r.y < 700 && r.y + r.h > -700;
+    const overlapX = r.x < hw && r.x + r.w > -hw, overlapY = r.y < hh && r.y + r.h > -hh;
     assert.ok(!(overlapX && overlapY), JSON.stringify(r));
   }
 });

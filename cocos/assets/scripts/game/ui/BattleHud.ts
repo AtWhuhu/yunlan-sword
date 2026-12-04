@@ -177,7 +177,7 @@ class BossBar {
 
 // 老收纳层（装备/法诀/更多）已移除：战斗 HUD 只留法诀快捷钮 + 暂停。
 class SkillButtonW {
-  root: Node; body: UiSprite; ring: UiSprite; icon: UiIcon; cd: UiSprite; cdPill: Node; cdText: UiLabel; label: UiLabel; small: UiLabel; hit: HitArea;
+  root: Node; body: UiSprite; ring: UiSprite; icon: UiIcon; cd: UiSprite; cdPill: Node; cdText: UiLabel; label: UiLabel; small: UiLabel; hit: HitArea; nameBg: UiSprite;
   constructor(p: Node, skin: UiSkin, fonts: any, ui: any, id: string, x: number, y: number, r: number, assets: any) {
     this.root = new Node('skill-' + id); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p; this.root.setPosition(x, -y);
@@ -190,35 +190,47 @@ class SkillButtonW {
     this.cd.place(-r + 1, -r + 1, r * 2 - 2, r * 2 - 2); this.cd.node.active = false;
     this.cdPill = rectNode(this.root, skin, 3, r - 18, 29, 18, '#fbf4e4f2', '#c7a05e99', true); this.cdPill.active = false;
     this.cdText = new UiLabel(this.cdPill, { size: 11, align: 'center', bold: true, sans: fonts.sans }); this.cdText.place(14.5, 9);
-    this.label = new UiLabel(this.root, { size: 10, align: 'center', bold: true, sans: fonts.sans }); this.label.place(0, r + 11);
-    this.small = new UiLabel(this.root, { size: 8, align: 'center', color: '#6a523b', sans: fonts.sans }); this.small.place(0, -r - 10);
-    this.hit = new HitArea(this.root, ui, id, { x: -r - 4, y: -r - 4, w: r * 2 + 8, h: r * 2 + 15 }, () => {});
+    // Name sits on a jade ribbon across the lower rim so it never drops into the safe area.
+    this.nameBg = new UiSprite(this.root, skin.resPill.frame, { sliced: true });
+    this.nameBg.place(-r - 2, r - 14, r * 2 + 4, 20);
+    this.label = new UiLabel(this.root, { size: 12, align: 'center', bold: true, color: '#fff4d6', sans: fonts.sans, onDark: true }); this.label.place(0, r - 4);
+    this.small = new UiLabel(this.root, { size: 11, align: 'center', color: '#fff4d6', sans: fonts.sans, onDark: true }); this.small.place(0, -r - 10);
+    this.hit = new HitArea(this.root, ui, id, { x: -r - 4, y: -r - 4, w: r * 2 + 8, h: r * 2 + 10 }, () => {});
   }
   update(m: any) {
     this.body.tint(m.locked ? '#8d9b95' : '#ffffff');
     this.icon.set(m.icon, m.r * 1.25, m.locked ? '#9eb2aa' : '#ffffff', m.tier);
     this.cd.node.active = m.cooldown > 0; this.cdPill.active = m.cooldown > 0;
     if (m.cooldown > 0) { this.cd.s.fillRange = m.frac; this.cdText.set(m.cdText, '#2e231c'); }
-    this.label.set(m.name, '#2e231c'); this.small.set(m.small); this.small.node.active = !!m.small;
+    this.label.set(m.name, '#fff4d6', 1, true); this.small.set(m.small, '#fff4d6', 1, true); this.small.node.active = !!m.small;
     this.hit.action = m.tap;
   }
 }
 
 // 战斗底部只有三枚法诀圆钮（回春丹/法宝/技能面板/更多面板已全数移除）。
+// Dock geometry (dock-local design px): three 64px skill seals on a carved
+// jade pedestal, centred at x = 100/216/332, y = DOCK_CY; the auto/manual chip
+// sits at the pedestal's left end. Everything stays above dockY + 62, i.e.
+// clear of bottomPad.
+export const DOCK_R = 32, DOCK_CY = 26, DOCK_XS = [100, 216, 332];
 class DockW {
-  root: Node; autoLabel: UiLabel; skills: SkillButtonW[] = [];
+  root: Node; autoLabel: UiLabel; autoChip: UiSprite; skills: SkillButtonW[] = [];
   constructor(p: Node, skin: UiSkin, fonts: any, ui: any, assets: any) {
     this.root = new Node('dock'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p;
+    const base = new UiSprite(this.root, skin.jadeDock.frame, { sliced: true, color: '#ffffffe6' });
+    base.place(6, DOCK_CY - 6, 420, 40);
     for (let i = 0; i < 3; i++)
-      this.skills.push(new SkillButtonW(this.root, skin, fonts, ui, `dock${i}`, 96 + i * 120, 34, 24, assets));
-    this.autoLabel = new UiLabel(this.root, { size: 10, bold: true, color: '#7ff0c6', sans: fonts.sans, onDark: true });
-    this.autoLabel.place(216, 66);
+      this.skills.push(new SkillButtonW(this.root, skin, fonts, ui, `dock${i}`, DOCK_XS[i], DOCK_CY, DOCK_R, assets));
+    this.autoChip = new UiSprite(this.root, skin.resPill.frame, { sliced: true });
+    this.autoChip.place(12, DOCK_CY + 2, 46, 20);
+    this.autoLabel = new UiLabel(this.root, { size: 11, bold: true, align: 'center', color: '#7ff0c6', sans: fonts.sans, onDark: true });
+    this.autoLabel.place(35, DOCK_CY + 12);
   }
   update(m: any, skin: UiSkin) {
     this.root.setPosition(0, -m.y, 0);
-    m.skills.forEach((s: any, i: number) => this.skills[i].update({ r: 24, ...s }));
-    this.autoLabel.set(m.auto ? '法诀 · 自动' : '法诀 · 手动', m.auto ? '#7ff0c6' : '#c4d8d1', 1, true);
+    m.skills.forEach((s: any, i: number) => this.skills[i].update({ r: DOCK_R, ...s }));
+    this.autoLabel.set(m.auto ? '自动' : '手动', m.auto ? '#7ff0c6' : '#c4d8d1', 1, true);
   }
 }
 

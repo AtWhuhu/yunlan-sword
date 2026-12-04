@@ -327,8 +327,9 @@ export function describeActor(actor, g, pos, D, W) {
 }
 
 // Ground tile range that must be covered — mirrors scene.js ground().
-// With an arena layout the range is clipped to the arena plus one tile of
-// apron; beyond that the cloud-sea boundary covers the void.
+// With an arena layout the range is clipped to the arena plus the painted
+// ARENA_DECOR margin and one tile of apron; beyond that the cloud sea covers
+// the void.
 export function tileRange(camera, viewportHeight, GROUND, layout = null) {
   const tile = 256;
   const halfX = Math.max(350, Math.ceil(216 / GROUND.sx) + tile);
@@ -339,8 +340,9 @@ export function tileRange(camera, viewportHeight, GROUND, layout = null) {
     endY: Math.ceil((camera.y + viewportHeight / 2 / GROUND.sy + 256) / tile),
   };
   if (layout?.width > 0 && layout?.height > 0) {
-    const minX = Math.floor(-layout.width / 2 / tile) - 1, maxX = Math.ceil(layout.width / 2 / tile);
-    const minY = Math.floor(-layout.height / 2 / tile) - 1, maxY = Math.ceil(layout.height / 2 / tile);
+    const hw = layout.width / 2 + ARENA_DECOR, hh = layout.height / 2 + ARENA_DECOR;
+    const minX = Math.floor(-hw / tile) - 1, maxX = Math.ceil(hw / tile);
+    const minY = Math.floor(-hh / tile) - 1, maxY = Math.ceil(hh / tile);
     r.startX = Math.max(r.startX, minX); r.endX = Math.min(r.endX, maxX);
     r.startY = Math.max(r.startY, minY); r.endY = Math.min(r.endY, maxY);
     if (r.endX < r.startX) r.endX = r.startX - 1;
@@ -350,12 +352,15 @@ export function tileRange(camera, viewportHeight, GROUND, layout = null) {
 }
 
 // Arena cloud boundary in world units (y down, origin at arena centre).
-// `mist` are the four soft edge strips (texture ramps along local +x, so the
-// angle points outward); `sea` are four opaque cloud-sea slabs outside them
-// so the camera never shows the bare background past the arena edge.
+// The painted ground runs ARENA_DECOR past the collision box (`rim`) so a
+// portrait screen (≈1870 world units tall) never shows the edge while the
+// player is mid-arena. `mist` are four soft strips at that outer ground edge
+// (texture ramps along local +x, so the angle points outward); `sea` are four
+// cloud-sea slabs outside them, tiled with the painted cloudSea texture.
 export const ARENA_MIST = 188;
+export const ARENA_DECOR = 260;
 export function arenaBoundary(layout, apron = 1600) {
-  const w = layout.width, h = layout.height, m = ARENA_MIST;
+  const w = layout.width + ARENA_DECOR * 2, h = layout.height + ARENA_DECOR * 2, m = ARENA_MIST;
   const mist = [
     { x: -w / 2 - m / 2 + 40, y: 0, w: m, len: h + m * 2, angle: 180 },
     { x: w / 2 + m / 2 - 40, y: 0, w: m, len: h + m * 2, angle: 0 },
@@ -369,5 +374,9 @@ export function arenaBoundary(layout, apron = 1600) {
     { x: -w / 2 - o, y: -h / 2 - o - apron, w: w + o * 2, h: apron },
     { x: -w / 2 - o, y: h / 2 + o, w: w + o * 2, h: apron },
   ];
-  return { mist, sea, rim: { x: -w / 2, y: -h / 2, w, h } };
+  return {
+    mist, sea,
+    rim: { x: -layout.width / 2, y: -layout.height / 2, w: layout.width, h: layout.height },
+    ground: { x: -w / 2, y: -h / 2, w, h },
+  };
 }

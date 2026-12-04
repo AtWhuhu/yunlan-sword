@@ -641,15 +641,36 @@ export class BattleLayer {
         c.strokeStyle = '#d0eee355'; c.lineWidth = 3; c.stroke();
       }
     }
-    // Arena cloud boundary: dark rim line, opaque cloud sea outside, soft
-    // mist strips blending the two. Drawn for every terrain, including the
-    // lit jade arena (its shader stops at the same bounds).
+    // Arena boundary: painted ground continues ARENA_DECOR past the collision
+    // box, then soft mist strips fade into a tiled hand-painted cloud sea.
+    // No rim line: the edge reads as clouds, not as a rectangle.
     const edge = S.arenaBoundary(layout);
-    c.fillStyle = '#c6cfe9eb';
-    for (const r of edge.sea) c.rectFill(r.x, r.y, r.w, r.h);
-    c.strokeStyle = '#302b437a'; c.lineWidth = 3;
-    c.rectStroke(edge.rim.x, edge.rim.y, edge.rim.w, edge.rim.h);
+    this.seaSlabs(edge.sea);
     this.mistEdges(edge.mist);
+  }
+  private seaSprites: Sprite[] = [];
+  private seaSlabs(slabs: { x: number; y: number; w: number; h: number }[]) {
+    const cloud = this.assets.cloudSea;
+    ensure(this.seaSprites, slabs.length, () => {
+      const n = this.child(this.groundNode, 'cloud-sea');
+      n.setSiblingIndex(0);
+      return spriteOf(n);
+    });
+    for (let i = 0; i < this.seaSprites.length; i++) {
+      const s = this.seaSprites[i], r = slabs[i];
+      s.node.active = !!r;
+      if (!r) continue;
+      if (cloud?.width) {
+        s.spriteFrame = frameFor(cloud, 0, 0, cloud.width, cloud.height);
+        s.type = Sprite.Type.TILED;
+        s.color = toColor('#ffffff', 1);
+      } else {
+        s.spriteFrame = this.textures.mist.frame;
+        s.color = toColor('#dfe8dc', 0.95);
+      }
+      ui(s.node, r.w, r.h);
+      s.node.setPosition(r.x + r.w / 2, -(r.y + r.h / 2));
+    }
   }
   private mistSprites: Sprite[] = [];
   private mistEdges(edges: { x: number; y: number; w: number; len: number; angle: number }[]) {
@@ -663,7 +684,7 @@ export class BattleLayer {
       s.node.active = !!e;
       if (!e) continue;
       s.spriteFrame = this.textures.mist.frame;
-      s.color = toColor('#c6cfe9', 0.92);
+      s.color = toColor('#e6ede0', 0.94);
       ui(s.node, e.w, e.len);
       s.node.setPosition(e.x, -e.y);
       s.node.angle = e.angle;
