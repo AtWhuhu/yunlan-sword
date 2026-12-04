@@ -253,7 +253,8 @@ export class AdventureScreen {
   // farm
   private farmG: Grp; private setupG: Grp; private runG: Grp;
   private freeBadge: UiSprite | null = null; private freeL!: UiLabel;
-  private frTabs: Tabs;
+  private frMedals: { ring: UiSprite; lb: UiLabel; lock: UiSprite | null; hit: HitArea }[] = [];
+  private frYields: { ic: UiIcon; tx: UiLabel }[] = [];
   private fname: UiLabel; private fhint: UiLabel;
   private cfgB: UiButton[] = []; private cost: UiLabel; private res: UiLabel;
   private rules: UiLabel[] = []; private err: UiLabel[] = [];
@@ -267,8 +268,11 @@ export class AdventureScreen {
   private twFloors: { plate: UiSprite; seal: UiSprite; sealL: UiLabel; chest: UiSprite | null; label: UiLabel; mark: UiLabel; hit: HitArea }[] = [];
   private twUp: UiButton; private twDown: UiButton; private twName: UiLabel;
   private twR: UiLabel[] = []; private twB: UiButton; private twFoot: UiLabel;
+  private twIcons: { bg: UiSprite; ic: UiIcon; tx: UiLabel }[] = [];
+  private twHero: UiSprite | null = null; private twDouble!: UiSprite; private twDoubleL!: UiLabel;
+  private uiRef: any;
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
-    this.bossAssets = assets;
+    this.bossAssets = assets; this.uiRef = ui;
     this.g = grp(parent, 'adventure');
     this.shell = new PanelShell(this.g.root, skin, fonts, assets, true, 167);
     const { spr, ico, lab, hit } = this.g;
@@ -338,7 +342,14 @@ export class AdventureScreen {
       this.freeL = label(S.lab, fonts, 13, '#fff4d6', 'center', true, true); this.freeL.place(360, 278);
       new UiSprite(S.spr, skin.resPill.frame, { sliced: true }).place(30, 362, 214, 32);
       this.fname = label(S.lab, fonts, 16, '#fff4d6', 'left', true, true); this.fname.place(44, 378);
-      this.frTabs = new Tabs(S, skin, fonts, ui, 6, 416);
+      for (let i = 0; i < 6; i++) {
+        const cx = 48 + i * 67, cy = 436;
+        const ring = new UiSprite(S.spr, (skin.hudMedal || skin.circleBtn).frame); ring.place(cx - 24, cy - 24, 48, 48);
+        const lb = label(S.lab, fonts, 12, '#fff4d6', 'center', true, true); lb.place(cx, cy);
+        const lock = skin.hudLock ? new UiSprite(S.spr, skin.hudLock.frame) : null; if (lock) lock.place(cx + 10, cy - 30, 18, 20);
+        const hit = new HitArea(S.hit, ui, `farmRegion${i}`, { x: cx - 30, y: cy - 30, w: 60, h: 60 }, () => {});
+        this.frMedals.push({ ring, lb, lock, hit });
+      }
       this.fhint = label(S.lab, fonts, 12, CM, 'center'); this.fhint.place(216, 466);
       // Three config tokens in one row: budget/free, duration, auto-sell.
       [[24, 'farmBudget', 112], [142, 'farmDuration', 112], [260, 'farmQuality', 148]].forEach(([x, id, w]: any) =>
@@ -347,6 +358,12 @@ export class AdventureScreen {
       this.cost = label(S.lab, fonts, 13, CG, 'left', true); this.cost.place(34, 554);
       this.res = label(S.lab, fonts, 11, CI); this.res.place(34, 574);
       this.rules = [0, 1].map((i) => { const l = label(S.lab, fonts, 11, CM); l.place(34, 574 + i * 17); return l; });
+      for (let k = 0; k < 3; k++) {
+        const x = 30 + k * 128;
+        const ic = new UiIcon(S.ico, skin, assets, 24); ic.node.setPosition(x + 12, -586);
+        const tx = label(S.lab, fonts, 11, CI); tx.place(x + 28, 586);
+        this.frYields.push({ ic, tx });
+      }
       this.err = [0, 1].map((i) => { const l = label(S.lab, fonts, 12, '#b3402c', 'center'); l.place(216, 618 + i * 17); return l; });
       this.onB = new UiButton(S.spr, skin, fonts, 'farmOnline', { x: 24, y: 640, w: 187, h: 50 }, { labelParent: S.lab, hitParent: S.hit });
       this.offB = new UiButton(S.spr, skin, fonts, 'farmOffline', { x: 221, y: 640, w: 187, h: 50 }, { labelParent: S.lab, hitParent: S.hit });
@@ -398,6 +415,17 @@ export class AdventureScreen {
       new UiSprite(s, skin.plate.frame, { sliced: true }).place(18, 630, 396, 100);
       this.twName = label(l, fonts, 16, CI, 'left', true); this.twName.place(34, 654);
       this.twR = [0, 1].map((i) => { const l2 = label(l, fonts, 12, CG); l2.place(34, 680 + i * 20); return l2; });
+      for (let k = 0; k < 4; k++) {
+        const x = 34 + k * 60;
+        const bg = new UiSprite(s, (skin.hudSlot || skin.gemWell).frame, { sliced: true }); bg.place(x, 672, 52, 40);
+        const ic = new UiIcon(i3, skin, assets, 26); ic.node.setPosition(x + 15, -692);
+        const tx = label(l, fonts, 11, '#fff4d6', 'left', true, true); tx.place(x + 29, 692);
+        this.twIcons.push({ bg, ic, tx });
+      }
+      this.twHero = assets?.heroes?.width ? new UiSprite(i3, frameFor(assets.heroes, 0, 0, 256, 320)) : null;
+      if (this.twHero) this.twHero.node.active = false;
+      this.twDouble = new UiSprite(s, (skin.ribbon || skin.resPill).frame, { sliced: true }); this.twDouble.place(250, 626, 160, 30);
+      this.twDoubleL = label(l, fonts, 12, '#c8402c', 'center', true); this.twDoubleL.place(330, 641); this.twDoubleL.set('每日首登双倍');
       this.twB = new UiButton(s, skin, fonts, 'towerStart', { x: 280, y: 650, w: 122, h: 48 }, { labelParent: l, hitParent: h });
       this.twFoot = label(l, fonts, 11, CM, 'center'); this.twFoot.place(216, 742);
       // Locked overlay covers the whole tower until 1-8 is cleared.
@@ -431,7 +459,14 @@ export class AdventureScreen {
         this.rStop.set({ label: r.stopLabel, kind: 'secondary', skin: this.skin }); (this.rStop as any).handler = r.stopTap;
       } else {
         const s = f.setup;
-        this.frTabs.set(s.regions);
+        s.regions.forEach((r: any, i: number) => {
+          const w = this.frMedals[i]; if (!w) return;
+          w.ring.s.spriteFrame = (r.selected ? (this.skin.hudMedalOn || this.skin.circleSelected) : (this.skin.hudMedal || this.skin.circleBtn)).frame;
+          w.ring.tint(r.locked && !r.selected ? '#8f9a95' : '#ffffff');
+          w.lb.set(r.label, r.selected ? '#4a2508' : r.locked ? '#c9d3cd' : '#fff4d6', 1, !r.selected);
+          if (w.lock) w.lock.node.active = !!r.locked;
+          w.hit.action = () => { this.uiRef?.game?.emit?.('uiTab'); r.tap(); };
+        });
         this.fname.set(s.name, '#fff4d6', 1, true); this.fhint.set(s.hint);
         const free = s.budget === '免费巡猎';
         if (this.freeBadge) this.freeBadge.node.active = free;
@@ -441,8 +476,13 @@ export class AdventureScreen {
         });
         (this.cfgB[0] as any).handler = s.budgetTap; (this.cfgB[1] as any).handler = s.secondsTap; (this.cfgB[2] as any).handler = s.qualityTap;
         this.cost.set(s.costs); this.res.set(s.reserve); this.res.node.active = !!s.reserve;
-        const rl = s.reserve ? [] : wrapTokens((s.rules || '').split(''), 364, 11);
+        const ys = s.reserve ? [] : (s.yields || []);
+        const rl = s.reserve || ys.length ? [] : wrapTokens((s.rules || '').split(''), 364, 11);
         this.rules.forEach((l, i) => { l.node.active = !!rl[i]; if (rl[i]) l.set(rl[i]); });
+        this.frYields.forEach((w, k) => {
+          const y = ys[k]; w.ic.node.active = w.tx.node.active = !!y;
+          if (y) { w.ic.set(y.icon, 24, '#ffffff'); w.tx.set(y.text, CI); }
+        });
         const el = s.error ? wrapTokens(s.error.split(''), 376, 12) : [];
         this.err.forEach((l, i) => { l.node.active = !!el[i]; if (el[i]) l.set(el[i]); });
         this.onB.set({ label: '在线挂机', kind: 'primary', disabled: s.disabled, skin: this.skin }); (this.onB as any).handler = s.onlineTap;
@@ -470,8 +510,27 @@ export class AdventureScreen {
       this.twUp.set({ label: '上', kind: 'circle', disabled: !t.canUp, skin: this.skin }); (this.twUp as any).handler = t.up;
       this.twDown.set({ label: '下', kind: 'circle', disabled: !t.canDown, skin: this.skin }); (this.twDown as any).handler = t.down;
       this.twName.set(t.floor);
-      const rl = wrapTokens((t.reward || '').split(''), 236, 12);
+      const icons = t.rewardIcons || [];
+      const rl = icons.length ? [] : wrapTokens((t.reward || '').split(''), 236, 12);
       this.twR.forEach((l, i) => { l.node.active = !!rl[i]; if (rl[i]) l.set(rl[i]); });
+      this.twIcons.forEach((w, k) => {
+        const r = icons[k];
+        w.bg.node.active = w.ic.node.active = w.tx.node.active = !!r;
+        if (!r) return;
+        w.ic.set(r.icon, 26, r.color || '#ffffff');
+        w.tx.set(r.text, '#fff4d6', 1, true);
+      });
+      this.twDouble.node.active = this.twDoubleL.node.active = !!t.doubleToday && !t.locked;
+      const cur = (t.window || []).findIndex((f: any) => f.selected);
+      if (this.twHero) {
+        this.twHero.node.active = cur >= 0 && !t.locked;
+        if (cur >= 0) {
+          const a = this.bossAssets.heroes, hc = t.heroCell || 0;
+          const fr = frameFor(a, (hc % 4) * 256, Math.floor(hc / 4) * 320, 256, 320);
+          if (this.twHero.s.spriteFrame !== fr) this.twHero.s.spriteFrame = fr;
+          this.twHero.place(322, 288 + cur * 64 - 30, 52, 65);
+        }
+      }
       this.twB.set({ label: t.btn.length > 4 ? '重修' : t.btn, kind: 'primary', disabled: locked || !!t.btnDisabled, skin: this.skin });
       (this.twB as any).handler = t.tap;
       this.twFoot.set(t.foot);
@@ -483,8 +542,8 @@ export class AdventureScreen {
       (this.regions[i] as any).handler = r.tap;
     });
     const ri = m.region.index, bf = this.boss && frameFor(this.bossAssets.bosses, (ri % 3) * 320, Math.floor(ri / 3) * 320, 320, 320);
-    // The region boss appears on the summit node (#8), not as a separate portrait.
-    if (this.boss) this.boss.node.active = false;
+    // Region boss breaks out over the map frame's top-right edge (concept banner).
+    if (this.boss && bf) { if (this.boss.s.spriteFrame !== bf) this.boss.s.spriteFrame = bf; this.boss.place(300, 226, 118, 118); this.boss.node.active = true; }
     this.rname.set(m.region.name, m.region.color); this.rsub.set(m.region.subtitle);
     this.rstars.set(`本境 ★ ${m.regionStars}/${m.regionStarMax} · 首领关需 ${m.bossGate} 星`, m.regionStars >= m.bossGate ? CJ : CG);
     m.stages.forEach((st: any, i: number) => {
@@ -945,7 +1004,7 @@ export class CultivationScreen {
     this.rCost = label(lab, fonts, 12, CM); this.rCost.place(44, 420);
     this.rBtn = new UiButton(spr, skin, fonts, 'breakthrough', { x: 258, y: 394, w: 130, h: 40 }, { labelParent: lab, hitParent: hit });
     this.rNote = label(lab, fonts, 11, CM, 'center'); this.rNote.place(216, 464);
-    this.rSwitch = label(lab, fonts, 12, CG, 'center'); this.rSwitch.place(216, 521); this.rSwitch.set('宗门转修 · 装备共用，法诀进度分别保留');
+    this.rSwitch = label(lab, fonts, 12, CG, 'center'); this.rSwitch.place(216, 521); this.rSwitch.set('道途转修 · 装备共用，法诀进度分别保留');
     for (let i = 0; i < 3; i++) {
       const x = 24 + i * 131;
       const bg = new UiSprite(spr, skin.plate.frame, { sliced: true }); bg.place(x, 548, 122, 115);
@@ -1077,7 +1136,7 @@ export class CultivationScreen {
       w.ic.set(s.icon, 34, s.color, s.tier); w.n.set(s.name, s.color); w.c.set(s.cost); w.d.set(s.desc);
       w.seal.set({ label: s.sealLabel, kind: 'secondary', disabled: s.sealDisabled, upgrade: s.sealDot, skin: this.skin });
       (w.seal as any).handler = s.sealTap;
-      w.mats.forEach((l, k) => { const t = s.mats[k]; l.node.active = !!t; if (t) { l.set(t.text, t.short ? CR : CM); l.place(39 + t.col * 88, l.node.position.y * -1); } });
+      w.mats.forEach((l, k) => { const t = s.mats[k]; l.node.active = !!t; if (t) { l.set(t.text, t.short ? CR : CM); l.place(39 + t.col * 136, l.node.position.y * -1); } });
       w.need.set(s.need);
       w.train.set({ label: s.btn, kind: 'primary', disabled: s.disabled, upgrade: s.dot, skin: this.skin });
       (w.train as any).handler = s.tap;

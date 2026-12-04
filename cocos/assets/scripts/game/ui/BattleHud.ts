@@ -361,7 +361,7 @@ class BoonCard {
     if (!data) return;
     this.lens.x = this.lens.y = .5;
     this.body.s.spriteFrame = this.skin[data.fusionReady ? 'cardViolet' : data.element === 'gold' ? 'cardAmber' : 'cardJade'].frame;
-    this.art.set(data.art, data.art === 'sword' ? 164 : 176, '#ffffff');
+    this.art.set(data.art, 108, '#ffffff');
     const jewel = data.fusionReady ? '#edbfff' : data.element === 'gold' ? '#ffcb68' : data.color;
     this.medallion.tint(jewel);
     this.grade.set(data.fusionReady ? '可合道' : data.element === 'gold' ? '通用玉简' : '职业玉简', '#302b43');
@@ -412,10 +412,10 @@ class BoonCard {
     this.well.node.setPosition(-56 - dx * 3, 158 + dy * 3, 2);
     this.halo.place(-66, -144, 132, 132);
     this.halo.node.setPosition(-66 - dx * 9, 144 + dy * 9, 4);
-    const breakout = this.data.art === 'sword' ? 42 : 0;
+    const breakout = 0;
     this.art.node.setPosition(sway * 4 - dx * 16 + (1 - this.i) * 5 + breakout * .33,
       92 + breakout + dy * 16 + Math.cos(time * 1.6 + this.i) * 5 + pick * 12, 25);
-    this.art.node.angle = (this.data.art === 'sword' ? 224 : 0) + sway * 3;
+    this.art.node.angle = sway * 3;
     this.halo.tint(this.data.color, .65);
     for (let k = 0; k < this.sparks.length; k++) {
       const f = (time * .83 + k / this.sparks.length) % 1;
@@ -707,7 +707,7 @@ class PausedOverlay {
 class ResultScreen {
   root: Node; chipL: UiLabel; chipBg: Node; title: UiLabel; region: UiLabel; stats: UiLabel[] = [];
   stars: UiLabel[] = []; starConds: UiLabel[] = []; bestL: UiLabel;
-  lootIcons: { bg: Node; icon: UiIcon; name: UiLabel }[] = [];
+  lootIcons: { bg: Node; icon: UiIcon; name: UiLabel; glow: UiSprite }[] = [];
   next: UiButton; again: UiButton; camp: UiButton;
   best: UiButton; bestDetail: UiLabel; alts: UiButton[] = [];
   retry: UiButton; bag: UiButton; deadCamp: UiButton;
@@ -742,9 +742,15 @@ class ResultScreen {
     for (let i = 0; i < 4; i++) {
       const x = 39 + i * 90;
       const bg = rectNode(this.root, skin, x, 402, 86, 62, '#fbf5e8cc', '#c7a05e99', true);
+      const glow = new UiSprite(bg, skin.circle.frame); glow.place(43 - 30, 23 - 30, 60, 60);
+      if (skin.hudSlot) {
+        (bg.children[0] as any).active = (bg.children[1] as any).active = false;
+        new UiSprite(bg, skin.hudSlot.frame, { sliced: true }).place(0, 0, 86, 62);
+        glow.node.setSiblingIndex(bg.children.length - 1);
+      }
       const icon = new UiIcon(bg, skin, assets, 34); icon.node.setPosition(43, -23);
       const name = new UiLabel(bg, { size: 11, align: 'center', sans: fonts.sans }); name.place(43, 50);
-      bg.active = false; this.lootIcons.push({ bg, icon, name });
+      bg.active = false; this.lootIcons.push({ bg, icon, name, glow });
     }
     for (let i = 0; i < 7; i++) { const l = new UiLabel(this.root, { align: 'center', sans: fonts.sans }); l.node.active = false; this.stats.push(l); }
     this.next = new UiButton(this.root, skin, fonts, 'nextStage', { x: 49, y: 490, w: 334, h: 48 });
@@ -811,8 +817,9 @@ class ResultScreen {
       t.bg.setScale(Math.max(0.01, flip), 1, 1);
       (t.bg.children[0] as any).getComponent(Sprite).color = col(it.color + '24');
       (t.bg.children[1] as any).getComponent(Sprite).color = col(it.color + 'aa');
-      t.icon.set(it.slot, 26, it.color, it.tier);
-      t.name.set(it.name, '#2e231c');
+      t.glow.tint(it.color, 0.42 + 0.12 * Math.sin(visualTime * 3 + i));
+      t.icon.set(it.slot, 34, it.color, it.tier);
+      t.name.set(it.name, skin.hudSlot ? it.color : '#2e231c', 1, !!skin.hudSlot);
     });
     const lines: [string, number, number, string, number?][] = m.won ? [
       [roll(m.time, 0.9), 216, 366, '#2e231c', 13],

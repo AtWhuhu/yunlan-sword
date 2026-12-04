@@ -248,6 +248,7 @@ function farmSection(g, ui) {
   m.setup = {
     regions: REGIONS.map((r, i) => ({
       label: r.name.slice(0, 2), selected: i === region,
+      locked: !p.completed.some((s) => STAGES[s].region === i),
       tap: () => {
         ui.farmRegion = i;
         config.stageId = p.completed.find((s) => STAGES[s].region === i) ?? i * 8;
@@ -266,6 +267,11 @@ function farmSection(g, ui) {
       : "免费入场 · 斩妖即时入账",
     reserve: rules.entry != null ? `整笔预算预留，另保留至少 ${config.reserve} 灵石` : "",
     rules: "普妖3修为、精英40修为，每斩4只额外得1玄铁。仅出售符合品质的新拾取装备。",
+    yields: [
+      { icon: "mind", text: "修为 普妖3 · 精英40" },
+      { icon: "crystal", text: "玄铁 每斩4只+1" },
+      { icon: "coins", text: "灵石 斩妖即得" },
+    ],
     error: quote.error || "",
     onlineTap: () => start("online"), offlineTap: () => start("offline"),
     disabled: !!quote.error,
@@ -337,6 +343,16 @@ function towerSection(g, ui) {
       : rewards || "首通逐层发放修为与玄铁",
     btn: ui.towerFloor <= best ? "重修此层 · 无材料奖励" : "登塔挑战",
     btnDisabled: typeof g.beginTrial !== "function",
+    rewardIcons: ui.towerFloor <= best || !raw ? [] : [
+      { icon: "crystal", text: `+${raw.ore}` },
+      { icon: "mind", text: `+${raw.cultivation}` },
+      { icon: "gem", color: GEM_TYPES[Object.keys(raw.gems || {})[0]?.split(":")[0] || "ruby"]?.color,
+        text: `×${Object.values(raw.gems || {}).reduce((a, b) => a + b, 0)}` },
+      ...(raw.gear ? [{ icon: "weapon", text: "顶阶" }] : []),
+    ],
+    heroCell: (CLASSES.find((c) => c.id === p?.classId) || CLASSES[0]).hero,
+    doubleToday: unlocked && ui.towerFloor === best + 1 && typeof progApi.towerDay === "function" &&
+      (tw.dailyBonusDay ?? null) !== progApi.towerDay(),
     locked: !unlocked,
     lockText: "通关 1-8 首领后开启问剑塔",
     tap: start,

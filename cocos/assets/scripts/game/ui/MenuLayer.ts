@@ -1065,6 +1065,15 @@ export class MenuLayer {
     if (this.cultivation.g.root.active) this.cultivation.update(shell(M2.cultivationModel(g, ui)), ui);
     if (this.pets.g.root.active) this.pets.update(shell(M2.petsModel(g, ui)), ui);
     if (this.gearGuide.g.root.active) this.gearGuide.update(shell(M2.gearGuideModel(g, ui)), ui);
+    // Screens are laid out for an 800-tall surface (content ends near y=750).
+    // On taller phones push each screen down by part of the spare height so the
+    // empty band is shared between the top and the bottom instead of piling up
+    // above the nav bar. Hit-testing follows live node positions.
+    const spare = vh - off - (ui.bottomPad || 0) - 65 - 752;
+    const shift = Math.max(0, Math.round(spare * 0.45));
+    for (const sc of [this.adventure, this.bag, this.vault, this.lootFilter, this.salvage, this.settings, this.help,
+      this.farmResult, this.story, this.forge, this.cultivation, this.pets, this.gearGuide] as any[])
+      if (sc?.g?.root && sc.g.root.position.y !== -shift) sc.g.root.setPosition(0, -shift, 0);
     const page = landingMode ? 'home' : homeMode ? 'adventure' : panel;
     if (page && page !== this.previousPage) {
       const root = this.node.children.find(n => n.active && n.name === page);

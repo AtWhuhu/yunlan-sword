@@ -404,7 +404,7 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
         const burst = 1.82 + t * 0.55;
         solid(prims, 'runeSeal', p.x, p.y, rx * 2.08, ry * 2.08, 0, '#ffffff', fade * 0.84, 'ground');
         solid(prims, 'craterBurst', p.x, p.y, rx * burst, ry * burst, 0, '#ffffff', Math.min(1, fade * 1.1), 'ground');
-        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 42, rx * 2.85, t, 0, f.type === 'judgment' ? '#b97aff' : '#35dcff', 1, true);
+        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 42, rx * 2.85, t, 0, f.type === 'judgment' ? '#b97aff' : '#3fd9a0', 1, true);
         flipbook(prims, 'vfxSkyStrike', p.x, p.y - 42, rx * 2.65, t, 0, '#ffffff', 0.85, false);
         flipbook(prims, 'vfxImpact', p.x, p.y - 4, rx * 2.35, t, 0, f.type === 'judgment' ? '#b06cff' : '#ffbf47', 1, true, ry * 2.35);
         flipbook(prims, 'vfxSparks', p.x, p.y - 22, rx * 2.2, t, 0, '#ffe89c', 0.95, false);
@@ -420,7 +420,7 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       } else {
         shockRing(prims, p.x, p.y, rx, ry, color, '#ffffffcc', 4, fade);
         spellStamp(prims, 3, p.x, p.y, rx * 1.85, ry * 1.85, 0, fade);
-        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 36, rx * 2.6, t, 0, f.type === 'judgment' ? '#c89eff' : '#7ef4ff', 1, false);
+        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 36, rx * 2.6, t, 0, f.type === 'judgment' ? '#c89eff' : '#9ff5cf', 1, false);
         const bw = (f.type === 'judgment' ? 30 : 38) * (1 - t * 0.7);
         skyBeam(prims, p.x, p.y, bw * 2.6, 280, color + '88', '#fff8dc', fade);
         if (f.type === 'meteor') blade(prims, p.x, p.y - 36, 114, Math.PI / 2, fade);
@@ -483,7 +483,7 @@ export function describeFx(g, pos, GROUND, QUALITY, tierOf, W = 432, brightArena
       } else {
         const dropY = p.y - 36 - Math.max(0, 1 - u * 4.5) * 240;
         solid(prims, 'skyPillar', p.x, p.y - 145, 78 * (1 - u * 0.55), 310, 0, '#d8fbff', uf * 0.95);
-        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 38, rx * 2.4, u, 0, '#3be2ff', 1, true);
+        flipbook(prims, 'vfxSkyStrike', p.x, p.y - 38, rx * 2.4, u, 0, '#4fe0aa', 1, true);
         flipbook(prims, 'vfxImpact', p.x, p.y - 4, rx * 2.1, u, 0, '#ffd878', 0.95, true, ry * 2.1);
         blade(prims, p.x, dropY, 124, Math.PI / 2, uf);
       }
