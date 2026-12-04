@@ -1,8 +1,8 @@
 import { multiply, point, rgba } from './transform.js';
 import { Color } from 'cc';
 
-// Path pen that bakes approved path art (three-bridges, spirit boat, escort
-// route) into a single cc.Graphics. Gradients collapse to their middle stop —
+// Path pen that bakes static arena ground art (islands, furnace vents, cloud
+// boundary) into a single cc.Graphics. Gradients collapse to their middle stop —
 // acceptable for static scenery, per the native rewrite rules.
 function toColor(value, fallback = Color.BLACK) {
   try {

@@ -1,161 +1,66 @@
 import { STAGES } from "./content.js";
-import { MAPS, onRoad, segmentDistance } from "./maps.js";
-export const WORLD_LIMIT = 2800;
-export const WORLD_VERSION = 5;
-export const POINTS = [
-  { x: -370, y: 530 },
-  { x: 470, y: -40 },
-  { x: -380, y: -680 },
-];
-export const ESCORT_ROUTE = [
-  { x: -420, y: 450 },
-  { x: 430, y: 100 },
-  { x: -470, y: -200 },
-  { x: 460, y: -520 },
-  { x: -330, y: -850 },
-  { x: 0, y: -1090 },
-];
+import { MAPS, segmentDistance } from "./maps.js";
+export const WORLD_VERSION = 6;
 export function seeded(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
 }
 export const range = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+// Region-themed scenic palettes from cloudwake-props (0..3, 8..12, 14).
+const PALETTES = [
+  [8, 0, 2, 3],
+  [1, 0, 2, 12],
+  [8, 9, 9, 14],
+  [10, 2, 2, 11],
+  [8, 0, 11, 14],
+  [10, 9, 9, 11],
+];
 export function makeWorld(stageId, camp = false) {
   const stage = STAGES[stageId],
-    layout = MAPS[camp ? 0 : stage.region],
+    layout = MAPS[stage.region],
     random = seeded(9283 + stage.region * 1093),
     props = [];
-  const protectedPoints = [
-    layout.spawn,
-    layout.boss,
-    ...layout.points,
-    ...layout.route,
-  ];
-  const propCount = !camp && layout === MAPS[0] ? 0 : 280;
-  for (let i = 0; i < propCount; i++) {
-    const x = (random() - 0.5) * layout.width,
-      y = (random() - 0.5) * layout.height;
-    // A broad winding road remains passable through the entire map.
-    const road = onRoad(layout, x, y, 160);
-    if (
-      !groundExists(layout, x, y) ||
-      road ||
-      protectedPoints.some((p) => range({ x, y }, p) < 165)
-    )
-      continue;
-    const base =
-      random() < 0.68 ? (random() < 0.8 ? (stage.region % 2 ? 0 : 1) : 2) : 3;
-    // Region-themed scenic palettes from cloudwake-props (0..3, 8..12, 14):
-    // preserves exact PRNG draws and collision radii while diversifying region art.
-    const palette = [
-      [8, 0, 2, 3],    // 青崖古庭: spirit blossom, cloud pine, crag, fox statue
-      [1, 0, 2, 12],   // 碧篁幽林: bamboo, cloud pine, crag, lantern shrine
-      [8, 9, 9, 14],   // 霜华废墟: blossom tree, snow crag, snow crag, stone arch
-      [10, 2, 2, 11],  // 赤砂地脉: ember coral, crag, crag, crystal cluster
-      [8, 0, 11, 14],  // 浮岚天阙: blossom tree, cloud pine, crystal cluster, stone arch
-      [10, 9, 9, 11],  // 玄潮归墟: sea coral, tide rock, tide rock, crystal cluster
-    ][camp ? 0 : stage.region] || [0, 1, 2, 3];
-    props.push({
-      id: `p${i}`,
-      x,
-      y,
-      type: palette[base],
-      size: base < 2 ? 130 + random() * 65 : 55 + random() * 45,
-      radius: base < 2 ? 24 : base === 2 ? 27 : 18,
-    });
-  }
-  const objects = [];
-  if (camp) {
-    const sy = layout.spawn.y;
-    objects.push(
-      { id: "spring", type: "spring", x: 0, y: sy - 190, radius: 0 },
-      { id: "forge", type: "forge", x: 170, y: sy - 420, radius: 30 },
-      { id: "portal", type: "portal", x: -100, y: sy - 680, radius: 0 },
-    );
-    return {
-      props: props.filter((p) => p.y < sy - 1020 || Math.abs(p.x) > 390),
-      objects,
-      camp,
-      layout,
-    };
-  }
-  if (["altar", "cache", "rift", "elite"].includes(stage.type)) {
-    const n = stage.target;
-    for (let i = 0; i < n; i++)
-      objects.push({
-        id: `o${i}`,
-        type: stage.type,
-        ...layout.points[i],
-        progress: 0,
-        done: false,
-        activated: false,
-        radius: 0,
+  // 战场只沿边缘放置少量山石装饰，中场空出。
+  if (!camp)
+    for (let i = 0; i < 40 && props.length < 10; i++) {
+      const side = random() < 0.5 ? -1 : 1,
+        x = side * (layout.width / 2 - 40 - random() * 90),
+        y = (random() - 0.5) * (layout.height - 160);
+      if (
+        range({ x, y }, layout.spawn) < 260 ||
+        props.some((p) => range(p, { x, y }) < 150) ||
+        layout.pools?.some((p) => range(p, { x, y }) < (layout.poolRadius || 0) + 60)
+      )
+        continue;
+      const base = random() < 0.6 ? (random() < 0.8 ? (stage.region % 2 ? 0 : 1) : 2) : 3;
+      props.push({
+        id: `p${i}`,
+        x,
+        y,
+        type: (PALETTES[stage.region] || [0, 1, 2, 3])[base],
+        size: base < 2 ? 130 + random() * 65 : 55 + random() * 45,
+        radius: base < 2 ? 24 : base === 2 ? 27 : 18,
       });
-  }
-  if (stage.type === "escort")
-    objects.push({
-      id: "escort",
-      type: "escort",
-      x: layout.spawn.x,
-      y: layout.spawn.y - 110,
-      hp: 1000 + stageId * 30,
-      maxHP: 1000 + stageId * 30,
-      waypoint: 0,
-      radius: 0,
-    });
-  if (stage.type === "vanguard") {
-    const anchor =
-      layout.route.find((pt) => range(layout.spawn, pt) > 180) ||
-      layout.points[0];
-    const dist = Math.max(1, range(layout.spawn, anchor)),
-      step = Math.min(280, dist * 0.72),
-      candidate = {
-        x: layout.spawn.x + ((anchor.x - layout.spawn.x) / dist) * step,
-        y: layout.spawn.y + ((anchor.y - layout.spawn.y) / dist) * step,
-      };
-    const pos = groundExists(layout, candidate.x, candidate.y)
-      ? candidate
-      : anchor;
-    objects.push({
-      id: "vanguard",
-      type: "vanguard",
-      x: pos.x,
-      y: pos.y,
-      waves: 0,
-      activated: false,
-      done: false,
-      radius: 0,
-    });
-  }
-  if (stage.type === "boss")
-    objects.push({
-      id: "bossGate",
-      type: "bossGate",
-      x: layout.boss.x,
-      y: layout.boss.y + 100,
-      done: false,
-      radius: 0,
-    });
-  return { props, objects, camp, layout };
+    }
+  return { props, objects: [], camp, layout };
 }
 export function groundExists(layout, x, y) {
   return (
     Math.abs(x) <= layout.width / 2 &&
     Math.abs(y) <= layout.height / 2 &&
     (!layout.islands ||
-      layout.islands.some((p) => Math.hypot(x - p.x, y - p.y) < p.r - 14) ||
-      onRoad(layout, x, y, 85))
+      layout.islands.some((p) => Math.hypot(x - p.x, y - p.y) < p.r - 14))
   );
 }
 export function terrainAt(world, x, y, time = 0) {
   const layout = world.layout;
-  if (!layout || world.camp || onRoad(layout, x, y, 90)) return "road";
-  if (layout === MAPS[1] && Math.abs(x - Math.sin(y / 500) * 160) < 130)
+  if (!layout || world.camp) return "ground";
+  if (layout === MAPS[1] && Math.abs(x - Math.sin(y / 260) * 150) < 60)
     return "water";
   if (layout === MAPS[2]) return "ice";
-  if (layout.pools?.some((p) => Math.hypot(x - p.x, y - p.y) < 175))
+  if (layout.pools?.some((p) => Math.hypot(x - p.x, y - p.y) < layout.poolRadius))
     return "lava";
-  if (layout === MAPS[5] && time % 24 < 12 && Math.hypot(x, y) < 1720)
+  if (layout.tideRadius && time % 24 < 12 && Math.hypot(x, y) < layout.tideRadius)
     return "water";
   return "ground";
 }

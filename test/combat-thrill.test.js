@@ -13,6 +13,8 @@ function battle(classId = "sword") {
   g.enemies = [];
   g.world.props = [];
   g.spawnClock = Infinity;
+  g.runPlan = null;
+  g.affixClock = Infinity;
   g.entryGrace = 0;
   g.profile.settings.autoSkills = false;
   g.random = () => 0.5;
@@ -54,20 +56,31 @@ test("a rapid clear aggregates damage and deaths, freezes briefly and vacuums dr
   assert.equal(g.hitstop, 0.06);
   const ore = g.profile.ore;
   for (let i = 0; i < 20; i++) g.update(.05);
-  assert.ok(g.profile.ore > ore);
+  assert.equal(g.profile.ore, ore, "run loot waits as a pillar instead of being vacuumed mid-run");
   assert.equal(g.packVacuum, 0);
+  g.burstState.gauge = 100;
+  assert.ok(g.unleash());
+  assert.ok(g.profile.ore > ore, "unleash draws in every pillar");
+  assert.equal(g.drops.length, 0);
 });
 
-test("the hunt commander enters the current fight rather than waiting beyond auto-cast range", () => {
+test("elites enter from the arena edge on the elite-phase schedule and chase immediately", () => {
   const g = battle();
-  g.mission.kills = 28;
+  g.runPlan = { elite: 0, finaleElite: 62 };
+  g.mission.time = 27.9;
   g.updateMission(0.05);
-  const commander = g.enemies.find(e => e.huntCaptain);
-  assert.ok(commander);
-  assert.ok(range(commander, g.player) < 310);
-  assert.equal(commander.maxHP, 900);
+  g.updateRunSpawns(0.05);
+  assert.equal(g.mission.phase, "elite");
+  assert.equal(g.enemies.filter(e => e.elite).length, 0);
+  g.updateMission(0.1);
+  g.updateRunSpawns(0.1);
+  const elite = g.enemies.find(e => e.elite);
+  assert.ok(elite, "first scheduled elite at 28s");
+  assert.equal(elite.aggro, "chase");
+  assert.ok(range(elite, g.player) >= 250);
+  const l = g.world.layout;
+  assert.ok(Math.abs(elite.x) <= l.width / 2 && Math.abs(elite.y) <= l.height / 2);
 });
-
 test("first breakthrough unlocks bounded cascading bursts, even without gear", () => {
   const g = battle();
   let a = mob(g, 0, -25, 1), b = mob(g, 0, -105, 1);
@@ -177,53 +190,42 @@ test("hit knockback, corpse launch, throttled killBurst, deathBurst tagging, and
   processDeathBursts(g);
   assert.ok(g.effects.some(f => f.type === "spin" && f.deathBurst === true));
 
-  // 重新在场上放 >= 8 只活怪并测试站桩不无限刷怪
+  // 竞技场有活怪上限：场上已满时不再刷新
   g.hitstop = 0;
-  for (let i = 0; i < 9; i++) mob(g, 200 + i * 20, -100, 100);
-  // 前面连杀触发过 packClear 顿帧，剩余 hitstop 会整帧吞掉 update，先清掉再测刷怪
-  g.hitstop = 0;
+  g.runPlan = { elite: 9, finaleElite: Infinity };
+  for (let i = 0; i < 40; i++) mob(g, 200 + (i % 10) * 20, -100 - Math.floor(i / 10) * 30, 100);
   g.spawnClock = 0.05;
-  // 死尸每帧会被清出数组，按活怪计数才能反映有没有刷出新怪
   const countBefore = g.enemies.filter(e => e.hp > 0).length;
-  // update clamps dt to 0.05 per frame, so it takes two frames to cross zero
   g.update(0.05);
   g.update(0.05);
   assert.equal(g.enemies.filter(e => e.hp > 0).length, countBefore);
-  assert.ok(g.spawnClock > 2, "stationary player delays normal pack spawn instead of 0.65s rush");
+  assert.ok(g.spawnClock > 2, "a full arena waits for the next pack window");
 });
 
-test("spawn waves escalate density and frequency over in-stage time and spawn in separated clusters", () => {
+test("spawn waves escalate density and frequency through the three phases and arrive from the edges", () => {
   const g = new Game(null, seeded(909));
   g.start();
-  g.enter(1, { freeEntry: true });
+  g.profile.unlocked = 2;
+  g.enter(2, { freeEntry: true });
+  assert.equal(g.stage.type, "hold");
   g.entryGrace = 0;
-  g.hasEngaged = true;
   g.profile.settings.autoSkills = false;
   g.attackClock = Infinity;
-
-  // Early wave (t = 5s) after player moves away from last pack anchor
-  g.enemies = [];
-  g.mission.time = 5;
-  g.lastPackPlayerPos = { x: g.player.x, y: g.player.y + 200 };
-  g.spawnClock = 0;
-  g.update(0.05);
-  const earlyCount = g.enemies.length;
-  const earlyClock = g.spawnClock;
-
-  // Late wave (t = 95s) after player moves again: higher enemy count and faster wave interval
-  g.enemies = [];
-  g.mission.time = 95;
-  g.lastPackPlayerPos = { x: g.player.x, y: g.player.y + 200 };
-  g.spawnClock = 0;
-  g.update(0.05);
-  const lateCount = g.enemies.length;
-  const lateClock = g.spawnClock;
-
-  assert.ok(lateCount > earlyCount, `expected lateCount (${lateCount}) > earlyCount (${earlyCount})`);
-  assert.ok(lateClock < earlyClock, `expected lateClock (${lateClock}) < earlyClock (${earlyClock})`);
-  // All late-wave mobs spawn well beyond close-range ring distance
+  g.runPlan = { elite: 9, finaleElite: Infinity };
+  const wave = (time) => {
+    g.enemies = [];
+    g.mission.time = time;
+    g.mission.phase = time >= 60 ? "finale" : time >= 25 ? "elite" : "vanguard";
+    g.spawnClock = 0;
+    g.updateRunSpawns(0.05);
+    return { count: g.enemies.length, clock: g.spawnClock };
+  };
+  const early = wave(5), late = wave(70);
+  assert.ok(late.count > early.count, `late ${late.count} > early ${early.count}`);
+  assert.ok(late.clock < early.clock, `late ${late.clock} < early ${early.clock}`);
   const avgDist = g.enemies.reduce((s, e) => s + range(e, g.player), 0) / g.enemies.length;
-  assert.ok(avgDist >= 300, `expected clusters farther from player, avgDist=${avgDist.toFixed(1)}`);
+  assert.ok(avgDist >= 300, `expected edge packs, avgDist=${avgDist.toFixed(1)}`);
+  assert.ok(g.enemies.every(e => e.aggro === "chase" && e.arena));
 
   // Opening a menu (uiPaused) clears residual shake immediately
   g.shake = 0.5;
@@ -231,7 +233,6 @@ test("spawn waves escalate density and frequency over in-stage time and spawn in
   g.update(0.05);
   assert.equal(g.shake, 0);
 });
-
 test("skills only damage enemies after physical wave/projectile/blade/chain contact", () => {
   // 1. Cleave projectile hits front row before reaching back row
   const sw = battle("sword");

@@ -1,35 +1,20 @@
-import { releaseReservations, monsterUpkeep } from "./farming.js";
+// farm-hunt online driving: P2 patrols are free, no budget and no elixirs
 import { range } from "./world.js";
 
 export function updateFarming(g, dt) {
   const run = g.farmRun;
   if (!run) return true;
   run.elapsed = Math.min(run.seconds, run.elapsed + dt);
-  releaseReservations(run, g.enemies);
   let reason = g.farmStopReason;
   if (run.elapsed >= run.seconds) reason = "达到时限";
   else if (g.player.hp <= g.stats.hp * 0.25) reason = "气血危险，已撤离";
   else if (g.profile.inventory.length >= 120 && g.profile.vault.length >= 600)
     reason = "行囊与宝库已满";
-  else if (
-    !Object.keys(run.reserved).length &&
-    run.available < monsterUpkeep(g.stage, { elite: run.kills >= run.eliteAt })
-  )
-    reason = "预算不足，已停止";
   if (reason) {
     g.stopFarming(reason);
     return false;
   }
   g.gatherClock = 2;
-  if (
-    g.player.hp < g.stats.hp * 0.55 &&
-    g.profile.potions > 0 &&
-    g.potionCooldown <= 0
-  ) {
-    const before = g.profile.potions;
-    g.usePotion();
-    run.potionsUsed += before - g.profile.potions;
-  }
   g.farmBrain = (g.farmBrain || 0) - dt;
   if (g.farmBrain > 0) return true;
   g.farmBrain = 0.35;

@@ -3,7 +3,6 @@
 import { upgradeAvailability } from "../../../../../../src/upgrade-availability.js";
 import { nextStoryNode } from "../../../../../../src/story.js";
 import { GROUND } from "../../../../../../src/space.js";
-import { battleGearY, battleDockY } from "./layout.js";
 
 export class UiState {
   constructor(game, deps = {}) {
@@ -31,15 +30,13 @@ export class UiState {
   initState() {
     this.panel = null; this.panelStack = []; this.itemId = null; this.dialog = null;
     this.page = 0; this.bagFilter = "all"; this.forgeTab = "forge";
-    this.cultivationTab = "realm"; this.sealPicker = null;
+    this.cultivationTab = "realm"; this.adventureTab = "stages"; this.sealPicker = null;
     this.selectedEquipment = null; this.selectedGem = null;
-    this.selectedRecipe = null; this.lateTab = null; this.trialTab = null;
+    this.selectedRecipe = null;
     this.towerFloor = null;
     this.mapRegion = this.game.profile ? Math.floor(this.game.profile.unlocked / 8) : 0;
     this.keys = new Set();
-    this.battleGearOpen = false; this.battleSkillsOpen = false;
-    this.battleMoreOpen = false;
-    this.worldTouch = null; this.drawerTouch = null;
+    this.worldTouch = null;
     this.bagTouch = null; this.boonTouch = null;
     this.worldPointer = null; this.joystick = null;
     this.recovery = null; this.upgrades = null;
@@ -85,7 +82,6 @@ export class UiState {
     });
   }
   open(panel, { replace = false } = {}) {
-    this.closeBattleDrawer(); this.battleSkillsOpen = false;
     this.panelStack ||= [];
     if (replace) {
       this.panelStack = [];
@@ -99,9 +95,7 @@ export class UiState {
           page: this.page,
           forgeTab: this.forgeTab,
           cultivationTab: this.cultivationTab,
-          growthTab: this.growthTab,
-          lateTab: this.lateTab,
-          collectionTab: this.collectionTab,
+          adventureTab: this.adventureTab,
           bagFilter: this.bagFilter,
         });
       }
@@ -109,7 +103,6 @@ export class UiState {
     this.panel = panel; this.page = 0; this.itemId = null; this.sealPicker = null;
     this.upgrades = null;
     this.game.uiPaused = true; this.releaseInputs();
-    if (panel === "map") this.mapRegion = Math.floor((this.game.profile?.unlocked || 0) / 8);
     if (panel === "story" && this.game.profile) this.storyChapter = nextStoryNode(this.game.profile).region;
     this.game?.emit?.("uiPanel");
   }
@@ -117,7 +110,7 @@ export class UiState {
     this.upgrades = null;
     if (this.dialog) {
       this.dialog = null;
-      this.game.uiPaused = !!(this.panel || this.itemId || this.battleGearOpen || this.battleMoreOpen);
+      this.game.uiPaused = !!(this.panel || this.itemId);
       return;
     }
     if (this.itemId) { this.itemId = null; this.game?.emit?.("uiClick"); return; }
@@ -130,9 +123,7 @@ export class UiState {
       this.page = prev.page ?? 0;
       if (prev.forgeTab !== undefined) this.forgeTab = prev.forgeTab;
       if (prev.cultivationTab !== undefined) this.cultivationTab = prev.cultivationTab;
-      if (prev.growthTab !== undefined) this.growthTab = prev.growthTab;
-      if (prev.lateTab !== undefined) this.lateTab = prev.lateTab;
-      if (prev.collectionTab !== undefined) this.collectionTab = prev.collectionTab;
+      if (prev.adventureTab !== undefined) this.adventureTab = prev.adventureTab;
       if (prev.bagFilter !== undefined) this.bagFilter = prev.bagFilter;
       this.itemId = null; this.sealPicker = null; this.dialog = null;
       this.game.uiPaused = true; this.releaseInputs();
@@ -145,7 +136,6 @@ export class UiState {
     const hadOverlay = !!(this.panel || this.itemId || this.dialog);
     if (this.panel === "farmingResult" && this.game.profile?.farming.last)
       this.game.profile.farming.last.unread = false;
-    this.battleGearOpen = false; this.battleMoreOpen = false;
     this.panel = null; this.panelStack = []; this.itemId = null; this.sealPicker = null; this.dialog = null;
     this.upgrades = null;
     this.game.uiPaused = false; this.releaseInputs(); this.game.saveNow();
@@ -156,37 +146,19 @@ export class UiState {
     this.game.uiPaused = true; this.releaseInputs();
   }
   confirmRetry(stage, action) {
-    const progress = this.game.keepsCacheProgress(stage.id)
-      ? "已开启的古匣和地上掉落保留，未开启的古匣需重新解封。"
-      : "当前目标进度将重置。";
-    this.confirm("重试本关", `已拾取物品保留。${progress}`, action);
+    this.confirm("重试本关", "本局从头开始，计时与目标进度重置。", action);
   }
   confirmEntry(stage, action, force = false) {
     if (!force && !this.game.profile.completed.includes(stage.id)) { action(); return; }
     this.confirm("再度入境",
-      "已拾取物品保留，当前目标进度重置；首通与主线补给只领一次。", action);
+      "本局从头开始；首通与主线补给只领一次，星级取最高。", action);
   }
   releaseInputs() {
     this.joystick = null; this.worldPointer = null; this.worldTouch = null;
     this.drawerTouch = null; this.bagTouch = null; this.boonTouch = null; this.keys.clear();
     this.game.setMove(0, 0); this.game.moveTarget = null;
   }
-  // battle-view.js closeBattleDrawer + toggle()
-  closeBattleDrawer() {
-    this.battleGearOpen = false; this.battleMoreOpen = false;
-    this.game.uiPaused = !!(this.panel || this.itemId || this.dialog);
-  }
-  toggleDrawer(kind) {
-    const open = kind === "gear" ? this.battleGearOpen : kind === "more" ? this.battleMoreOpen : this.battleSkillsOpen;
-    this.battleGearOpen = false; this.battleMoreOpen = false; this.battleSkillsOpen = false;
-    if (!open) this[kind === "gear" ? "battleGearOpen" : kind === "more" ? "battleMoreOpen" : "battleSkillsOpen"] = true;
-    this.game.uiPaused = !!(this.battleGearOpen || this.battleMoreOpen || this.panel || this.itemId || this.dialog);
-    if (this.game.uiPaused) this.releaseInputs();
-    this.game?.emit?.("uiPanel");
-  }
-  drawerTop() {
-    return this.battleGearOpen ? battleGearY(this) : battleDockY(this) - 362;
-  }
+  // ---------------------------------------------------------------- keys
   key(code, down) {
     this.touch = false;
     if (!down) { this.keys.delete(code); this.keyboardMove(); return; }
@@ -194,11 +166,9 @@ export class UiState {
     this.keys.add(code);
     const g = this.game;
     if (code === "Escape") {
-      if (this.dialog) { this.dialog = null; g.uiPaused = !!(this.panel || this.itemId || this.battleGearOpen || this.battleMoreOpen); }
+      if (this.dialog) { this.dialog = null; g.uiPaused = !!(this.panel || this.itemId); }
       else if (g.boonOffer) return;
       else if (this.itemId || this.sealPicker || this.panel) this.back();
-      else if (this.battleGearOpen || this.battleMoreOpen) this.closeBattleDrawer();
-      else if (this.battleSkillsOpen) this.battleSkillsOpen = false;
       else g.pause();
       return;
     }
@@ -211,7 +181,7 @@ export class UiState {
     }
     if (code === "KeyH") { this.open("help"); return; }
     if (!g.profile || g.mode === "home") return;
-    const shortcuts = { KeyI: "bag", KeyM: "map", KeyC: "cultivation", KeyB: "forge", KeyG: "growth" };
+    const shortcuts = { KeyI: "bag", KeyM: "story", KeyC: "cultivation", KeyB: "forge", KeyG: "pets" };
     if (shortcuts[code]) {
       if (this.panel === shortcuts[code]) this.close(); else this.open(shortcuts[code]);
       return;
@@ -221,8 +191,6 @@ export class UiState {
     if (code === "KeyQ" || code === "Digit1") g.cast(0);
     if (code === "KeyE" || code === "Digit2") g.cast(1);
     if (code === "KeyF" || code === "Digit3") g.cast(2);
-    if (code === "KeyR") g.usePotion();
-    if (code === "KeyT") g.castArtifact();
     this.keyboardMove();
   }
   keyboardMove() {
@@ -240,8 +208,8 @@ export class UiState {
 export const MIRROR_FIELDS = [
   "panel", "itemId", "dialog", "page", "bagFilter", "forgeTab",
   "cultivationTab", "sealPicker", "selectedEquipment", "selectedGem",
-  "selectedRecipe", "mapRegion", "storyChapter", "lateTab", "trialTab",
-  "towerFloor", "battleGearOpen", "battleMoreOpen", "battleSkillsOpen",
+  "selectedRecipe", "mapRegion", "storyChapter", "adventureTab",
+  "towerFloor", "talentSlot",
   "salvageTier",
 ];
 export function createMirror() {

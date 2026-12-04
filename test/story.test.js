@@ -47,7 +47,7 @@ test("six original chapters use eighteen sequential milestones and do not award 
   for (const node of STORY_NODES)
     assert.ok(claimStory(restored, node.id).error);
   assert.equal(JSON.stringify(restored), before);
-});test("growth import and action IDs cannot select inherited pets or artifacts", () => {
+});test("growth import and action IDs cannot select inherited pets", () => {
   const g = new Game(null, seeded(86));
   g.start();
   g.profile.completed = Array.from({ length: 8 }, (_, i) => i);
@@ -56,10 +56,22 @@ test("six original chapters use eighteen sequential milestones and do not award 
   p.growth.artifact = "__proto__";
   p.growth.storyClaims = [["story-0-0"], "story-0-0", "story-0-0", null];
   const checked = cleanProfile(p);
-  assert.equal(checked.growth.pet, null);
-  assert.equal(checked.growth.artifact, null);
+  // stage 2 sits inside completed so cleaning auto-grants ember; the polluted
+  // "constructor" string must never survive as the selected pet.
+  assert.equal(checked.growth.pet, "ember");
+  assert.ok(!("artifact" in checked.growth), "artifacts removed in v4");
   assert.deepEqual(checked.growth.storyClaims, ["story-0-0"]);
+  const early = JSON.parse(JSON.stringify(g.profile));
+  early.completed = [];
+  early.growth.pet = "constructor";
+  assert.equal(cleanProfile(early).growth.pet, null);
   assert.ok(g.grow("petLevel", "constructor").error);
-  assert.ok(g.grow("artifactLevel", "__proto__").error);
+});test("story rewards use only coins, ore, cultivation and gems in v4", () => {
+  const banned = ["essence", "eggs", "petSigils", "artifactDust", "petFood"];
+  for (const node of STORY_NODES)
+    for (const key of Object.keys(node.reward))
+      assert.ok(!banned.includes(key), `${node.id} rewards banned key ${key}`);
+  const step1 = STORY_NODES.find((n) => n.step === 1);
+  assert.ok(step1.reward.coins > 0 && step1.reward.cultivation > 0);
 });
 

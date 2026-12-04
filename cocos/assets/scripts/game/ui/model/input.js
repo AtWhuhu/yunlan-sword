@@ -1,7 +1,10 @@
 // cc-free pointer routing: a faithful port of render.js pointerDown/Move/Up/
-// Cancel. Touches that miss every UI hotspot fall through to world movement.
+// Cancel. Touches that miss every UI hotspot fall through to world movement;
+// hotspots without an action (dead badges) must NOT swallow the touch, or
+// drag-steering dead-zones appear under the quest card / minimap.
 import { bagPages, BAG_GRID_TOP, BAG_GRID_BOTTOM } from "./menus.js";
 import { boonDraftActive } from "./hud.js";
+import { unproject } from "../../../../../../src/space.js";
 
 const DRAG_START_RADIUS = 4, DRAG_STEER_RADIUS = 6;
 
@@ -17,14 +20,11 @@ export function pointerDown(v, id, x, y) {
     if (!v.bagTouch) v.bagTouch = { id, x, y, dx: 0, dy: 0, action: hit?.action };
     return;
   }
-  if ((v.battleGearOpen || v.battleMoreOpen) && !v.panel && !v.dialog && !v.itemId && !v.game.boonOffer) {
-    const top = v.drawerTop();
-    if (y < top && !hit) { v.closeBattleDrawer(); return; }
-    if (hit?.id === "battleDockShield" || hit?.id === "battleMoreShield") v.drawerTouch = { id, y };
-  }
   // Consumed by a registered UI hotspot: dispatch the widget action here
   // (legacy render.js click semantics; one dispatch path for touch + mouse).
-  if (hit) { if (hit.action) hit.action(); return; }
+  // Action-less hotspots fall through to world movement instead of eating
+  // the touch — otherwise inert badges create invisible dead zones.
+  if (hit?.action) { hit.action(); return; }
   if (!v.game.active || v.game.inCamp || v.panel || v.dialog || v.itemId) return;
   if (v.worldTouch) return;
   v.worldTouch = { id, x, y, dragged: false };
@@ -43,9 +43,6 @@ export function pointerMove(v, id, x, y) {
     v.bagTouch.dx = x - v.bagTouch.x;
     v.bagTouch.dy = y - v.bagTouch.y;
     return;
-  }
-  if (v.drawerTouch?.id === id && y - v.drawerTouch.y > 36) {
-    v.drawerTouch = null; v.closeBattleDrawer(); return;
   }
   if (v.worldTouch?.id === id && v.game.active) {
     const t = v.worldTouch, dx = x - t.x, dy = y - t.y;
@@ -87,10 +84,16 @@ export function pointerUp(v, id) {
     else if (Math.hypot(dx, dy) < 10) action?.();
     return;
   }
-  if (v.drawerTouch?.id === id) v.drawerTouch = null;
   if (v.worldTouch?.id === id) {
+    const t = v.worldTouch;
     v.worldTouch = null;
     v.game.setMove(0, 0);
+    // Tap (undragged touch) on empty ground sets a move target — the lead
+    // bug report: pointerUp only cleared steering, taps never moved.
+    if (!t.dragged && typeof v.game.moveTo === "function" && v.game.camera) {
+      const w = unproject(t.x, t.y, { x: v.game.camera.x, y: v.game.camera.y });
+      v.game.moveTo(w.x, w.y);
+    }
   }
   if (v.worldPointer === id) v.worldPointer = null;
 }
@@ -100,5 +103,4 @@ export function pointerCancel(v, id) {
   if (v.worldTouch?.id === id) {
     v.worldTouch = null; v.game.setMove(0, 0); v.game.moveTarget = null;
   }
-  if (v.drawerTouch?.id === id) v.drawerTouch = null;
 }

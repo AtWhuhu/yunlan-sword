@@ -2,6 +2,8 @@ import { range } from "./world.js";
 
 export function awarenessRanges(enemy) {
   if (enemy.trial) return { detect: 1600, leash: 2000, roam: 0 };
+  // 战场妖灵全程追击，不回巢。
+  if (enemy.arena && !enemy.guardFor) return { detect: 2400, leash: 4000, roam: 0 };
   if (enemy.boss) return { detect: 450, leash: 800, roam: 18 };
   if (enemy.guardFor || enemy.goalId)
     return { detect: enemy.elite ? 310 : 220, leash: 260, roam: 24 };

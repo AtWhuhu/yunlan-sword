@@ -80,7 +80,8 @@ test("unleash refuses below 100, then blasts: hitstop, damage, cleared shots and
   assert.equal(g.unleash(), false, "below full gauge");
   g.burstState.gauge = BURST_MAX;
   const near = g.spawn({ x: p.x + 80, y: p.y });
-  const far = g.spawn({ x: p.x + UNLEASH_RADIUS + 320, y: p.y });
+  const far = g.spawn({ x: 0, y: -g.world.layout.height / 2 + 30 });
+  assert.ok(Math.hypot(far.x - p.x, far.y - p.y) > UNLEASH_RADIUS + far.radius);
   const nearHp = near.hp,
     farHp = far.hp;
   g.projectiles.push({
@@ -230,14 +231,14 @@ test("camp and farming runs have no burst state and unleash refuses", () => {
   assert.equal(farm.unleash(), false);
 });
 
-test("checkpoint round-trip preserves burst gauge only", () => {
+test("burst gauge belongs to one run and does not survive a reload", () => {
   const g = game("sword");
   sterile(g);
   g.burstState.gauge = 63.5;
-  g.burstState.active = 2;
-  const saved = g.toSave();
-  const again = new Game(saved, seeded(391));
+  const again = new Game(g.toSave(), seeded(391));
   again.start();
-  assert.equal(again.burstState.gauge, 63.5);
-  assert.equal(again.burstState.active, 0, "active burst does not persist");
+  assert.equal(again.inCamp, true);
+  assert.equal(again.burstState, null);
+  assert.ok(again.enter(1));
+  assert.equal(again.burstState.gauge, 0);
 });

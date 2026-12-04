@@ -36,10 +36,14 @@ test("automatic spear thrust never displaces or cancels a held movement input",(
   const before={x:g.player.x,y:g.player.y},move={...g.move};g.autoSkills();
   assert.deepEqual({x:g.player.x,y:g.player.y},before);assert.deepEqual(g.move,move);assert.ok(g.cooldowns[0]>0);
 });
-test("automatic artifact waits for combat and shares the manual/automatic preference",()=>{
-  const g=setup();g.profile.completed=Array.from({length:6},(_,i)=>i);g.profile.growth.artifact="seal";
-  g.profile.growth.artifacts.seal={level:3};g.autoSkills();assert.equal(g.artifactCooldown,0);
-  target(g);g.autoSkills();assert.ok(g.artifactCooldown>0);
-  assert.ok(g.projectiles.some(p=>p.tier===3));
-  g.artifactCooldown=0;g.profile.settings.autoSkills=false;g.autoSkills();assert.equal(g.artifactCooldown,0);
+test("golden core bolt fires on its own clock at realm 2+ regardless of auto-skills",()=>{
+  const g=setup();g.profile.realm=2;target(g);
+  assert.equal(typeof g.artifactCooldown,"undefined","artifact system removed in P2");
+  const before=g.projectiles.length;
+  g.updateGrowthClock=0;
+  for(let n=0;n<40&&g.projectiles.length===before;n++)g.update(0.1);
+  assert.ok(g.projectiles.some(p=>p.skill==="golden_core"),"tracking bolt launched");
+  const low=setup();low.profile.realm=1;target(low);
+  for(let n=0;n<40;n++)low.update(0.1);
+  assert.ok(!low.projectiles.some(p=>p.skill==="golden_core"),"no bolt before 结丹");
 });

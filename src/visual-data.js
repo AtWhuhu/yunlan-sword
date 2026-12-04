@@ -1,8 +1,7 @@
 // Pure visual-selection helpers used by the native renderer. Extracted from the
 // deleted Canvas painters (scene.js, skill-art.js, flight-art.js,
 // portrait-motion.js); no drawing happens here.
-import { FLIGHTS } from "./late-content.js";
-import { progressionUnlocked } from "./progression.js";
+// 存档 v4：飞剑乘行已移除（mountedFlight 与 FLIGHTS 一并去除）。
 
 // Region -> [normal skins x4, elite] indices into the actors atlas.
 const REGION_ACTORS = [
@@ -26,16 +25,6 @@ export function castLift(time, cast) {
 
 export function swordSpriteRotation(heading) {
   return heading - (3 * Math.PI) / 4;
-}
-
-export function mountedFlight(p) {
-  const q = p.progression;
-  return q?.riding &&
-    q.flight &&
-    q.flights[q.flight] &&
-    progressionUnlocked(p, "flight")
-    ? FLIGHTS[q.flight]
-    : null;
 }
 
 // Portrait idle deformation: the original pixels are the only texture; the face

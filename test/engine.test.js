@@ -9,7 +9,6 @@ import {
   breakthrough,
   trainSkill,
   skillCost,
-  claimAchievement,
 } from "../src/profile.js";
 import {
   makeItem,
@@ -25,12 +24,13 @@ import {
   mergeGem,
   salvageEquipment,
 } from "../src/equipment.js";
-import { seeded, WORLD_LIMIT, canStand } from "../src/world.js";
+import { seeded, canStand } from "../src/world.js";
 import { drawOffer, boonEffects } from "../src/boons.js";
 import { project, unproject } from "../src/space.js";
 const game = (role = "sword", stage = 0) => {
   const p = newProfile(role, seeded(91));
   p.unlocked = stage;
+  for (let i = 0; i < stage; i++) p.stars[i] = 3;
   const g = new Game(p, seeded(391));
   g.start();
   if (stage) g.enter(stage);
@@ -43,7 +43,12 @@ function sterile(g) {
   g.enemies = [];
   g.spawnClock = Infinity;
   g.attackClock = Infinity;
+  g.runPlan = null;
+  g.affixClock = Infinity;
 }
+const starred = (p, upTo) => {
+  for (let i = 0; i < upTo; i++) p.stars[i] = 3;
+};
 
 test("new profiles, legacy saves and malformed data have bounded finite values", () => {
   assert.equal(cleanProfile({ best: 99, runs: 4 }), null);
@@ -97,84 +102,97 @@ test("manual movement moves the player and camera, respects props and map bounda
   tick(g, 1);
   assert.ok(g.player.y > before - 20, "a solid prop stops movement");
   g.world.props = [];
-  g.player.x = WORLD_LIMIT - 2;
+  const edge = g.world.layout.width / 2;
+  g.player.x = edge - 2;
   g.setMove(1, 0);
   tick(g, 2);
-  assert.ok(g.player.x <= WORLD_LIMIT);
-  assert.equal(canStand(g.world, WORLD_LIMIT + 1, 0), false);
+  assert.ok(g.player.x <= edge);
+  assert.equal(canStand(g.world, edge + 1, 0), false);
 });
-test("there is no sixty-second ending or automatic kill-based level-up", () => {
+test("an unfinished clear run times out at ninety seconds without any kill-based level-up", () => {
   const g = game();
   sterile(g);
   const realm = g.profile.realm;
-  tick(g, 120);
+  const play = (seconds) => {
+    for (let i = 0; i < seconds * 20; i++) {
+      if (g.boonOffer) g.chooseBoon(0);
+      g.update(0.05);
+    }
+  };
+  play(61);
   assert.equal(g.mode, "playing");
-  assert.ok(g.mission.time > 119);
-  assert.equal(g.profile.realm, realm);
+  assert.equal(g.runBoons.offers, 2, "two guaranteed boon offers by the finale");
   g.profile.stats.kills = 99999;
   g.profile.cultivation = 99999;
-  tick(g, 1);
+  play(34);
+  assert.equal(g.mode, "dead");
+  assert.equal(g.mission.failReason, "timeout");
+  assert.ok(g.mission.clock >= 90 && g.mission.clock < 90.2);
   assert.equal(g.profile.realm, realm);
 });
 test("menus and manual pause freeze combat, movement, stamina and mission clocks", () => {
   const g = game();
   g.setMove(1, 0);
   g.uiPaused = true;
-  const state = JSON.stringify(g.checkpoint());
+  const snap = () => JSON.stringify({ p: g.player, m: g.mission, e: g.enemies.map((e) => [e.x, e.y, e.hp]) });
+  const state = snap();
   tick(g, 5);
-  assert.equal(JSON.stringify(g.checkpoint()), state);
+  assert.equal(snap(), state);
   g.uiPaused = false;
   g.pause();
-  const at = g.mission.time;
+  const at = g.mission.clock;
   tick(g, 3);
-  assert.equal(g.mission.time, at);
+  assert.equal(g.mission.clock, at);
   g.pause();
   tick(g, 0.3);
-  assert.ok(g.mission.time > at);
+  assert.ok(g.mission.clock > at);
 });
-test("probability loot remains on the ground until approached, then is consumed exactly once", () => {
+test("run loot stays on the ground as a light pillar until the run ends, then is consumed exactly once", () => {
   const g = game();
   sterile(g);
   const count = g.profile.inventory.length;
   const item = makeItem(g.profile, seeded(99), 0, { tier: 2, slot: "weapon" });
-  g.drop(200, 500, "item", { item });
+  g.drop(g.player.x, g.player.y, "item", { item });
   const drop = g.drops[0];
-  drop.age = 1;
-  g.collectNearby();
+  tick(g, 1);
+  assert.equal(g.drops[0], drop, "walking over a pillar does not pick it up mid-run");
   assert.equal(g.profile.inventory.length, count);
-  g.player.x = 200;
-  g.player.y = 500;
-  g.collectNearby();
-  assert.equal(g.profile.inventory.length, count + 1);
+  g.mission.kills = g.stage.target;
+  g.updateMission(0.05);
+  assert.equal(g.mode, "victory");
+  assert.equal(g.drops.length, 0);
+  assert.ok(g.profile.inventory.some((i) => i.uid === item.uid));
   assert.equal(g.pickup(drop), false);
-  assert.equal(g.profile.stats.loot, 1);
+  assert.ok(g.mission.loot.items.some((i) => i.name === item.name));
   const tiers = new Set();
   let itemDrops = 0;
+  const h = game();
+  sterile(h);
   for (let i = 0; i < 1000; i++) {
-    const e = g.spawn({ x: 0, y: 0 });
-    g.kill(e);
-    g.enemies = [];
-    const items = g.drops.filter((d) => d.kind === "item");
+    const e = h.spawn({ x: 0, y: 0 });
+    h.kill(e);
+    h.enemies = [];
+    const items = h.drops.filter((d) => d.kind === "item" && !d.starterWeapon);
     itemDrops += items.length;
     for (const d of items) tiers.add(d.item.tier);
-    g.drops = [];
+    h.drops = [];
   }
   assert.ok(itemDrops >= 55 && itemDrops <= 120,`8.5% normal drop table: ${itemDrops}/1000`);
   assert.ok(tiers.size >= 2);
 });
-test("a full bag and full vault do not destroy a ground item", () => {
+test("a full bag auto-salvages new loot into ore and coins instead of leaving it on the ground", () => {
   const g = game();
   while (g.profile.inventory.length < 120)
     g.profile.inventory.push(makeItem(g.profile, seeded(g.profile.seq + 9)));
-  while (g.profile.vault.length < 600)
-    g.profile.vault.push(makeItem(g.profile, g.random));
-  g.drop(g.player.x, g.player.y, "item", {
-    item: makeItem(g.profile, seeded(2)),
-  });
-  const d = g.drops[0];
-  assert.equal(g.pickup(d), false);
-  assert.equal(g.drops[0], d);
+  const item = makeItem(g.profile, seeded(2));
+  g.drop(g.player.x, g.player.y, "item", { item });
+  const { ore, coins } = g.profile;
+  assert.equal(g.pickup(g.drops[0]), true);
+  assert.equal(g.drops.length, 0);
   assert.equal(g.profile.inventory.length, 120);
+  assert.equal(g.profile.ore, ore + 2 + item.tier * 3);
+  assert.equal(g.profile.coins, coins + 7 + item.level * 2);
+  assert.equal(g.mission.loot.salvaged.ore, 2 + item.tier * 3);
 });
 test("all three classes get one blue opening weapon even with no random drops", () => {
   for (const [role, suffix, trait] of [
@@ -189,28 +207,22 @@ test("all three classes get one blue opening weapon even with no random drops", 
     kill(g);
     kill(g);
     assert.equal(g.drops.filter((d) => d.kind === "item").length, 0);
-    const resumed = new Game(g.toSave(), g.random);
-    resumed.start();
-    kill(resumed);
-    const [blue] = resumed.drops.filter((d) => d.kind === "item");
+    kill(g);
+    const [blue] = g.drops.filter((d) => d.kind === "item");
     assert.equal(blue.item.tier, 1);
     assert.equal(blue.item.slot, "weapon");
     assert.ok(blue.item.name.endsWith(suffix));
     assert.equal(blue.item.trait, trait);
-    const reloaded = new Game(resumed.toSave(), g.random);
-    reloaded.start();
-    const drop = reloaded.drops.find((d) => d.kind === "item");
-    assert.equal(drop.item.uid, blue.item.uid);
-    assert.ok(reloaded.pickup(drop));
-    const offer = reloaded.quickEquipOffer();
+    assert.ok(g.pickup(blue), "the opening weapon ignores the salvage floor");
+    const offer = g.quickEquipOffer();
     assert.equal(offer.item.uid, blue.item.uid);
     assert.ok(offer.gain > 0);
-    const before = reloaded.stats.power;
-    assert.ok(reloaded.quickEquip(blue.item.uid));
-    assert.equal(reloaded.profile.equipped.weapon, blue.item.uid);
-    assert.equal(reloaded.stats.power - before, offer.gain);
-    assert.equal(reloaded.quickEquipOffer(), null);
-    const again = new Game(reloaded.toSave(), g.random);
+    const before = g.stats.power;
+    assert.ok(g.quickEquip(blue.item.uid));
+    assert.equal(g.profile.equipped.weapon, blue.item.uid);
+    assert.equal(g.stats.power - before, offer.gain);
+    assert.equal(g.quickEquipOffer(), null);
+    const again = new Game(g.toSave(), g.random);
     again.start();
     again.enter(0);
     for (let i = 0; i < 4; i++) kill(again);
@@ -264,25 +276,22 @@ test("one-touch equip swaps a forged low-level weapon for a stronger higher-qual
   assert.deepEqual(higherQuality.gems, ["ruby:3", "moon:1"]);
   assert.deepEqual(worn.gems, []);
 });
-test("one-touch equip takes two set pieces together when only the pair raises power", () => {
+test("one-touch equip swaps only strictly stronger pieces per slot in v4", () => {
   const g = game(), p = g.profile;
-  p.completed = [14];
   p.realm = 1;
-  const pieces = ["weapon", "ring"].map((slot) => {
-    const worn = makeItem(p, g.random, 0, { tier: 2, level: 20, slot });
-    const set = makeItem(p, g.random, 0, { tier: 2, level: 19, slot });
-    worn.setId = null;
-    set.setId = "night";
-    worn.affixes = set.affixes = [];
-    p.inventory.push(worn, set);
-    g.equip(worn.uid);
-    return set;
-  });
-  for (const set of pieces) assert.ok(g.equipmentGain(set) <= 0);
+  const better = makeItem(p, g.random, 0, { tier: 2, level: 30, slot: "weapon" }),
+    worse = makeItem(p, g.random, 0, { tier: 0, level: 1, slot: "ring" }),
+    wornW = makeItem(p, g.random, 0, { tier: 2, level: 5, slot: "weapon" }),
+    wornR = makeItem(p, g.random, 0, { tier: 2, level: 20, slot: "ring" });
+  p.inventory.push(better, worse, wornW, wornR);
+  g.equip(wornW.uid);
+  g.equip(wornR.uid);
   const before = g.stats.power;
-  assert.equal(g.equipBest(), 2);
-  assert.equal(p.equipped.weapon, pieces[0].uid);
-  assert.equal(p.equipped.ring, pieces[1].uid);
+  assert.ok(g.equipmentGain(better) > 0);
+  assert.ok(g.equipmentGain(worse) <= 0);
+  assert.equal(g.equipBest(), 1, "only the stronger weapon swaps");
+  assert.equal(p.equipped.weapon, better.uid);
+  assert.equal(p.equipped.ring, wornR.uid);
   assert.ok(g.stats.power > before);
 });
 test("gems that do not fit the new piece go back to the pouch", () => {
@@ -430,20 +439,18 @@ test("breakthrough and skill training are explicit transactions with realm gates
   assert.ok(breakthrough(p).error);
   assert.equal(JSON.stringify(p), before);
   const cost = realmCost(p);
+  assert.ok(!("essence" in cost), "essence no longer gates breakthroughs in v4");
   p.cultivation = cost.cultivation;
   p.coins = cost.coins;
-  p.essence = cost.essence;
   assert.equal(breakthrough(p).realm, 1);
   assert.equal(p.cultivation, 0);
   assert.equal(p.coins, 0);
-  assert.equal(p.essence, 0);
+  assert.equal(p.growth.talents.length, 1, "first breakthrough opens one talent slot");
   assert.ok(characterStats(p).hp > stats.hp);
   const train = skillCost(p, 2);
   p.cultivation = train.cultivation;
   p.coins = train.coins;
-  p.essence = 1;
   assert.equal(trainSkill(p, 2).level, 1);
-  assert.equal(p.essence, 0);
   assert.ok(trainSkill(p, 2).error);
 });
 test("skill training lists only the missing resources and their shortfalls", () => {
@@ -452,12 +459,10 @@ test("skill training lists only the missing resources and their shortfalls", () 
   const cost = skillCost(p, 2);
   p.cultivation = cost.cultivation - 47;
   p.coins = cost.coins;
-  p.essence = 0;
   const before = JSON.stringify(p);
-  assert.deepEqual(trainSkill(p, 2), { error: "尚需：修为 47 · 灵脉核心 1" });
+  assert.deepEqual(trainSkill(p, 2), { error: "尚需：修为 47" });
   assert.equal(JSON.stringify(p), before);
   p.cultivation = cost.cultivation;
-  p.essence = cost.essence;
   p.coins = cost.coins - 7;
   assert.deepEqual(trainSkill(p, 2), { error: "尚需：灵石 7" });
 });
@@ -491,11 +496,8 @@ test("dodge and healing consume resources, and attacks cannot hurt during invuln
   tick(g, 0.6);
   g.hurt(100);
   assert.ok(g.player.hp < hp);
-  const potions = g.profile.potions;
-  assert.equal(g.usePotion(), true);
-  assert.equal(g.profile.potions, potions - 1);
-  assert.equal(g.usePotion(), false);
-  assert.equal(g.profile.potions, potions - 1);
+  assert.ok(!("potions" in g.profile) || g.usePotion === undefined,
+    "consumable potions removed in P2");
 });
 test("six bosses have different telegraphed patterns and a second phase", () => {
   const signatures = new Set();
@@ -514,110 +516,64 @@ test("six bosses have different telegraphed patterns and a second phase", () => 
   }
   assert.equal(signatures.size, 6);
 });
-test("all 48 stages have reachable objective mechanisms and enforce sequential unlocks", () => {
+test("all 48 stages use the fixed clear/hold/boss layout, can be won and enforce sequential unlocks", () => {
   assert.equal(STAGES.length, 48);
   assert.equal(new Set(STAGES.map((s) => s.region)).size, 6);
-  assert.equal(new Set(STAGES.map((s) => s.type)).size, 6);
+  assert.deepEqual([...new Set(STAGES.map((s) => s.type))].sort(), ["boss", "clear", "hold"]);
   const locked = game();
   assert.equal(locked.enter(1), false);
   for (const stage of STAGES) {
-    const g = game("sword", stage.id);
+    const g = game("sword", 0);
+    g.profile.unlocked = stage.id;
+    starred(g.profile, stage.id);
+    assert.ok(g.enter(stage.id), `${stage.id} enters`);
     sterile(g);
-    if (stage.type === "hunt") {
+    if (stage.type === "clear") {
       g.mission.kills = stage.target;
-      g.mission.commanders = 1 + Math.floor(stage.region / 2);
       g.updateMission(0.05);
     }
-    if (stage.type === "survive") {
+    if (stage.type === "hold") {
       g.mission.time = stage.target;
       g.updateMission(0.05);
     }
     if (stage.type === "boss") {
-      g.player.x = g.world.objects[0].x;
-      g.player.y = g.world.objects[0].y;
+      g.mission.time = 60;
       g.updateMission(0.05);
       const boss = g.enemies.find((e) => e.boss);
       assert.ok(boss);
       g.kill(boss);
       g.updateMission(0.05);
     }
-    if (stage.type === "vanguard") {
-      const o = g.world.objects[0];
-      g.player.x = o.x;
-      g.player.y = o.y;
-      for (let t = 0; t < 20 && !g.mission.finished; t++) {
-        g.updateMission(0.05);
-        for (const e of g.enemies.filter((e) => e.hp > 0)) g.kill(e);
-        g.enemies = [];
-      }
-    }
-    if (stage.type === "altar")
-      for (const o of g.world.objects) {
-        g.player.x = o.x;
-        g.player.y = o.y;
-        for (let t = 0; t < 482; t++) g.updateMission(0.05);
-      }
-    if (["cache", "rift", "elite"].includes(stage.type))
-      for (const o of g.world.objects) {
-        g.player.x = o.x;
-        g.player.y = o.y;
-        for (let t = 0; t < 485; t++) {
-          g.updateMission(0.05);
-          for (const e of g.enemies.filter((e) => e.hp > 0)) g.kill(e);
-          g.enemies = [];
-        }
-      }
-    if (stage.type === "escort") {
-      const o = g.world.objects[0];
-      for (let t = 0; t < 4000 && !g.mission.finished; t++) {
-        g.player.x = o.x;
-        g.player.y = o.y;
-        g.updateMission(0.05);
-      }
-    }
     assert.equal(g.mode, "victory", `${stage.id} ${stage.type} completes`);
-    assert.equal(g.claimVictory(), true);
+    assert.equal(g.mission.claimed, true, "victory settles immediately");
     const after = JSON.stringify(g.profile);
     assert.equal(g.claimVictory(), false);
     assert.equal(JSON.stringify(g.profile), after);
     assert.equal(g.profile.unlocked, Math.min(47, stage.id + 1));
   }
 });
-test("checkpoint restores player, loot and partial objective progress without duplicate rewards", () => {
+test("a reload abandons the unfinished run and returns to camp without duplicate rewards", () => {
   const g = game("spear", 1);
   sterile(g);
-  g.player.x = -370;
-  g.player.y = 530;
-  g.world.objects[0].progress = 10;
-  g.drop(-370, 535, "item", {
+  g.mission.kills = 10;
+  g.drop(g.player.x, g.player.y, "item", {
     item: makeItem(g.profile, seeded(39), 1, { tier: 3 }),
   });
   const saved = JSON.parse(JSON.stringify(g.toSave()));
+  assert.deepEqual(Object.keys(saved.checkpoint).sort(), ["camp", "stageId", "worldVersion"]);
   const restored = new Game(saved, seeded(4));
   restored.start();
   assert.equal(restored.profile.classId, "spear");
-  assert.equal(restored.player.x, -370);
-  assert.equal(restored.world.objects[0].progress, 10);
-  assert.equal(restored.drops.length, 1);
-  assert.equal(restored.drops[0].item.tier, 3);
-  restored.world.objects.forEach((o) => (o.done = true));
-  restored.updateMission(0.05);
-  restored.claimVictory();
-  const claimed = JSON.parse(JSON.stringify(restored.toSave())),
-    again = new Game(claimed);
-  again.start();
-  const coins = again.profile.coins;
-  assert.equal(again.claimVictory(), false);
-  assert.equal(again.profile.coins, coins);
+  assert.equal(restored.inCamp, true);
+  assert.equal(restored.stageId, 1);
+  assert.equal(restored.drops.length, 0);
+  assert.equal(restored.enemies.length, 0);
+  assert.equal(restored.world.objects.length, 0);
+  assert.equal(restored.claimVictory(), false);
 });
-test("achievement rewards cannot be claimed twice and class progress survives a camp switch", () => {
+test("class progress survives a camp switch", () => {
   const g = game();
   const p = g.profile;
-  p.stats.forges = 1;
-  const coins = p.coins;
-  assert.ok(claimAchievement(p, "firstForge").achievement);
-  assert.equal(p.coins, coins + 90);
-  assert.ok(claimAchievement(p, "firstForge").error);
   assert.equal(g.changeClass("spear"), false);
   g.returnCamp();
   p.skillLevels.sword[0] = 3;
@@ -625,12 +581,9 @@ test("achievement rewards cannot be claimed twice and class progress survives a 
   assert.equal(p.skillLevels.sword[0], 3);
   assert.equal(g.profile.classId, "thunder");
 });
-test("import from a paused file picker returns to a usable home and resumes the imported checkpoint", () => {
+test("import from a paused file picker returns to a usable home and resumes at the imported stage", () => {
   const source = game("spear", 2);
-  source.player.x = 470;
-  source.player.y = -40;
   source.profile.completed = [0, 1];
-  source.world.objects[0].done = true;
   const exported = JSON.parse(JSON.stringify(source.toSave()));
   const g = game();
   g.setMove(1, 0);
@@ -647,8 +600,7 @@ test("import from a paused file picker returns to a usable home and resumes the 
   g.start();
   assert.equal(g.active, true);
   assert.equal(g.stageId, 2);
-  assert.equal(g.player.x, 470);
-  assert.equal(g.world.objects[0].done, true);
+  assert.equal(g.inCamp, true);
   const snapshot = () => {
     const saved = JSON.parse(JSON.stringify(g.toSave()));
     delete saved.savedAt;
@@ -786,31 +738,16 @@ test("below-floor loot auto-salvages into ore and coins with a gold float and sa
     g.events.some((e) => e.type === "salvage" && e.x === drop.x && e.y === drop.y),
   );
 });
-test("the treasure cache opens after two guard waves", () => {
-  const g = game("sword", 2);
-  const o = g.world.objects.find((o) => o.type === "cache");
-  Object.assign(g.player, { x: o.x, y: o.y });
-  g.updateMission(0.05);
-  assert.equal(o.activated, true);
-  assert.equal(o.waves, 1);
-  g.updateMission(3.6);
-  assert.equal(o.waves, 2);
-  for (const e of g.enemies.filter((e) => e.goalId === o.id)) g.kill(e);
-  for (let t = 0; t < 40 && !o.done; t++) g.updateMission(0.05);
-  assert.equal(o.done, true);
-});
-
-// Phase 1 batch 2 — 悟道玉简 (boons) engine wiring.
-test("28 normal kills open a boon offer after initial grace and enforce cooldown before next draft", () => {
+test("18 normal kills open a boon offer and cooldown spaces the next draft", () => {
   const g = game("sword", 1);
   sterile(g);
-  for (let i = 0; i < 27; i++) g.kill(g.spawn({ x: 0, y: 0 }));
+  for (let i = 0; i < 17; i++) g.kill(g.spawn({ x: 0, y: 0 }));
   g.boonCooldown = 0;
   g.update(0.05);
   assert.equal(g.boonOffer, null);
   g.kill(g.spawn({ x: 0, y: 0 }));
   g.update(0.05);
-  assert.ok(g.boonOffer, "offer opened at kill 28");
+  assert.ok(g.boonOffer, "offer opened at kill 18");
   assert.equal(g.active, false, "combat pauses while drafting");
   const ids = g.boonOffer.choices.map((c) => c.id);
   assert.equal(new Set(ids).size, ids.length);
@@ -818,7 +755,7 @@ test("28 normal kills open a boon offer after initial grace and enforce cooldown
   assert.equal(g.boonOffer, null);
   assert.equal(g.active, true);
   assert.equal(g.runBoons.offers, 1);
-  // Even if another offer is queued immediately, cooldown prevents back-to-back popups.
+  assert.equal(g.boonCooldown, 15);
   g.kill(g.spawn({ boss: true, x: 0, y: 0 }));
   g.update(0.05);
   assert.equal(g.boonOffer, null, "cooldown blocks back-to-back modal");
@@ -826,20 +763,20 @@ test("28 normal kills open a boon offer after initial grace and enforce cooldown
   g.update(0.05);
   assert.ok(g.boonOffer, "queued offer opens once cooldown expires");
 });
-test("boss kills queue boon offers while elites only advance kill progress; camp and farm never do", () => {
+test("every elite and boss kill queues a boon offer; camp and farm never do", () => {
   const g = game("sword", 1);
   sterile(g);
   g.boonCooldown = 0;
   g.kill(g.spawn({ elite: true, x: 0, y: 0 }));
   g.update(0.05);
-  assert.equal(g.boonOffer, null, "single elite does not interrupt immediately");
-  assert.ok(g.runBoons.kills > 1, "elite counts as bonus kills toward threshold");
+  assert.ok(g.boonOffer, "a single elite opens an offer");
+  g.chooseBoon(0);
   g.kill(g.spawn({ boss: true, x: 0, y: 0 }));
-  g.update(0.05);
-  assert.ok(g.boonOffer, "boss kill queues offer");
+  assert.equal(g.runBoons.queue, 1, "boss kill queues offer");
   const camp = game("sword", 0);
   camp.enter(0, { camp: true });
   assert.equal(camp.runBoons, null);
+  assert.equal(camp.enemies.length, 0);
   for (let i = 0; i < 40; i++) camp.kill(camp.spawn({ x: 0, y: 0 }));
   camp.update(0.05);
   assert.equal(camp.boonOffer, null);
@@ -917,29 +854,91 @@ test("drafting both fusion parts emits a fusion event and banner once", () => {
   assert.ok(g.events.some((e) => e.type === "fusion" && e.id === "wanjian"));
   assert.ok(g.fusionBanner?.life > 0);
 });
-test("checkpoint round-trip preserves boon ranks and fusion", () => {
-  const g = game("sword", 1);
+test("realm mutations unlock progressively and shape run mechanics", async () => {
+  const { realmMutations, REALM_MUTATIONS } = await import("../src/engine.js");
+  assert.deepEqual(realmMutations(0), []);
+  assert.deepEqual(realmMutations(1), ["spawn_burst"]);
+  assert.ok(realmMutations(2).includes("golden_core"));
+  assert.ok(realmMutations(3).includes("avatar_extra"));
+  assert.ok(realmMutations(4).includes("free_boon"));
+  assert.ok(realmMutations(5).includes("insight_four"));
+  assert.ok(realmMutations(6).includes("fusion_amp"));
+  assert.ok(realmMutations(7).includes("storm_longer"));
+  assert.equal(REALM_MUTATIONS.length, 7);
+  // free_boon: realm 4+ starts each run already holding one class boon.
+  const low = newProfile("sword", seeded(5));
+  low.realm = 3;
+  const gl = new Game(low, seeded(5));
+  gl.start();
+  assert.equal(Object.keys(gl.runBoons.ranks).length, 0);
+  const high = newProfile("sword", seeded(5));
+  high.realm = 4;
+  const gh = new Game(high, seeded(5));
+  gh.start();
+  const ranks = Object.entries(gh.runBoons.ranks);
+  assert.equal(ranks.length, 1);
+  assert.ok(ranks[0][0].startsWith("sw_"));
+  assert.equal(ranks[0][1], 1);
+  // avatar_extra: burst-time casts queue one echo at reduced damage.
+  const g = game();
   sterile(g);
-  g.runBoons.ranks = { sw_split: 1, sw_orbit: 1 };
-  g.runBoons.fusion = { id: "wanjian", name: "万剑归宗" };
-  g.runBoons.offers = 3;
-  const saved = g.toSave();
-  const again = new Game(saved, seeded(391));
-  again.start();
-  assert.equal(again.runBoons.ranks.sw_split, 1);
-  assert.equal(again.runBoons.ranks.sw_orbit, 1);
-  assert.equal(again.runBoons.fusion.id, "wanjian");
-  assert.equal(again.boonFx.fusion, "wanjian");
+  g.profile.realm = 3;
+  g.profile.skillLevels.sword = [1, 0, 0];
+  assert.ok(g.burstState, "combat runs carry a burst state");
+  g.burstState.active = 1;
+  const e = g.spawn({ x: 0, y: g.player.y - 80 });
+  e.hp = e.maxHP = 1e7;
+  e.speed = 0;
+  g.pendingEchoes = [];
+  assert.equal(g.cast(0), true);
+  assert.equal(g.pendingEchoes.length, 1);
+  assert.equal(g.pendingEchoes[0].delay, 0.22);
+  g.burstState.active = 0;
+  g.cooldowns = [0, 0, 0];
+  g.pendingEchoes = [];
+  g.player.stamina = 200;
+  g.cast(0);
+  assert.equal(g.pendingEchoes.length, 0, "no echo outside 无双");
+  // storm_longer: realm 7 extends 无双 by two seconds.
+  const s = game();
+  sterile(s);
+  s.profile.realm = 7;
+  s.burstState.gauge = s.burstState.max;
+  s.unleash();
+  const base = game();
+  sterile(base);
+  base.profile.realm = 0;
+  base.burstState.gauge = base.burstState.max;
+  base.unleash();
+  assert.ok(Math.abs(s.burstState.active - base.burstState.active - 2) < 1e-9);
 });
-test("a pending boon offer is redrawn after restore", () => {
-  const g = game("sword", 1);
-  sterile(g);
-  g.boonOffer = { choices: [{ id: "sw_split", rank: 1, fusionReady: false }] };
-  const saved = g.toSave();
-  const again = new Game(saved, seeded(391));
-  again.start();
-  assert.equal(again.boonOffer, null);
-  assert.ok(again.runBoons.queue >= 1, "pending offer requeued");
-  again.update(0.05);
-  assert.ok(again.boonOffer, "offer redrawn");
+test("fusion_amp lifts fusion bonus damage at realm 6", () => {
+  const make = (realm) => {
+    const g = game();
+    sterile(g);
+    g.profile.realm = realm;
+    g.runBoons.ranks.sw_split = 1;
+    g.runBoons.ranks.sw_orbit = 1;
+    g.runBoons.fusion = { id: "wanjian", name: "万剑归宗" };
+    g.boonFx = boonEffects(g.runBoons);
+    g.profile.skillLevels.sword = [1, 0, 0];
+    const e = g.spawn({ x: 0, y: g.player.y - 60 });
+    e.hp = e.maxHP = 1e7;
+    e.speed = 0;
+    return g;
+  };
+  const low = make(5), high = make(6);
+  low.cast(0);
+  high.cast(0);
+  // wanjian extra shots: width 20, pierce 3 — distinct from base cleave swords.
+  const lowDmg = Math.max(
+    ...low.projectiles.filter((s) => s.width === 20 && s.pierce === 3).map((s) => s.damage),
+    0,
+  );
+  const highDmg = Math.max(
+    ...high.projectiles.filter((s) => s.width === 20 && s.pierce === 3).map((s) => s.damage),
+    0,
+  );
+  assert.ok(lowDmg > 0 && highDmg > 0, "wanjian extra shots exist");
+  assert.ok(Math.abs(highDmg / lowDmg - 1.3) < 1e-9, `${highDmg} vs ${lowDmg}`);
 });

@@ -96,10 +96,12 @@ test("game enemies idle, chase, disengage and return without attacks or map-wide
   g.world.props = [];
   g.enemies = [];
   g.entryGrace = 0;
-  Object.assign(g.player, { x: 0, y: 900 });
-  const a = g.spawn({ x: 0, y: 500, skin: 0 }),
-    b = g.spawn({ x: 85, y: 500, skin: 0 }),
-    c = g.spawn({ x: 300, y: 500, skin: 0 });
+  Object.assign(g.player, { x: 0, y: 400 });
+  const a = g.spawn({ x: 0, y: 0, skin: 0 }),
+    b = g.spawn({ x: 85, y: 0, skin: 0 }),
+    c = g.spawn({ x: 300, y: 0, skin: 0 });
+  // Leash rules apply to non-arena enemies (farm grounds); arena runs chase everywhere.
+  for (const e of [a, b, c]) e.arena = false;
   for (let n = 0; n < 80; n++) g.updateEnemies(0.05);
   assert.equal(a.aggro, "idle");
   assert.ok(range(a, a.home) <= 40);
@@ -112,9 +114,9 @@ test("game enemies idle, chase, disengage and return without attacks or map-wide
     "idle",
     "assist does not propagate through an entire map",
   );
-  Object.assign(g.player, { x: 0, y: 820 });
+  Object.assign(g.player, { x: 0, y: 320 });
   for (let n = 0; n < 20; n++) g.updateEnemies(0.05);
-  Object.assign(g.player, { x: 0, y: 1040 });
+  Object.assign(g.player, { x: 0, y: 540 });
   g.updateEnemies(0.05);
   assert.equal(a.aggro, "return");
   const hp = a.hp;
@@ -128,6 +130,21 @@ test("game enemies idle, chase, disengage and return without attacks or map-wide
   assert.equal(a.aggro, "idle");
   assert.equal(a.hp, a.maxHP);
   assert.ok(range(a, a.home) < 45);
+});
+
+test("arena run enemies never leash back home across the whole arena", () => {
+  const g = new Game(null, seeded(894));
+  g.start();
+  g.world.props = [];
+  g.enemies = [];
+  g.entryGrace = 0;
+  const l = g.world.layout;
+  Object.assign(g.player, { x: 0, y: l.height / 2 - 60 });
+  const e = g.spawn({ x: 0, y: -l.height / 2 + 60, rush: true });
+  assert.equal(e.arena, true);
+  for (let n = 0; n < 40; n++) g.updateEnemies(0.05);
+  assert.equal(e.aggro, "chase");
+  assert.ok(e.y > -l.height / 2 + 120, "it closes in instead of returning");
 });
 
 test("ambient spawns in all six layouts stay outside the arrival area", () => {
@@ -150,11 +167,11 @@ test("ambient spawns in all six layouts stay outside the arrival area", () => {
   }
 });
 
-test("the grass courtyard has no interior props, and ambient packs have room to read", () => {
+test("arenas keep scenery on the edges, camp has none, and ambient packs have room to read", () => {
   const world = makeWorld(0);
-  assert.deepEqual(world.props, []);
-  assert.ok(makeWorld(0, true).props.length > 0);
-  assert.ok(makeWorld(8).props.length > 0);
+  for (let id = 0; id < 48; id += 8)
+    assert.ok(makeWorld(id).props.every((p) => Math.abs(p.x) >= makeWorld(id).layout.width / 2 - 140));
+  assert.deepEqual(makeWorld(0, true).props, []);
   assert.ok(canStand(world, world.layout.width / 2, 0));
   assert.equal(canStand(world, world.layout.width / 2 + 1, 0), false);
   const g = new Game(null, seeded(650));

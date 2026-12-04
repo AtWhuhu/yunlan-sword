@@ -48,7 +48,8 @@ test("every region has its own unique music track synced to assets and Cocos sou
   g.events = [];
   assert.equal(g.enter(0, { camp: true, freeEntry: true }), true);
   assert.equal(g.events.find((e) => e.type === "scene")?.music, "camp");
-});test("auto skills stagger class casts instead of dumping all three skills on the same frame", () => {
+});
+test("auto skills stagger class casts instead of dumping all three skills on the same frame", () => {
   const g = setupBattle("sword", 0);
   g.profile.skillLevels.sword = [2, 2, 2];
   g.player.x = 0;
@@ -84,6 +85,30 @@ test("every region has its own unique music track synced to assets and Cocos sou
   assert.ok(g.cooldowns[2] > 0);
 });
 
-
-
-
+test("auto hunt walks straight to the nearest enemy in the arena and breaks boss guards first", () => {
+  const g = setupBattle("sword", 0);
+  g.world.props = [];
+  g.spawnClock = Infinity;
+  g.runPlan = null;
+  g.affixClock = Infinity;
+  g.profile.settings.autoHunt = true;
+  g.profile.settings.autoSkills = false;
+  g.attackClock = Infinity;
+  Object.assign(g.player, { x: 0, y: 300 });
+  const near = g.spawn({ x: 0, y: -100 }), far = g.spawn({ x: 300, y: -600 });
+  for (const e of [near, far]) { e.speed = 0; e.damage = 0; }
+  g.autoHunt(0.3);
+  assert.ok(g.moveTarget, "a move order was issued");
+  assert.ok(range(g.moveTarget, near) < range(g.moveTarget, far));
+  assert.equal(g.objective().waypoint, undefined, "no trail markers on the arena");
+  const boss = g.spawn({ boss: true, x: -300, y: 500 });
+  const guard = g.spawn({ elite: true, x: 350, y: 600, guardFor: boss.id });
+  guard.speed = boss.speed = 0;
+  g.autoHuntClock = 0;
+  g.autoHunt(0.3);
+  assert.ok(range(g.moveTarget, guard) < range(g.moveTarget, near));
+  g.enemies = [];
+  g.autoHuntClock = 0;
+  g.autoHunt(0.3);
+  assert.equal(g.moveTarget, null, "auto hunt stops when the arena is empty");
+});

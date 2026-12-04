@@ -1,84 +1,86 @@
-import { DAILY_TRIALS } from "./late-content.js";
-import { progressionUnlocked } from "./progression.js";
+// tower module: per-floor 60 second challenge lifecycle, rewards are
+// arbitrated in progression.js via towerUnlocked/towerFloorCap/claimTowerFloor.
 import { towerFloorCap } from "./progression-caps.js";
-const owns = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-export const trialDay = (now = Date.now()) =>
-  Math.floor((now + 8 * 3600e3) / 86400e3);
-export function trialError(p, kind, id, now = Date.now()) {
-  if (!progressionUnlocked(p, "trials")) return "历练24级开放";
-  if (kind === "tower") {
-    const cap = towerFloorCap(p);
-    if (
-      Number.isInteger(id) &&
-      id > cap &&
-      id <= 30 &&
-      id <= p.progression.tower.best + 1
-    ) {
-      return `当前境引阙塔开放至第 ${cap} 层，开荒后续秘境可继续登塔`;
-    }
-    return Number.isInteger(id) &&
-      id >= 1 &&
-      id <= Math.min(cap, p.progression.tower.best + 1)
-      ? null
-      : "须逐层通关，最高三十层";
-  }
-  if (kind !== "daily" || !owns(DAILY_TRIALS, id)) return "未找到这道秘境";
-  const day = trialDay(now),
-    daily = p.progression.daily;
-  if (day < daily.maxDay) return "时钟早于上次秘境日期，请校准后再来";
-  return daily.claims[day]?.includes(id) ? "此秘境今日已领取，明日再来" : null;
+// namespace import keeps loading safe while p2-meta is mid-rewrite
+import * as progression from "./progression.js";
+
+export const TOWER_LIMIT = 60;
+
+const metaTowerUnlocked =
+  typeof progression.towerUnlocked === "function"
+    ? progression.towerUnlocked
+    : null;
+const metaClaimTowerFloor =
+  typeof progression.claimTowerFloor === "function"
+    ? progression.claimTowerFloor
+    : null;
+
+// fallback rule before p2-meta lands: clearing stage 1-8 opens the tower
+function unlocked(p) {
+  if (typeof metaTowerUnlocked === "function") return metaTowerUnlocked(p);
+  return (p?.completed || []).includes(7);
 }
-function advanceDay(q, day) {
-  if (day > q.maxDay) q.maxDay = day;
-  for (const key of Object.keys(q.claims))
-    if (+key < q.maxDay - 2) delete q.claims[key];
+
+export function towerOpen(p) {
+  return unlocked(p) && towerFloorCap(p) > 0;
 }
+
+export function towerError(p, floor) {
+  if (!unlocked(p)) return "通关 1-8 后开放问剑塔";
+  const cap = towerFloorCap(p);
+  if (cap <= 0) return "开荒碧篁幽林后开放问剑塔";
+  const best = Math.max(0, p?.progression?.tower?.best || 0);
+  if (!Number.isInteger(floor) || floor < 1 || floor > 30)
+    return "须逐层通关，最高三十层";
+  if (floor > cap)
+    return `当前境问剑塔开放至第 ${cap} 层，开荒后续秘境可继续登塔`;
+  return floor <= best + 1 ? null : "须逐层通关，最高三十层";
+}
+
 export function newChallenge(p, kind, id, now = Date.now()) {
-  const error = trialError(p, kind, id, now);
+  if (kind !== "tower") return { error: "问剑塔之外已无秘境" };
+  const error = towerError(p, id);
   if (error) return { error };
   return {
-    kind,
+    kind: "tower",
     id,
-    day: trialDay(now),
+    day: Math.floor((now + 8 * 3600e3) / 86400e3),
     wave: 0,
     clock: 2.5,
+    time: 0,
     finished: false,
+    timeout: false,
     claimed: false,
     rewarded: false,
     returnStage: p.stage || 0,
   };
 }
+
 export function recordChallengeStart(p, c) {
-  if (c.kind === "daily") advanceDay(p.progression.daily, c.day);
+  // daily doubling is judged at settlement time, not at entry
 }
+
 export function cleanChallenge(raw, p) {
-  if (!raw || !progressionUnlocked(p, "trials")) return null;
+  if (!raw || !towerOpen(p)) return null;
   if (
-    raw.kind === "daily"
-      ? !owns(DAILY_TRIALS, raw.id)
-      : raw.kind !== "tower" ||
-        !Number.isInteger(raw.id) ||
-        raw.id < 1 ||
-        raw.id > Math.min(30, p.progression.tower.best + 1)
+    raw.kind !== "tower" ||
+    !Number.isInteger(raw.id) ||
+    raw.id < 1 ||
+    raw.id > Math.min(30, towerFloorCap(p), (p?.progression?.tower?.best || 0) + 1)
   )
     return null;
-  if (
-    !Number.isInteger(raw.day) ||
-    raw.day < 0 ||
-    !Number.isInteger(raw.wave) ||
-    raw.wave < 0 ||
-    raw.wave > 3
-  )
-    return null;
+  if (!Number.isInteger(raw.wave) || raw.wave < 0 || raw.wave > 3) return null;
   return {
-    kind: raw.kind,
+    kind: "tower",
     id: raw.id,
-    day: raw.day,
+    day: Number.isInteger(raw.day) ? Math.max(0, raw.day) : 0,
     wave: raw.wave,
     clock: Number.isFinite(raw.clock)
       ? Math.min(5, Math.max(0, raw.clock))
       : 2.5,
+    time: Number.isFinite(raw.time) ? Math.max(0, raw.time) : 0,
     finished: raw.finished === true,
+    timeout: raw.timeout === true,
     claimed: raw.claimed === true,
     rewarded: raw.rewarded === true,
     returnStage: Number.isInteger(raw.returnStage)
@@ -86,47 +88,46 @@ export function cleanChallenge(raw, p) {
       : 0,
   };
 }
+
 export function challengeName(c) {
-  return c.kind === "daily" ? DAILY_TRIALS[c.id].name : `引阙塔 · 第${c.id}层`;
+  return `问剑塔 · 第${c.id}层`;
 }
-export function trialRewards(c) {
-  return c.kind === "daily"
-    ? { ...DAILY_TRIALS[c.id].rewards, ore: 20, cultivation: 150 }
-    : {
-        feathers: 2 + (c.id % 3),
-        ink: 2 + Math.floor(c.id / 5),
-        setDust: 1 + (c.id % 2),
-        washSand: 2,
-        tokens: 2 + (c.id % 5 === 0 ? 2 : 0),
-        cultivation: 80 + c.id * 15,
-      };
-}
+
+// settlement: claimTowerFloor already credits ore/cultivation/gems, so this
+// layer never double-pays; gear floors are dropped by the engine
 export function claimChallenge(p, c, now = Date.now()) {
-  if (!cleanChallenge(c, p) || !c.finished || c.wave !== 3 || c.claimed)
+  if (!cleanChallenge(c, p) || !c.finished || c.claimed)
     return { error: "试炼未完成或已经结算" };
-  let fresh = false;
-  if (c.kind === "daily") {
-    const d = p.progression.daily,
-      day = trialDay(now);
-    if (day < d.maxDay || c.day > day || c.day < Math.max(day, d.maxDay) - 2)
-      return { error: "试炼日期已过期或时钟有变，请重新入境" };
-    advanceDay(d, day);
-    d.claims[c.day] ||= [];
-    fresh = !d.claims[c.day].includes(c.id);
-    if (fresh) d.claims[c.day].push(c.id);
+  let result;
+  if (typeof metaClaimTowerFloor === "function") {
+    result = metaClaimTowerFloor(p, c.id, now);
   } else {
-    const t = p.progression.tower;
-    fresh = c.id === t.best + 1;
+    const t = p.progression.tower,
+      day = Math.floor((now + 8 * 3600e3) / 86400e3),
+      fresh = c.id === t.best + 1 && !t.claimed.includes(c.id),
+      doubled = t.dailyBonusDay !== day && c.id === t.best + 1;
+    let rewards = {};
     if (fresh) {
+      const rank = Math.min(5, 1 + Math.floor(c.id / 8)),
+        mult = doubled ? 2 : 1;
+      rewards = {
+        ore: (2 + c.id) * mult,
+        cultivation: (80 + c.id * 15) * mult,
+        gems: { [`ruby:${rank}`]: (1 + Math.floor(c.id / 10)) * mult },
+        gear: c.id % 5 === 0,
+      };
+      if (doubled) t.dailyBonusDay = day;
+      p.ore += rewards.ore;
+      p.cultivation += rewards.cultivation;
+      for (const [key, n] of Object.entries(rewards.gems))
+        p.gems[key] = (p.gems[key] || 0) + n;
       t.best = c.id;
       t.claimed.push(c.id);
     }
+    result = { ok: true, fresh, doubled, rewards };
   }
-  const rewards = fresh ? trialRewards(c) : {};
-  for (const [k, n] of Object.entries(rewards))
-    if (k in p.progression) p.progression[k] += n;
-    else p[k] += n;
+  if (result.error) return result;
   c.claimed = true;
-  c.rewarded = fresh;
-  return { ok: true, rewards, practice: !fresh };
+  c.rewarded = !!result.fresh;
+  return { ok: true, ...result };
 }

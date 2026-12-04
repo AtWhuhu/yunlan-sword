@@ -113,11 +113,11 @@ export const STORY_NODES = chapters.flatMap((chapter, region) =>
             gems: [`${colors[region]}:${1 + Math.floor(region / 2)}`, 3],
           }
         : step === 1
-          ? { coins: 220 + region * 140, eggs: 1, petSigils: 8 + region * 4 }
+          ? { coins: 220 + region * 140, cultivation: 260 + region * 120 }
           : {
               coins: 400 + region * 180,
-              essence: 1,
-              artifactDust: 18 + region * 8,
+              cultivation: 420 + region * 160,
+              ore: 18 + region * 8,
             },
   })),
 );
@@ -142,10 +142,7 @@ export function storyRewardText(node) {
   const names = {
     coins: "灵石",
     ore: "玄铁",
-    essence: "核心",
-    eggs: "灵卵",
-    petSigils: "灵契碎片",
-    artifactDust: "器纹砂",
+    cultivation: "修为",
   };
   return Object.entries(node.reward)
     .map(([key, value]) =>
@@ -162,8 +159,7 @@ export function claimStory(p, id) {
   p.growth.storyClaims.push(id);
   for (const [key, value] of Object.entries(node.reward)) {
     if (key === "gems") p.gems[value[0]] = (p.gems[value[0]] || 0) + value[1];
-    else if (["coins", "ore", "essence"].includes(key)) p[key] += value;
-    else p.growth[key] += value;
+    else p[key] += value;
   }
   return { done: true, node };
 }

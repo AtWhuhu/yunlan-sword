@@ -23,13 +23,6 @@ export function skillLights(game, project, qualityColor, width, height, limit) {
     const intent = game.swordIntent;
     add(game.player.x, game.player.y, 16, 64 + 32 * intent, '#ffe297', .28 * intent);
   }
-  if (game.stage.type === 'escort') {
-    const boat = game.world.objects.find(o => o.type === 'escort');
-    if (boat) {
-      const hit = boat.hitFlash > 0;
-      add(boat.x, boat.y, 9, 69, hit ? '#ff9a86' : '#ffd4ac', hit ? .33 : .24, 47);
-    }
-  }
   const spellColor = {
     cleave: '#88ffd4',
     orbit: '#96ffe0',

@@ -27,9 +27,7 @@ export const FORGE_CAPS = Object.freeze([3, 5, 7, 9, 11, 12]);
 export const GEM_RANK_CAPS = Object.freeze([2, 2, 3, 4, 5, 5]);
 export const PET_LEVEL_CAPS = Object.freeze([4, 7, 10, 12, 14, 15]);
 export const PET_STAR_CAPS = Object.freeze([1, 2, 3, 4, 5, 5]);
-export const ARTIFACT_LEVEL_CAPS = Object.freeze([3, 4, 6, 7, 8, 9]);
-export const FLIGHT_LEVEL_CAPS = Object.freeze([0, 3, 5, 7, 9, 10]);
-export const TOWER_FLOOR_CAPS = Object.freeze([0, 0, 10, 18, 25, 30]);
+export const TOWER_FLOOR_CAPS = Object.freeze([0, 5, 10, 18, 25, 30]);
 
 /**
  * 计算玩家当前已开荒到达的最高大境索引（0..5）
@@ -61,11 +59,11 @@ export function realmCap(profile) {
 export function realmUnlockRequirement(targetRealm) {
   const map = {
     2: "需通关青崖古庭（1-8 镇庭墨将）解锁",
-    3: "需通关碧篁幽林（2-8 幽林妖尊）解锁",
-    4: "需通关霜华废墟（3-8 霜华古灵）解锁",
-    5: "需通关赤砂地脉（4-8 赤砂炎君）解锁",
+    3: "需通关碧篁幽林（2-8 千根木魁）解锁",
+    4: "需通关霜华废墟（3-8 霜尾灵狐）解锁",
+    5: "需通关赤砂地脉（4-8 烬甲犀王）解锁",
     6: "需通关浮岚天阙（5-4）解锁",
-    7: "需通关浮岚天阙（5-8 浮岚天将）解锁",
+    7: "需通关浮岚天阙（5-8 金翎天卫）解锁",
   };
   return map[targetRealm] || "";
 }
@@ -144,14 +142,6 @@ export function petLevelCap(profile) {
 
 export function petStarCap(profile) {
   return PET_STAR_CAPS[unlockedRegion(profile)];
-}
-
-export function artifactLevelCap(profile) {
-  return ARTIFACT_LEVEL_CAPS[unlockedRegion(profile)];
-}
-
-export function flightLevelCap(profile) {
-  return FLIGHT_LEVEL_CAPS[unlockedRegion(profile)];
 }
 
 export function towerFloorCap(profile) {

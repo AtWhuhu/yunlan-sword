@@ -1,14 +1,44 @@
-import { PETS, ARTIFACTS, growthUnlocked } from "./growth.js";
+// pet combat plus kill feedback for talents and spawn bursts.
+// artifacts are gone; golden core tracking bolts live in updateGrowthCombat
+import { PETS, growthUnlocked } from "./growth.js";
 import { moveBody, range, canStand } from "./world.js";
+
+export const GOLDEN_CORE_INTERVAL = 1.5;
 
 export function updateGrowthCombat(g, dt) {
   for (const key of [
     "petClock",
-    "artifactCooldown",
+    "coreClock",
     "growthChainClock",
     "growthHealClock",
   ])
     g[key] = Math.max(0, (g[key] || 0) - dt);
+  // 结丹质变：本命金丹每 1.5 秒自动发射一枚追踪灵弹。
+  if (
+    !g.inCamp &&
+    (g.profile?.realm || 0) >= 2 &&
+    g.coreClock <= 0 &&
+    g.mode === "playing"
+  ) {
+    const target = g.enemies
+      .filter((e) => e.hp > 0 && e.aggro !== "return")
+      .sort((a, b) => range(a, g.player) - range(b, g.player))[0];
+    if (target) {
+      g.coreClock = GOLDEN_CORE_INTERVAL;
+      const angle = Math.atan2(target.y - g.player.y, target.x - g.player.x);
+      g.shoot(angle, {
+        kind: "orb",
+        skill: "golden_core",
+        color: "#ffe9a8",
+        damage: g.stats.atk * 1.2,
+        life: 1.1,
+        speed: 620,
+        pierce: 1,
+        width: 16,
+        targetId: target.id,
+      });
+    }
+  }
   const p = g.profile,
     owned = growthUnlocked(p, "pets") && p.growth.pets[p.growth.pet];
   if (!owned) {
@@ -113,93 +143,6 @@ export function updateGrowthCombat(g, dt) {
   g.burst(actor.x, actor.y, spec.color, 6);
 }
 
-export function castArtifact(g) {
-  const p = g.profile,
-    id = p?.growth.artifact,
-    owned = p?.growth.artifacts[id];
-  if (
-    !g.active ||
-    g.inCamp ||
-    !owned ||
-    !growthUnlocked(p, "artifacts") ||
-    g.artifactCooldown > 0
-  )
-    return false;
-  const level = owned.level,
-    spec = ARTIFACTS[id],
-    a = g.aim(),
-    player = g.player,
-    waves = 1 + Math.floor(level / 3);
-  g.artifactCooldown =
-    spec.cd * (1 - level * 0.012) * (g.boonFx?.artifactCdMult ?? 1);
-  if (id === "seal") {
-    const count = 3 + Math.floor(level / 3) * 2;
-    for (let i = 0; i < count; i++)
-      g.shoot(a + (i - (count - 1) / 2) * 0.16, {
-        kind: "sword",
-        skill: "seal",
-        damage: g.stats.atk * (1.25 + level * 0.16),
-        boosted: true,
-        width: 20,
-        life: 0.95,
-        speed: 520,
-        pierce: 12,
-      });
-  } else {
-    const target = id === "bell" ? g.nearest(360) || player : player,
-      center = { x: target.x, y: target.y },
-      radius = 155 + level * 7;
-    if (id === "mirror")
-      player.shield = Math.max(
-        player.shield,
-        g.stats.hp * (0.12 + level * 0.015),
-      );
-    if (id === "bell") {
-      for (const e of g.enemies)
-        if (
-          e.hp > 0 &&
-          !e.boss &&
-          !e.elite &&
-          e.aggro !== "return" &&
-          range(e, center) < 240 + level * 10
-        ) {
-          const d = Math.max(1, range(e, center)),
-            step = Math.min(d, 110);
-          moveBody(
-            g.world,
-            e,
-            ((center.x - e.x) * step) / d,
-            ((center.y - e.y) * step) / d,
-          );
-        }
-    }
-    for (let i = 0; i < waves; i++)
-      g.areas.push({
-        kind: "spin",
-        ...center,
-        r: radius,
-        curR: 28,
-        expand: true,
-        hits: [],
-        life: 0.36 + i * 0.35,
-        max: 0.36 + i * 0.35,
-        clock: i * 0.35,
-        once: true,
-        damage: g.stats.atk * (0.9 + level * 0.12),
-      });
-    g.effect("spin", center.x, center.y, {
-      r: radius,
-      color: spec.color,
-      life: 1,
-      max: 1,
-    });
-  }
-  g.floating(spec.name, player.x, player.y - 20, spec.color, true);
-  g.emit("cast", { style: "orbit" });
-  g.shake = 0.1;
-  return true;
-}
-
 export function growthHit(g, enemy, damage, crit, secondary) {
   const rank = g.growth?.chain || 0;
   if (secondary || !crit || !rank || damage <= 0 || g.growthChainClock > 0)
@@ -236,6 +179,7 @@ export function growthKill(g, enemy) {
       g.player.hp + g.stats.hp * g.growth.healKill,
     );
   }
+  // 筑基质变 spawn_burst：击杀爆体溅伤；印记碎甲附带额外爆体。
   const awakened = g.profile.realm > 0;
   if (awakened || enemy.sealMarked)
     g.deathBursts.push({

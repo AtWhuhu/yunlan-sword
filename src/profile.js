@@ -1,10 +1,11 @@
-import { CLASSES, REALMS, ACHIEVEMENTS } from "./content.js";
+import { CLASSES, REALMS } from "./content.js";
 import { realmCap, realmUnlockRequirement } from "./progression-caps.js";
 import { SLOTS, GEM_TYPES, itemStats, makeItem, returnMisfitGems } from "./equipment.js";
-import { GEAR_SETS } from "./late-content.js";
+import { migrateV3 } from "./migration-v4.js";
 import { newGrowth, cleanGrowth, growthBonuses } from "./growth.js";
 import { newFarming, cleanFarming } from "./farming.js";
 import { cleanSkillSeals } from "./skill-seals.js";
+import { cleanStars } from "./stars.js";
 import {
   newProgression,
   cleanProgression,
@@ -37,10 +38,9 @@ function cleanItems(list, limit, ids) {
             : null,
         level: integer(i.level, 1, 60) || 1,
         forge: integer(i.forge, 0, 12),
-        setId: Object.prototype.hasOwnProperty.call(GEAR_SETS, i.setId)
-          ? i.setId
-          : null,
-        refined: i.refined === true,
+        // v4 已无铭套与洗炼；转档层在折算后清 setId，词条进 affixes。
+        setId: null,
+        refined: false,
         name: typeof i.name === "string" ? i.name.slice(0, 24) : "无名灵器",
         gems: (Array.isArray(i.gems) ? i.gems : [])
           .filter(validGem)
@@ -67,18 +67,17 @@ function cleanItems(list, limit, ids) {
 }
 export function newProfile(classId = "sword", random = Math.random) {
   const profile = {
-    version: 3,
+    version: 4,
     classId: CLASSES.some((c) => c.id === classId) ? classId : "sword",
     seq: 0,
     realm: 0,
     cultivation: 0,
     coins: 120,
     ore: 12,
-    essence: 0,
-    potions: 8,
     unlocked: 0,
     stage: 0,
     completed: [],
+    stars: {},
     inventory: [],
     vault: [],
     equipped: {},
@@ -88,7 +87,6 @@ export function newProfile(classId = "sword", random = Math.random) {
     farming: newFarming(),
     progression: newProgression(),
     skillLevels: { sword: [1, 1, 0], thunder: [1, 1, 0], spear: [1, 1, 0] },
-    claimed: [],
     stats: {
       kills: 0,
       eliteKills: 0,
@@ -124,15 +122,16 @@ export function newProfile(classId = "sword", random = Math.random) {
   return profile;
 }
 export function cleanProfile(raw) {
-  if (!raw || raw.version !== 3 || typeof raw !== "object") return null;
+  if (!raw || typeof raw !== "object") return null;
+  if (raw.version === 3 && typeof migrateV3 === "function")
+    raw = migrateV3(raw);
+  if (raw.version !== 4) return null;
   const p = newProfile(raw.classId, () => 0.5);
   for (const key of [
     "seq",
     "cultivation",
     "coins",
     "ore",
-    "essence",
-    "potions",
     "played",
     "createdAt",
     "savedAt",
@@ -148,13 +147,7 @@ export function cleanProfile(raw) {
       ),
     ),
   );
-  p.claimed = Array.from(
-    new Set(
-      (Array.isArray(raw.claimed) ? raw.claimed : []).filter((x) =>
-        ACHIEVEMENTS.some((a) => a.id === x),
-      ),
-    ),
-  );
+  p.stars = cleanStars(raw.stars, p.completed);
   const ids = new Set();
   p.inventory = cleanItems(raw.inventory, 120, ids);
   p.vault = cleanItems(raw.vault, 600, ids);
@@ -265,7 +258,6 @@ export function realmCost(profile) {
   return {
     cultivation: 280 + r * r * 260 + r * 280,
     coins: 200 + r * r * 240 + r * 170,
-    essence: r + 1,
   };
 }
 export function breakthrough(profile) {
@@ -279,27 +271,25 @@ export function breakthrough(profile) {
   const cost = realmCost(profile);
   if (
     profile.cultivation < cost.cultivation ||
-    profile.coins < cost.coins ||
-    profile.essence < cost.essence
+    profile.coins < cost.coins
   )
-    return { error: "修为、灵石或灵脉核心不足" };
+    return { error: "修为或灵石不足" };
   profile.cultivation -= cost.cultivation;
   profile.coins -= cost.coins;
-  profile.essence -= cost.essence;
   profile.realm++;
+  // 第 i 次破境（0 起）开放一位破境心性位，待玩家挑一阶 tier ≤ i 的节点。
+  profile.growth.talents.push(null);
   return { realm: profile.realm };
 }
 export const SKILL_MATERIALS = {
   cultivation: "修为",
   coins: "灵石",
-  essence: "灵脉核心",
 };
 export function skillCost(profile, index) {
   const lv = profile.skillLevels[profile.classId][index];
   return {
     cultivation: (lv ? 90 + lv * lv * 65 : 160) * (index + 1),
     coins: 60 + lv * 70 + lv * lv * 30,
-    essence: index === 2 && lv === 0 ? 1 : 0,
     realm: index === 2 ? 1 : Math.max(0, lv - 1),
   };
 }
@@ -317,17 +307,6 @@ export function trainSkill(profile, index) {
   if (missing.length) return { error: `尚需：${missing.join(" · ")}` };
   profile.cultivation -= cost.cultivation;
   profile.coins -= cost.coins;
-  profile.essence -= cost.essence;
   profile.skillLevels[profile.classId][index]++;
   return { level: profile.skillLevels[profile.classId][index] };
-}
-export function claimAchievement(profile, id) {
-  const a = ACHIEVEMENTS.find((a) => a.id === id);
-  if (!a || profile.claimed.includes(id) || profile.stats[a.stat] < a.goal)
-    return { error: "历程尚未达成，或已领取" };
-  profile.claimed.push(id);
-  profile.coins += a.coins;
-  profile.ore += a.ore;
-  if (a.gem) profile.gems[a.gem] = (profile.gems[a.gem] || 0) + 1;
-  return { achievement: a };
 }

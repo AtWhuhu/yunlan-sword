@@ -1,10 +1,10 @@
 import { growthUnlocked } from "./growth.js";
 
-export const BOON_KILL_STEP = 28;
-export const BOON_KILL_GROWTH = 10;
-export const BOON_ELITE_KILLS = 8;
-export const BOON_MAX_OFFERS = 5;
-export const BOON_OFFER_COOLDOWN = 22;
+export const BOON_KILL_STEP = 18;
+export const BOON_KILL_GROWTH = 8;
+export const BOON_MIN_OFFERS = 2;
+export const BOON_MAX_OFFERS = 4;
+export const BOON_OFFER_COOLDOWN = 15;
 
 export function boonThreshold(run) {
   const n = Math.max(0, (run?.offers || 0) + (run?.queue || 0));
@@ -32,7 +32,6 @@ export const BOONS = Object.freeze([
   { id: "sp_blast", cls: "spear", name: "烈焰破阵", desc: "斩杀妖物引爆赤金烈焰冲击四周", max: 3 },
   { id: "cm_crit", cls: null, name: "破境锐锋", desc: "本局暴击率 +14% 且暴击伤害大幅提升", max: 3 },
   { id: "cm_pet", cls: null, name: "灵宠狂化", desc: "上阵灵宠冷却减半且伤害翻倍（已携灵宠才入池）", max: 2, requires: "pet" },
-  { id: "cm_artifact", cls: null, name: "法宝共鸣", desc: "本命法宝冷却大幅缩短且范围扩大（已装备法宝才入池）", max: 2, requires: "artifact" },
   { id: "cm_intent", cls: null, name: "剑意涌泉", desc: "无双剑意积攒翻倍，爆发持续时间延长", max: 3 },
 ]);
 
@@ -75,12 +74,13 @@ export function boonPool(run, profile) {
       if (!growthUnlocked(profile, "pets")) return false;
       if (!profile.growth?.pets?.[profile.growth?.pet]) return false;
     }
-    if (b.requires === "artifact") {
-      if (!growthUnlocked(profile, "artifacts")) return false;
-      if (!profile.growth?.artifacts?.[profile.growth?.artifact]) return false;
-    }
     return true;
   });
+}
+
+// 洞虚破境质变（insight_four）：悟道从三选一扩为四选一。
+export function boonOfferSize(profile) {
+  return (profile?.realm || 0) >= 5 ? 4 : 3;
 }
 
 export function drawOffer(run, profile, random = Math.random) {
@@ -108,6 +108,7 @@ export function drawOffer(run, profile, random = Math.random) {
     return cands[cands.length - 1];
   };
   const classAvail = avail.filter((c) => c.b.cls === profile.classId);
+  const size = boonOfferSize(profile);
   while (picks.length < 2 && classAvail.length >= 2 - picks.length) {
     const c = take(classAvail);
     if (!c) break;
@@ -115,7 +116,7 @@ export function drawOffer(run, profile, random = Math.random) {
     avail.splice(avail.indexOf(c), 1);
     classAvail.splice(classAvail.indexOf(c), 1);
   }
-  while (picks.length < 3 && avail.length) {
+  while (picks.length < size && avail.length) {
     const c = take(avail);
     picks.push(c.b);
     avail.splice(avail.indexOf(c), 1);
@@ -134,11 +135,12 @@ export function drawOffer(run, profile, random = Math.random) {
 
 export function noteKill(run, enemy) {
   if (!run || run.offers + run.queue >= BOON_MAX_OFFERS) return false;
-  if (enemy?.boss) {
+  // 精英与首领每只击杀都触发一次悟道。
+  if (enemy?.boss || enemy?.elite) {
     run.queue++;
     return true;
   }
-  run.kills += enemy?.elite ? BOON_ELITE_KILLS : 1;
+  run.kills++;
   const need = boonThreshold(run);
   if (run.kills >= need) {
     run.kills -= need;
@@ -148,8 +150,9 @@ export function noteKill(run, enemy) {
   return false;
 }
 
-export function noteStage(run) {
-  if (!run || run.offers + run.queue >= BOON_MAX_OFFERS) return false;
+// 单局保底：时间节点到时，已发出与待发的悟道不足 floor 次就补发。
+export function ensureBoonFloor(run, floor = BOON_MIN_OFFERS) {
+  if (!run || run.offers + run.queue >= Math.min(floor, BOON_MAX_OFFERS)) return false;
   run.queue++;
   return true;
 }
@@ -215,7 +218,6 @@ export function boonEffects(run) {
     critMult: 1.75 + 0.25 * r("cm_crit"),
     petCdMult: PET_CD[r("cm_pet")] ?? 1,
     petDamage: PET_DMG[r("cm_pet")] ?? 1,
-    artifactCdMult: 1 - 0.25 * r("cm_artifact"),
     burstGain: 1 + 0.4 * r("cm_intent"),
     burstExtra: 1.5 * r("cm_intent"),
     fusion: run?.fusion?.id ?? null,

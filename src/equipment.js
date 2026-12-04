@@ -1,4 +1,3 @@
-import { GEAR_SETS } from "./late-content.js";
 import {
   stageDropTierCap,
   mergeTierCap,
@@ -184,13 +183,8 @@ export function makeItem(profile, random, stage = 0, options = {}) {
   }
   return {
     uid: `i${++profile.seq}`,
-    setId:
-      tier >= 2 &&
-      ((region >= 5 && options.guaranteedTop) ||
-        (Math.max(-1, ...(profile.completed || [])) >= 14 &&
-          (options.boss || options.guaranteedTop || random() < 0.3)))
-        ? Object.keys(GEAR_SETS)[Math.min(2, Math.floor(random() * 3))]
-        : null,
+    // 存档 v4：铭套与洗炼已移除，setId/refined 只作旧档字段形状保留。
+    setId: null,
     refined: false,
     slot,
     tier,
@@ -279,8 +273,7 @@ export function mergeCandidates(profile) {
   for (const item of profile.inventory)
     if (
       !equipped(profile, item.uid) &&
-      item.tier < 5 &&
-      profile.progression?.reroll?.uid !== item.uid
+      item.tier < 5
     ) {
       const key = `${item.slot}:${item.tier}:${item.setId || "plain"}`;
       if (!groups.has(key)) groups.set(key, []);
@@ -305,12 +298,11 @@ export function mergeEquipment(profile, uids) {
         i.slot !== main.slot ||
         i.tier !== main.tier ||
         i.setId !== main.setId ||
-        profile.progression?.reroll?.uid === i.uid ||
         (i !== main && i.refined) ||
         equipped(profile, i.uid),
     )
   )
-    return { error: "三件须同部位同品质同套系；待定洗炼或已精炼副料不能合成" };
+    return { error: "三件须同部位同品质；已精炼副料不能合成" };
   const cap = mergeTierCap(profile);
   if (main.tier + 1 > cap)
     return {
@@ -503,8 +495,6 @@ export function previewEquip(profile, item) {
 export function salvageEquipment(profile, uid) {
   const item = profile.inventory.find((i) => i.uid === uid);
   if (!item || equipped(profile, uid)) return { error: "穿戴中的装备不能分解" };
-  if (profile.progression?.reroll?.uid === uid)
-    return { error: "请先处理这件灵器的待定洗炼" };
   for (const key of item.gems) profile.gems[key] = (profile.gems[key] || 0) + 1;
   profile.inventory = profile.inventory.filter((i) => i.uid !== uid);
   const ore = 2 + item.tier * 3 + Math.floor(item.forge / 2);
@@ -521,8 +511,7 @@ export function bulkSalvageEquipment(profile, maxTier = 1, apply = false) {
       i.forge === 0 &&
       !i.gems.length &&
       !i.setId &&
-      !i.refined &&
-      profile.progression?.reroll?.uid !== i.uid,
+      !i.refined,
   );
   const ore = items.reduce((n, i) => n + 2 + i.tier * 3, 0),
     coins = items.reduce((n, i) => n + 7 + i.level * 2, 0);

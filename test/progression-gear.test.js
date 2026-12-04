@@ -1,13 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game } from "../src/engine.js";
-import { cleanProfile } from "../src/profile.js";
-import {
-  grantProgression,
-  equippedSets,
-  meridianPoints,
-  meridianBudget,
-} from "../src/progression.js";
+import { cleanProfile, characterStats } from "../src/profile.js";
 import {
   makeItem,
   SLOTS,
@@ -15,180 +8,125 @@ import {
   bulkSalvageEquipment,
   salvageEquipment,
   mergeEquipment,
+  mergeCandidates,
+  equipItem,
 } from "../src/equipment.js";
 import { canAutoSell } from "../src/farming.js";
+import { equipBestItems, socketBestGems } from "../src/recovery.js";
+import { newProfile } from "../src/profile.js";
 import { seeded } from "../src/world.js";
-import { growthKill, growthHit, processDeathBursts } from "../src/growth-combat.js";
-function fixture(level = 20) {
-  const g = new Game(null, seeded(763));
-  g.start();
-  Object.assign(g.profile, {
-    completed: Array.from({ length: level - 1 }, (_, i) => i),
-    unlocked: 47,
-    coins: 1e6,
-    ore: 10000,
-    essence: 40,
-    realm: 2,
-  });
-  grantProgression(g.profile);
-  g.refreshStats();
-  g.world.props = [];
-  g.enemies = [];
-  return g;
-}
-function wear(g, setId, count = 6) {
-  const p = g.profile;
-  p.inventory = SLOTS.map((slot) => {
-    const i = makeItem(p, g.random, 15, { slot, tier: 2 });
-    i.setId = setId;
+
+const profile = (completes = 24, realm = 2) => {
+  const p = newProfile("sword", seeded(763));
+  p.completed = Array.from({ length: completes }, (_, i) => i);
+  p.unlocked = 47;
+  p.realm = realm;
+  p.coins = 1e6;
+  p.ore = 1e5;
+  return p;
+};
+
+test("存档 v4 装备不再生成铭套；合器、分拣对 setId/refined 旧字段静默兼容", () => {
+  const p = profile();
+  const r = seeded(1);
+  for (let n = 0; n < 60; n++) {
+    const i = makeItem(p, r, n, { boss: n % 8 === 7 });
+    assert.equal(i.setId, null);
+    assert.equal(i.refined, false);
+  }
+  const mains = [0, 1, 2].map(() => {
+    const i = makeItem(p, r, 15, { slot: "ring", tier: 2 });
+    p.inventory.push(i);
     return i;
   });
-  p.equipped = {};
-  p.inventory.slice(0, count).forEach((i) => (p.equipped[i.slot] = i.uid));
-  g.refreshStats();
-}
-test("all three sets trigger actual chained damage, a stronger blast or dodge shielding", () => {
-  const g = fixture();
-  wear(g, "night");
-  assert.equal(equippedSets(g.profile).night, 6);
-  assert.ok(g.growth.chain >= 3);
-  const a = g.spawn({ x: g.player.x + 50, y: g.player.y }),
-    b = g.spawn({ x: g.player.x + 70, y: g.player.y + 10 }),
-    c = g.spawn({ x: g.player.x + 80, y: g.player.y - 10 });
-  for (const e of [a, b, c]) e.hp = e.maxHP = 10000;
-  const targets = [b, c].map(e => [e.x, e.y]);
-  growthHit(g, a, 100, true, false);
-  assert.ok(b.hp < 10000 && c.hp < 10000);
-  assert.deepEqual(g.effects.filter(f => f.type === "lightning").map(f => [f.x, f.y, f.tx, f.ty]),
-    targets.map(([x, y]) => [a.x, a.y, x, y]));
-  wear(g, "ember");
-  const hp = b.hp;
-  growthKill(g, a);
-  assert.ok(g.deathBursts[0].r > 104);
-  assert.ok(g.deathBursts[0].damage > g.stats.atk * .9);
-  processDeathBursts(g);
-  assert.ok(b.hp < hp);
-  wear(g, "clear");
-  g.player.shield = 0;
-  g.player.hp = g.stats.hp / 2;
-  assert.ok(g.dodge());
-  assert.ok(g.player.shield >= g.stats.hp * 0.1);
-  growthKill(g, a);
-  assert.ok(g.player.hp > g.stats.hp / 2);
-  const copy = cleanProfile(g.profile);
-  assert.ok(copy.inventory.every((i) => i.setId === "clear"));
-});test("imprint and two-phase reroll preserve unique gear, sockets, forge and weapon moves across saves", () => {
-  const g = fixture(16),
-    p = g.profile;
-  const item = makeItem(p, g.random, 15, { slot: "weapon", tier: 3 });
-  item.forge = 4;
-  item.gems = ["ruby:2"];
-  p.inventory.push(item);
-  p.equipped.weapon = item.uid;
-  assert.ok(!g.advance("imprint", "night", item.uid).error);
-  assert.equal(item.setId, "night");
-  const metadata = {
-    uid: item.uid,
-    forge: item.forge,
-    gems: [...item.gems],
-    trait: item.trait,
-    setId: item.setId,
-    tier: item.tier,
-  };
-  const old = structuredClone(item.affixes);
-  assert.ok(!g.advance("reroll", item.uid).error);
-  const paid = p.coins;
-  assert.equal(p.progression.reroll.affixes.length, old.length);
-  assert.deepEqual(item.affixes, old);
-  assert.ok(g.advance("reroll", item.uid).error);
-  assert.equal(p.coins, paid);
-  const resumed = new Game(JSON.parse(JSON.stringify(g.toSave())));
-  resumed.start();
-  assert.ok(resumed.profile.progression.reroll);
-  assert.ok(!resumed.advance("acceptReroll").error);
-  const updated = resumed.profile.inventory.find((i) => i.uid === item.uid);
-  for (const [k, v] of Object.entries(metadata))
-    assert.deepEqual(updated[k], v);
-  assert.equal(updated.refined, true);
-  assert.equal(resumed.profile.coins, paid);
-  assert.ok(resumed.advance("acceptReroll").error);
-  const accepted = structuredClone(updated.affixes);
-  resumed.advance("reroll", updated.uid);
-  resumed.advance("rejectReroll");
-  assert.deepEqual(updated.affixes, accepted);
-});test("automatic sale, salvage and merge preserve set, refined and pending-reroll items", () => {
-  const g = fixture(),
-    p = g.profile;
-  const protectedItems = [];
-  for (const type of ["set", "refined"]) {
-    for (let j = 0; j < 3; j++) {
-      const i = makeItem(p, g.random, 15, { tier: 2, slot: "weapon" });
-      i.setId = type === "set" ? "night" : null;
-      i.refined = type === "refined";
-      p.inventory.push(i);
-      protectedItems.push(i);
-      assert.equal(canAutoSell(p, i, 4), false);
-    }
-  }
-  const pending = makeItem(p, g.random, 15, { tier: 2, slot: "weapon" });
-  pending.setId = null;
-  p.inventory.push(pending);
-  g.advance("reroll", pending.uid);
-  protectedItems.push(pending);
-  const ids = new Set(protectedItems.map((i) => i.uid));
-  bulkSalvageEquipment(p, 4, true);
-  quickMergeEquipment(p, true);
-  for (const id of ids) assert.ok(p.inventory.some((i) => i.uid === id));
-  assert.ok(salvageEquipment(p, pending.uid).error);
-  assert.ok(
-    mergeEquipment(p, [
-      pending.uid,
-      ...protectedItems.slice(0, 2).map((i) => i.uid),
-    ]).error,
-  );
-});test("meridians enforce rank prerequisites, finite points, costs and refund only spent tokens on reset", () => {
-  const g = fixture(20),
-    p = g.profile;
-  p.progression.tokens = 100;
-  const snapshot = JSON.stringify(p);
-  assert.ok(g.advance("meridian", "gleam").error);
-  assert.equal(JSON.stringify(p), snapshot);
-  for (const id of ["edge", "edge", "gleam", "gleam"])
-    assert.ok(!g.advance("meridian", id).error);
-  assert.equal(meridianPoints(p), 0);
-  assert.ok(g.advance("meridian", "rend").error);
-  p.completed.push(19);
-  assert.ok(!g.advance("meridian", "rend").error);
-  assert.ok(g.growth.chain >= 1);
-  const tokens = p.progression.tokens,
-    coins = p.coins;
-  assert.ok(!g.advance("resetMeridians").error);
-  assert.equal(p.coins, coins - 200);
-  assert.equal(p.progression.tokens, tokens + 7);
-  assert.equal(meridianPoints(p), meridianBudget(p));
-  const reset = JSON.stringify(p);
-  assert.ok(g.advance("resetMeridians").error);
-  assert.equal(JSON.stringify(p), reset);
-  p.progression.nodes = { gleam: 3, return: 2, bogus: 999 };
-  assert.deepEqual(cleanProfile(p).progression.nodes, {});
-});test("one-touch equipment upgrades preserve an equipped set and accept stronger pieces of that same set", () => {
-  const g = fixture();
-  g.profile.realm = 4;
-  wear(g, "night", 4);
-  const p = g.profile,
-    old = p.equipped.weapon;
-  const plain = makeItem(p, g.random, 40, { slot: "weapon", tier: 5 });
-  plain.setId = null;
-  plain.forge = 12;
-  p.inventory.push(plain);
-  g.equipBest();
-  assert.equal(p.equipped.weapon, old);
-  assert.ok(g.growth.chain >= 1);
-  const upgrade = makeItem(p, g.random, 23, { slot: "weapon", tier: 3 });
-  upgrade.setId = "night";
-  p.inventory.push(upgrade);
-  g.equipBest();
-  assert.equal(p.equipped.weapon, upgrade.uid);
-  assert.equal(equippedSets(p).night, 6);
+  const result = mergeEquipment(p, mains.map((i) => i.uid));
+  assert.equal(result.error, undefined);
+  assert.equal(result.item.tier, 3);
+  // 旧档残痕：洗炼过的副料仍不可入炉
+  const fresh = [0, 1].map(() => {
+    const i = makeItem(p, r, 15, { slot: "ring", tier: 2 });
+    p.inventory.push(i);
+    return i;
+  });
+  const refined = makeItem(p, r, 15, { slot: "ring", tier: 2 });
+  refined.refined = true;
+  p.inventory.push(refined);
+  assert.ok(mergeEquipment(p, [fresh[0].uid, fresh[1].uid, refined.uid]).error);
 });
 
+test("一键择优只换更强装备且名实相符，不因旧档 setId 字段卡死换装", () => {
+  const p = profile();
+  const current = p.inventory.find((i) => i.uid === p.equipped.weapon);
+  const better = makeItem(p, seeded(2), 30, { slot: "weapon", tier: 3, level: 40 });
+  better.forge = 5;
+  p.inventory.push(better);
+  const power = characterStats(p).power;
+  const changes = equipBestItems(p);
+  assert.ok(changes >= 1);
+  assert.equal(p.equipped.weapon, better.uid);
+  assert.ok(characterStats(p).power > power);
+  // 再跑一遍应为零变动（幂等）
+  assert.equal(equipBestItems(p), 0);
+  // 旧档中残存的 setId 只在换装保护中生效：穿铭套的不被异套替换
+  const setPiece = makeItem(p, seeded(3), 30, { slot: "ring", tier: 3, level: 40 });
+  setPiece.setId = "night";
+  p.inventory.push(setPiece);
+  equipItem(p, setPiece);
+  const plain = makeItem(p, seeded(4), 40, { slot: "ring", tier: 5, level: 48 });
+  p.inventory.push(plain);
+  equipBestItems(p);
+  assert.equal(p.equipped.ring, setPiece.uid, "已穿铭套的旧档件不被异套替换");
+});
+
+test("灵晶整嵌在攻击位只镶攻晶、护位只镶守晶，散晶回囊", () => {
+  const p = profile();
+  p.gems = { "ruby:2": 3, "jade:2": 3 };
+  const before = characterStats(p).power;
+  const changes = socketBestGems(p);
+  assert.ok(changes > 0);
+  const weapon = p.inventory.find((i) => i.uid === p.equipped.weapon);
+  const robe = p.inventory.find((i) => i.uid === p.equipped.robe);
+  assert.ok(weapon.gems.every((k) => ["ruby", "moon"].includes(k.split(":")[0])));
+  assert.ok(robe.gems.every((k) => ["jade", "amber"].includes(k.split(":")[0])));
+  assert.ok(characterStats(p).power > before);
+  assert.equal(socketBestGems(p), 0, "已最优时幂等返回 0");
+});
+
+test("自动售卖与分解合成保护清单与存档 v4 字段一致", () => {
+  const p = profile();
+  const r = seeded(5);
+  const kept = [];
+  for (const mutate of [
+    (i) => (i.forge = 1),
+    (i) => (i.gems = ["ruby:1"]),
+    (i) => (i.tier = 5),
+    (i) => (i.setId = "night"),
+    (i) => (i.refined = true),
+  ]) {
+    const i = makeItem(p, r, 15, { tier: 2, slot: "weapon" });
+    mutate(i);
+    p.inventory.push(i);
+    kept.push(i.uid);
+    assert.equal(canAutoSell(p, i, 4), false);
+  }
+  for (let n = 0; n < 12; n++) {
+    const i = makeItem(p, r, 15, { tier: 1, slot: "charm" });
+    p.inventory.push(i);
+  }
+  bulkSalvageEquipment(p, 4, true);
+  for (const uid of kept)
+    assert.ok(p.inventory.some((i) => i.uid === uid), `受保护 ${uid}`);
+  assert.ok(p.inventory.every((i) => i.tier > 4 || i.forge || i.gems.length || i.setId || i.refined || Object.values(p.equipped).includes(i.uid)));
+});
+
+test("清洗档对非法 setId/refined 归零且不丢装备", () => {
+  const p = profile(8, 1);
+  const item = makeItem(p, seeded(6), 15, { slot: "weapon", tier: 2 });
+  item.setId = "bogus";
+  item.refined = true;
+  p.inventory.push(item);
+  const cleaned = cleanProfile(JSON.parse(JSON.stringify(p)));
+  const copy = cleaned.inventory.find((i) => i.uid === item.uid);
+  assert.equal(copy.setId, null);
+  assert.equal(copy.refined, false);
+});

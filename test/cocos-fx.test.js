@@ -155,6 +155,16 @@ test('burstTriggers diffs deaths, actual landings, pickups; respects cap', () =>
   assert.ok(r.bursts.length > 0);
 });
 
+test('end-of-run / unleash auto-absorb of every drop stays within the burst cap', () => {
+  const empty = { effects: new Set(), enemies: new Map(), drops: new Map(), bossHp: new Map() };
+  const drops = Array.from({ length: 40 }, (_, i) => ({ id: 100 + i, x: i * 10, y: i * 5 }));
+  let r = burstTriggers(empty, game({ enemies: [], drops }), pos);
+  assert.equal(r.bursts.length, 0);
+  r = burstTriggers(r.next, game({ enemies: [], drops: [] }), pos);
+  assert.ok(r.bursts.length > 0 && r.bursts.length <= 8);
+  assert.ok(r.bursts.every(b => b.preset === 'pickup'));
+});
+
 for (const cls of CLASSES) for (const [index, skill] of cls.skills.entries()) {
   test(`auto ${skill.id} draws the actual collision anchor and extent`, () => {
     const g = new Game(newProfile(cls.id, seeded(91)), seeded(391));

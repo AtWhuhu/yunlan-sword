@@ -16,7 +16,6 @@ export function actorKey(kind, ref) {
 export function collectActors(g) {
   const list = [];
   for (const p of g.world.props) list.push({ id: actorKey('prop', p), kind: 'prop', y: p.y, ref: p });
-  for (const o of g.world.objects) list.push({ id: actorKey('object', o), kind: 'object', y: o.y, ref: o });
   for (const e of g.enemies) list.push({ id: actorKey('enemy', e), kind: 'enemy', y: e.y, ref: e });
   for (const e of g.corpses) list.push({ id: actorKey('enemy', e), kind: 'enemy', y: e.y, ref: e });
   if (g.petActor) list.push({ id: actorKey('pet', g.petActor), kind: 'pet', y: g.petActor.y, ref: g.petActor });
@@ -108,15 +107,8 @@ function describeHero(g, pos, D) {
   const p = pos(g.player.x, g.player.y);
   const moving = Math.hypot(g.move.x, g.move.y) > 0.1 || g.moveTarget;
   const bob = moving ? Math.abs(Math.sin(g.player.step)) * 4.5 : Math.sin(g.visualTime * 2) * 1;
-  const flight = D.mountedFlight(g.profile);
   d.shadow = { x: p.x, y: p.y + 2, rx: 19, alpha: 0.4 };
   d.castShadow = true;
-  if (flight) {
-    const angle = Math.atan2(Math.sin(g.facing) * D.GROUND.sy, Math.cos(g.facing) * D.GROUND.sx);
-    d.icons.push({ image: 'cloudwakeGrowth', index: { leaf: 0, ember: 1, stone: 2 }[g.profile.progression.flight] ?? 0,
-      cols: 3, x: p.x, y: p.y - 4 + Math.sin(g.visualTime * 3) * 2, size: 84, angle,
-      outline: 'cloudwakeGrowthOutlines', tier: 4 });
-  }
   ring(d, p.x, p.y, 24, 11, '#d6f2c48c', '#a2e5bf12');
   if (g.swordIntent > 0) {
     const intent = g.swordIntent;
@@ -128,7 +120,7 @@ function describeHero(g, pos, D) {
   let alpha = g.player.invincible > 0.5 || g.player.dodge > 0 ? 0.68 : 1;
   if (g.flash > 0) alpha = 0.68;
   d.sprite = atlasSprite('heroes', g.cls.hero + pose, 4, 256, 320, p.x,
-    p.y - 2 - bob - Math.min(D.castLift(g.visualTime, g.castVisual), Math.max(0, p.y - 270)) - (flight ? 7 : 0),
+    p.y - 2 - bob - Math.min(D.castLift(g.visualTime, g.castVisual), Math.max(0, p.y - 270)),
     88, pose === 3 ? Math.cos(g.facing) >= 0 : Math.cos(g.facing) < 0, alpha,
     moving ? 1 + Math.sin(g.player.step * 2) * 0.015 : 1, true);
   const weapon = g.profile.inventory.find(i => i.uid === g.profile.equipped.weapon);
@@ -142,8 +134,6 @@ function describeHero(g, pos, D) {
         outline: 'cloudwakeIconOutlines', tier: -1 });
     }
   bar(d, p.x - 18, p.y + 8, 36, 4, g.player.hp / g.stats.hp, '#b9b6ef');
-  const title = D.TITLES.find(t => t.id === g.profile.progression?.title);
-  if (title) label(d, p.x, p.y - 80, title.name, 9, '#efdba0');
   return d;
 }
 
@@ -184,14 +174,6 @@ function describeEnemy(g, e, pos, D) {
   else if (!dead && e.alert > 0) label(d, p.x, p.y - size - 17, '!', 16, '#ffbc83', '700');
   else if (!dead && e.aggro === 'idle' && !e.elite && !e.boss)
     d.glows.push({ x: p.x, y: p.y - size + 3, r: 2.2, color: '#acbeb3', alpha: 0.9 });
-  const boat = !dead && g.stage.type === 'escort'
-    ? g.world.objects.find(o => o.type === 'escort') : null;
-  const hittingBoat = !!boat && (D.range(e, boat) < 72 || (e.escortHit || 0) > 0);
-  if (hittingBoat) ring(d, p.x, p.y, (e.radius + 10) * D.GROUND.sx, (e.radius + 10) * D.GROUND.sy, '#ff7b6b', '#ff5a4a2a', 2.5);
-  if (e.vanguard && !dead) {
-    const op = D.MAP_OPENERS[e.vanguardRegion ?? g.stage.region], vc = op?.color || '#efb09b';
-    ring(d, p.x, p.y, (e.radius + 8) * D.GROUND.sx, (e.radius + 8) * D.GROUND.sy, vc + 'cc', vc + '22', 2);
-  }
   if (e.boss) ring(d, p.x, p.y, (e.radius + 14) * D.GROUND.sx, (e.radius + 14) * D.GROUND.sy, '#ffcc9966', '#c7745012');
   if (!dead && e.guardFor)
     ring(d, p.x, p.y, (e.radius + 9) * D.GROUND.sx, (e.radius + 9) * D.GROUND.sy, '#ffe19b', '#b4774240', 3);
@@ -213,14 +195,10 @@ function describeEnemy(g, e, pos, D) {
     const flashA = dead && deadAge < 0.24 ? Math.min(1, (1 - deadAge / 0.24) * 1.2) : e.flash > 0 ? Math.min(1, e.flash * 7) : 0;
     if (flashA > 0.02) d.flash = atlasSprite(...args, p.x + recoilX, p.y + recoilY - bob - liftZ, drawSize * 1.04, Math.cos(e.facing || 0) > 0, flashA);
   }
-  if (!dead && !e.boss && (e.hp < e.maxHP || e.elite || e.goalId || e.guardFor || hittingBoat || e.vanguard)) {
-    const vOp = e.vanguard ? D.MAP_OPENERS[e.vanguardRegion ?? g.stage.region] : null;
+  if (!dead && !e.boss && (e.hp < e.maxHP || e.elite || e.guardFor)) {
     bar(d, p.x - (e.elite ? 24 : 14), p.y - size + 4, e.elite ? 48 : 28, 3.5, e.hp / e.maxHP,
-      hittingBoat ? '#ff7b6b' : vOp ? vOp.color : e.elite ? '#f2c17f' : '#b1d29d');
-    if (hittingBoat) label(d, p.x, p.y - size - 6, '攻舟', 9, '#ff9b8e', '600');
-    else if (e.vanguard && e.vanguardName) label(d, p.x, p.y - size - 6, e.vanguardName, 9, vOp?.color || '#efb09b', '600');
-    else if (!e.guardFor && (e.elite || e.goalId))
-      label(d, p.x, p.y - size - 6, e.goalId ? '目标守卫' : e.huntCaptain ? '督战使' : '领主', 9, '#efb09b');
+      e.elite ? '#f2c17f' : '#b1d29d');
+    if (!e.guardFor && e.elite) label(d, p.x, p.y - size - 6, '领主', 9, '#efb09b');
     if (e.guardFor) {
       const y = Math.max(p.y - size - 32, 40);
       d.badges.push({ x: p.x - 39, y, w: 78, h: 22, fill: '#27243bee', stroke: '#ffe19b',
@@ -239,72 +217,6 @@ function describeProp(g, prop, pos, D) {
   const obscures = prop.y > g.player.y && Math.abs(s.x - hero.x) < propH * 0.35 && s.y - hero.y < propH * 0.7;
   d.shadow = { x: s.x, y: s.y, rx: propH * 0.28, alpha: 0.2 };
   d.sprite = atlasSprite('props', prop.type, 4, 256, 320, s.x, s.y, propH, false, obscures ? 0.32 : 1);
-  return d;
-}
-
-function describeObject(g, o, pos, D, W) {
-  const d = blank(actorKey('object', o), 'object', o.y);
-  const p = pos(o.x, o.y);
-  if (p.x < -140 || p.x > W + 140 || p.y < 30 || p.y > 2000) { d.culled = true; return d; }
-  const names = {
-    spring: '灵泉 · 靠近恢复', forge: '云岚工坊', portal: '六境传送阵',
-    altar: o.done ? '灵灯已明' : '待净化灵灯',
-    cache: `历练古匣${Number(o.id.slice(1)) + 1} · ${o.done ? '已开' : '待解封'}`,
-    rift: o.done ? '裂隙已封' : '浊气裂隙', elite: o.done ? '领主已伏' : '妖灵领地',
-    escort: `引路灵舟 · ${g.escortStatus(o).pct}%`,
-    vanguard: `${(g.stage.opener || D.MAP_OPENERS[g.stage.region])?.stageName || '境门初战'} · 第${Math.max(1, o.waves || 1)}/3波`,
-    bossGate: '灵脉禁域',
-  };
-  if (o.type === 'bossGate') {
-    if (o.done) return d;
-    ring(d, p.x, p.y, 86 * D.GROUND.sx, 86 * D.GROUND.sy, '#e8be8477', '#bb894422');
-    d.sprite = atlasSprite('props', 6, 4, 256, 320, p.x, p.y, 150);
-  } else if (o.type === 'escort') {
-    const es = g.escortStatus(o);
-    ring(d, p.x, p.y, 40 * D.GROUND.sx, 40 * D.GROUND.sy,
-      es.attackers.length ? '#ff8e80cc' : '#c6f5dd99',
-      es.attackers.length ? '#ff6e5a2a' : '#9cecca33');
-    d.shadow = { x: p.x, y: p.y, rx: 47, alpha: 0.4 };
-    d.boat = { x: p.x, y: p.y - 4, hit: o.hitFlash > 0 };
-    bar(d, p.x - 30, p.y - 86, 60, 5, o.hp / o.maxHP, es.attackers.length ? '#ff8e80' : '#9cecca');
-    if (es.stopped || es.attackers.length) {
-      const text = es.stopped && es.attackers.length ? '离舟停航 · 被围攻'
-        : es.stopped ? '离舟停航 · 靠近续行' : '受攻 · 清敌护舟';
-      const c = es.stopped ? '#ffad8a' : '#ff8e80';
-      const bx = D.clamp(p.x - 62, 8, W - 132);
-      d.badges.push({ x: bx, y: p.y - 112, w: 124, h: 21, fill: '#142033dd', stroke: c + 'aa',
-        text, textSize: 10, textColor: c, weight: '600' });
-    }
-  } else if (o.type === 'vanguard') {
-    const op = g.stage.opener || D.MAP_OPENERS[g.stage.region], color = op?.color || '#e8be84';
-    if (!o.done) {
-      ring(d, p.x, p.y, (76 + Math.sin(g.visualTime * 2.4) * 4) * D.GROUND.sx,
-        (76 + Math.sin(g.visualTime * 2.4) * 4) * D.GROUND.sy, color + 'aa', color + '1c', 2.4);
-      d.shadow = { x: p.x, y: p.y, rx: 33, alpha: 0.23 };
-      d.sprite = atlasSprite('props', 6, 4, 256, 320, p.x, p.y + 4, 118, false, o.activated ? 0.85 : 1);
-    }
-  } else {
-    const index = { spring: 4, forge: 7, portal: 6, altar: 4, cache: 5, rift: 6, elite: 3 }[o.type];
-    d.shadow = { x: p.x, y: p.y, rx: 33, alpha: 0.23 };
-    d.sprite = atlasSprite('props', index, 4, 256, 320, p.x, p.y + 4, o.type === 'cache' ? 78 : 130, false, o.done ? 0.7 : 1);
-    if (!o.done && ['spring', 'altar', 'portal', 'rift'].includes(o.type))
-      ring(d, p.x, p.y, (57 + Math.sin(g.visualTime * 2) * 3) * D.GROUND.sx,
-        (57 + Math.sin(g.visualTime * 2) * 3) * D.GROUND.sy, '#aaf9dc66');
-    if (o.type === 'altar' && !o.done && o.progress > 0)
-      bar(d, p.x - 36, p.y - 120, 72, 5, o.progress / D.altarHoldTime(g.stage), '#b9b6ef');
-    if (o.type === 'cache') {
-      const status = g.cacheStatus(o);
-      ring(d, p.x, p.y, 51 * D.GROUND.sx, 51 * D.GROUND.sy, o.done ? '#a2b9a366' : '#ffe6a2bb');
-      label(d, p.x, p.y - 86, status.text, 9, '#efb09b');
-      bar(d, p.x - 33, p.y - 74, 66, 4, status.ratio, '#b9b6ef');
-    }
-    if (o.type === 'rift' && !o.done && o.progress > 0)
-      bar(d, p.x - 36, p.y - 120, 72, 5, o.progress / 16, '#b9b6ef');
-  }
-  if (Math.abs(p.x - W / 2) < 220) {
-    d.badges.push({ x: p.x - 65, y: p.y + 11, w: 130, h: 23, fill: '#092a24bb',
-      text: names[o.type], textSize: 10, textColor: o.done ? '#b0b2cb' : '#efb09b' });
-  }
   return d;
 }
 
@@ -351,7 +263,9 @@ function describeHazard(g, h, pos, D) {
   const d = blank(actorKey('hazard', h), 'hazard', 0);
   const active = h.delay <= 0;
   const p = pos(h.x, h.y);
-  const color = h.kind === 'poison' ? '#b4d67b' : h.kind === 'vortex' ? '#a5c6ff' : '#ff9a7d';
+  // Affix hazards reuse the legacy kinds: quake → circle, frost, fire vents, poison, vortex.
+  const color = h.kind === 'poison' ? '#b4d67b' : h.kind === 'vortex' ? '#a5c6ff'
+    : h.kind === 'frost' ? '#9fdcff' : h.kind === 'fire' ? '#ff8a4c' : '#ff9a7d';
   if (h.kind === 'charge') {
     d.rects.push({ x: p.x, y: p.y, w: h.r, h: 94, angle: h.angle,
       sx: D.GROUND.sx, sy: D.GROUND.sy, anchor: 'left',
@@ -387,48 +301,13 @@ function describeArea(g, a, pos, D, index) {
   return d;
 }
 
-// Escort route/guide. `route` (baked path) is only rebuilt when waypoint or
-// the snapped boat position changes; the rest is per-frame sprites.
-export function describeEscort(g, pos, D, W, viewportHeight) {
-  if (g.inCamp || g.stage.type !== 'escort' || g.mission?.finished) return null;
-  const o = g.world.objects.find(obj => obj.type === 'escort');
-  if (!o) return null;
-  const es = g.escortStatus(o), route = g.world.layout.route || [];
-  const d = { key: 'escort', boat: { x: o.x, y: o.y }, stopped: es.stopped, waypoint: o.waypoint,
-    rings: [], labels: [], lines: [], badges: [], routePoints: [], end: null };
-  if (o.waypoint < route.length) {
-    const pts = [pos(o.x, o.y)];
-    for (let i = o.waypoint; i < route.length; i++) pts.push(pos(route[i].x, route[i].y));
-    d.routePoints = pts;
-    const end = route[route.length - 1], ep = pos(end.x, end.y);
-    const r = 46 + Math.sin(g.visualTime * 3) * 3;
-    d.end = { x: end.x, y: end.y };
-    d.rings.push({ x: ep.x, y: ep.y, rx: r * D.GROUND.sx, ry: r * D.GROUND.sy, stroke: '#ffe39aaa', fill: '#f2cb7222', width: 2.5 });
-    if (ep.x > -40 && ep.x < W + 40 && ep.y > 40 && ep.y < viewportHeight - 40) {
-      d.badges.push({ x: ep.x - 24, y: ep.y - 34, w: 48, h: 20, fill: '#142334cc', stroke: '#ffe39a99',
-        text: '终点', textSize: 10, textColor: '#efb09b', weight: '600' });
-    }
-  }
-  const pulse = es.stopped ? Math.sin(g.visualTime * 5) * 4 : es.attackers.length ? Math.sin(g.visualTime * 6) * 3 : 0;
-  const rc = es.stopped ? '#ffad8acc' : es.attackers.length ? '#ff8e80bb' : '#9cecca88';
-  const rf = es.stopped ? '#ff8e7018' : es.attackers.length ? '#ff6e5a14' : '#9cecca10';
-  const bp = pos(o.x, o.y), rr = es.followRadius + pulse;
-  d.rings.push({ x: bp.x, y: bp.y, rx: rr * D.GROUND.sx, ry: rr * D.GROUND.sy, stroke: rc, fill: rf, width: es.stopped ? 2.5 : 2 });
-  for (const atk of es.attackers) {
-    const ap = pos(atk.x, atk.y);
-    d.lines.push({ x1: ap.x, y1: ap.y - 18, x2: bp.x, y2: bp.y - 22, w: 2, color: '#ff7b6baa' });
-  }
-  return d;
-}
-
 // All the per-frame dynamic descriptors for one sync pass. `pos` must be
 // src/scene.js's pos(): project() + viewport offset, with camera applied.
 export function describeFrame(g, pos, D, W, viewportHeight) {
-  const frame = { escort: null, hazards: [], drops: [], areas: [], moveTarget: null,
+  const frame = { hazards: [], drops: [], areas: [], moveTarget: null,
     flash: g.flash > 0 ? Math.min(1, g.flash * 1.3) : 0,
     shake: g.profile?.settings?.shake && g.shake > 0
       ? { x: Math.sin(g.visualTime * 100) * g.shake * 15, y: Math.cos(g.visualTime * 86) * g.shake * 9 } : null };
-  frame.escort = describeEscort(g, pos, D, W, viewportHeight);
   for (const h of g.hazards) frame.hazards.push(describeHazard(g, h, pos, D));
   for (const drop of g.drops) frame.drops.push(describeDrop(g, drop, pos, D, W, viewportHeight));
   for (const [index, a] of g.areas.entries()) frame.areas.push(describeArea(g, a, pos, D, index));
@@ -443,19 +322,52 @@ export function describeActor(actor, g, pos, D, W) {
   if (actor.kind === 'hero') return describeHero(g, pos, D);
   if (actor.kind === 'enemy') return describeEnemy(g, actor.ref, pos, D);
   if (actor.kind === 'prop') return describeProp(g, actor.ref, pos, D);
-  if (actor.kind === 'object') return describeObject(g, actor.ref, pos, D, W);
   if (actor.kind === 'pet') return describePet(g, actor.ref, pos, D);
   return blank(actor.id, actor.kind, actor.y);
 }
 
 // Ground tile range that must be covered — mirrors scene.js ground().
-export function tileRange(camera, viewportHeight, GROUND) {
+// With an arena layout the range is clipped to the arena plus one tile of
+// apron; beyond that the cloud-sea boundary covers the void.
+export function tileRange(camera, viewportHeight, GROUND, layout = null) {
   const tile = 256;
   const halfX = Math.max(350, Math.ceil(216 / GROUND.sx) + tile);
-  return {
+  const r = {
     startX: Math.floor((camera.x - halfX) / tile),
     endX: Math.ceil((camera.x + halfX) / tile),
     startY: Math.floor((camera.y - viewportHeight / 2 / GROUND.sy - 256) / tile),
     endY: Math.ceil((camera.y + viewportHeight / 2 / GROUND.sy + 256) / tile),
   };
+  if (layout?.width > 0 && layout?.height > 0) {
+    const minX = Math.floor(-layout.width / 2 / tile) - 1, maxX = Math.ceil(layout.width / 2 / tile);
+    const minY = Math.floor(-layout.height / 2 / tile) - 1, maxY = Math.ceil(layout.height / 2 / tile);
+    r.startX = Math.max(r.startX, minX); r.endX = Math.min(r.endX, maxX);
+    r.startY = Math.max(r.startY, minY); r.endY = Math.min(r.endY, maxY);
+    if (r.endX < r.startX) r.endX = r.startX - 1;
+    if (r.endY < r.startY) r.endY = r.startY - 1;
+  }
+  return r;
+}
+
+// Arena cloud boundary in world units (y down, origin at arena centre).
+// `mist` are the four soft edge strips (texture ramps along local +x, so the
+// angle points outward); `sea` are four opaque cloud-sea slabs outside them
+// so the camera never shows the bare background past the arena edge.
+export const ARENA_MIST = 188;
+export function arenaBoundary(layout, apron = 1600) {
+  const w = layout.width, h = layout.height, m = ARENA_MIST;
+  const mist = [
+    { x: -w / 2 - m / 2 + 40, y: 0, w: m, len: h + m * 2, angle: 180 },
+    { x: w / 2 + m / 2 - 40, y: 0, w: m, len: h + m * 2, angle: 0 },
+    { x: 0, y: -h / 2 - m / 2 + 40, w: m, len: w + m * 2, angle: 90 },
+    { x: 0, y: h / 2 + m / 2 - 40, w: m, len: w + m * 2, angle: -90 },
+  ];
+  const o = m - 40; // slabs start where the mist reaches full opacity
+  const sea = [
+    { x: -w / 2 - o - apron, y: -h / 2 - o - apron, w: apron, h: h + (o + apron) * 2 },
+    { x: w / 2 + o, y: -h / 2 - o - apron, w: apron, h: h + (o + apron) * 2 },
+    { x: -w / 2 - o, y: -h / 2 - o - apron, w: w + o * 2, h: apron },
+    { x: -w / 2 - o, y: h / 2 + o, w: w + o * 2, h: apron },
+  ];
+  return { mist, sea, rim: { x: -w / 2, y: -h / 2, w, h } };
 }

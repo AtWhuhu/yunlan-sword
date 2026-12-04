@@ -4,6 +4,7 @@ import { Game } from "../src/engine.js";
 import { makeItem } from "../src/equipment.js";
 import { cleanProfile } from "../src/profile.js";
 import { seeded, moveBody, canStand, pathTo, range } from "../src/world.js";
+import { FIRST_CLEAR_BONUS } from "../src/content.js";
 const fresh = () => {
   const g = new Game(null, seeded(922));
   g.start();
@@ -34,166 +35,111 @@ test("movement cannot tunnel through a pillar; a sealed procedural pocket has a 
   assert.ok(pathTo(g.world, g.player, g.world.layout.spawn).length);
   assert.equal(g.dodgeCharges, 2, "escape did not consume dodge");
 });
-test("objective stays pinned across distance ties and reloads, switching only when completed", () => {
+test("objective reports progress, time left and phase for clear, hold and boss runs", () => {
   const g = fresh();
-  g.profile.unlocked = 2;
-  g.enter(2);
-  const first = g.objective().target.id;
-  for (const point of [...g.world.layout.points].reverse()) {
-    Object.assign(g.player, point);
-    assert.equal(g.objective().target.id, first);
-  }
-  g.world.objects.find((o) => o.id === first).done = true;
-  const next = g.objective().target.id;
-  assert.notEqual(next, first);
-  const restored = new Game(g.toSave(), seeded(922));
-  restored.start();
-  assert.equal(restored.objective().target.id, next);
+  g.runPlan = null;
+  let o = g.objective();
+  assert.equal(o.target, 40);
+  assert.equal(o.timeLeft, 90);
+  assert.equal(o.phase, "vanguard");
+  g.mission.kills = 10;
+  g.mission.time = 30;
+  g.updateMission(0.05);
+  o = g.objective();
+  assert.equal(o.ratio, 0.25);
+  assert.equal(o.phase, "elite");
+  assert.ok(Math.abs(o.timeLeft - 59.95) < 1e-6);
+  assert.match(o.detail, /10 \/ 40/);
+  assert.equal(o.waypoint, undefined);
+  g.profile.unlocked = 7;
+  for (let i = 0; i < 7; i++) g.profile.stars[i] = 3;
+  assert.ok(g.enter(2));
+  g.mission.time = 30;
+  g.updateMission(0.05);
+  o = g.objective();
+  assert.equal(o.target, 75);
+  assert.ok(Math.abs(o.ratio - 30.05 / 75) < 1e-6);
+  assert.ok(g.enter(7));
+  g.runPlan = null;
+  assert.match(g.objective().detail, /60 息后现身/);
+  g.mission.time = 60;
+  g.updateMission(0.05);
+  const boss = g.enemies.find((e) => e.boss);
+  assert.ok(boss);
+  assert.equal(g.objective().focus, boss);
+  assert.equal(g.mission.bossIntro.name, g.region.boss);
 });
-test("a death checkpoint and same-stage retry preserve opened caches without granting them again", () => {
+test("a death fails the run, keeps half of the pillars, and a retry or reload starts fresh", () => {
   const g = fresh();
   g.profile.unlocked = 2;
   g.profile.completed = [0, 1];
   g.enter(2);
-  const [opened, incomplete] = g.world.objects;
   g.enemies = [];
-  Object.assign(opened, { activated: true, waves: 4 });
-  Object.assign(g.player, { x: opened.x, y: opened.y, invincible: 0 });
-  g.updateMission(2);
-  assert.equal(opened.done, true);
-  const item = g.drops.find((d) => d.kind === "item").item;
-  g.pickup(g.drops.find((d) => d.kind === "ore"));
-  Object.assign(incomplete, { activated: true, waves: 3, progress: 0.4 });
-  g.hurt(1e9);
-  const saved = JSON.parse(JSON.stringify(g.toSave())),
-    resumed = new Game(saved, seeded(922));
-  resumed.start();
-  assert.equal(resumed.mode, "dead");
-  assert.equal(resumed.active, false);
-  assert.equal(resumed.player.hp, 0);
-  resumed.equipBest();
-  resumed.refreshStats(true);
-  assert.equal(
-    resumed.player.hp,
-    0,
-    "preparing gear on the death screen cannot silently revive the checkpoint",
-  );
-  assert.equal(resumed.toSave().checkpoint.dead, true);
-  assert.equal(resumed.world.objects[0].done, true);
-  const items = resumed.profile.inventory.map((i) => i.uid);
-  const { coins, ore } = resumed.profile;
-  resumed.enter(2);
-  assert.equal(resumed.mode, "playing");
-  assert.equal(resumed.player.hp, resumed.stats.hp);
-  assert.match(resumed.objective().detail, /^1 \/ 3/);
-  assert.equal(resumed.objective().target.id, incomplete.id);
-  assert.equal(resumed.world.objects[1].activated, false);
-  assert.equal(resumed.world.objects[1].progress, 0);
-  assert.deepEqual(resumed.profile.completed, [0, 1]);
-  assert.deepEqual(
-    resumed.profile.inventory.map((i) => i.uid),
-    items,
-  );
-  Object.assign(resumed.player, { x: opened.x, y: opened.y });
-  resumed.updateMission(2);
-  assert.equal(resumed.profile.coins, coins);
-  assert.equal(resumed.profile.ore, ore);
-  assert.deepEqual(resumed.drops.map((d) => d.item?.uid), [item.uid]);
-  assert.equal(
-    new Game(resumed.toSave(), seeded(922)).profile.checkpoint.objects[0].done,
-    true,
-  );
-  resumed.enter(2);
-  assert.equal(resumed.world.objects.some((o) => o.done), false);
-});
-test("leaving a failed cache stage does not carry progress into a new attempt", () => {
-  const g = fresh();
-  g.profile.unlocked = 2;
-  g.enter(2);
-  g.world.objects[0].done = true;
+  const items = [0, 1, 2, 3].map((tier) => makeItem(g.profile, g.random, 2, { tier: Math.min(tier, 1) }));
+  for (const item of items) g.drop(g.player.x, g.player.y, "item", { item });
+  g.drop(g.player.x, g.player.y, "ore", { amount: 5 });
+  g.drop(g.player.x, g.player.y, "ore", { amount: 4 });
+  const { ore } = g.profile, bag = g.profile.inventory.length;
   g.player.invincible = 0;
   g.hurt(1e9);
   assert.equal(g.mode, "dead");
-  assert.equal(g.returnCamp(), true);
-  assert.equal(g.enter(2), true);
-  assert.equal(g.world.objects.some((o) => o.done), false);
+  assert.equal(g.mission.failed, true);
+  assert.equal(g.mission.failReason, "downed");
+  assert.equal(g.mission.downed, true);
+  assert.equal(g.mission.stars, 0);
+  assert.equal(g.mission.loot.kept, 0.5);
+  assert.equal(g.drops.length, 0);
+  assert.equal(g.profile.inventory.length, bag + 2, "half of four items kept");
+  assert.equal(g.profile.ore, ore + 4, "half of nine ore kept, rounded down");
+  assert.deepEqual(g.profile.completed, [0, 1]);
+  assert.equal(g.profile.stars[2], undefined);
+  g.equipBest();
+  g.refreshStats(true);
+  assert.equal(g.player.hp, 0, "preparing gear on the death screen cannot silently revive");
+  const resumed = new Game(JSON.parse(JSON.stringify(g.toSave())), seeded(922));
+  resumed.start();
+  assert.equal(resumed.inCamp, true);
+  assert.equal(resumed.mode, "playing");
+  assert.ok(resumed.enter(2));
+  assert.equal(resumed.player.hp, resumed.stats.hp);
+  assert.equal(resumed.mission.failed, false);
+  assert.equal(resumed.mission.kills, 0);
 });
-test("cache guidance identifies its last guard, leashes it to the chest, and counts opening immediately", () => {
-  const g = fresh();
-  g.profile.unlocked = 2;
-  g.enter(2);
-  g.world.props = [];
-  const chest = g.world.objects[0];
-  Object.assign(chest, { activated: true, waves: 4, progress: 0 });
-  Object.assign(g.player, { x: chest.x, y: chest.y });
-  g.enemies = [];
-  const guard = g.spawn({
-    x: chest.x + 380,
-    y: chest.y,
-    goalId: chest.id,
-    skin: 3,
-  });
-  const hint = g.objective();
-  assert.equal(hint.target, chest, "mission focus remains the same chest");
-  assert.equal(
-    hint.waypoint,
-    guard,
-    "last guard has an explicit navigation target",
-  );
-  for (let n = 0; n < 200; n++) g.updateEnemies(0.05);
-  assert.ok(
-    range(guard, chest) < 245,
-    "a ranged guard returns from outside the objective area",
-  );
-  g.updateMission(2);
-  assert.equal(
-    chest.done,
-    false,
-    "wave four alone does not open a guarded chest",
-  );
-  g.hitEnemy(guard, 1e9);
-  for (let n = 0; n < 32; n++) g.updateMission(0.05);
-  assert.equal(chest.done, true);
-  assert.match(g.objective().detail, /^1 \/ 3/);
-  assert.equal(g.cacheStatus(chest).ratio, 1);
-  assert.notEqual(g.objective().target.id, chest.id);
-});
-test("full-bag first-clear loot is couriered once and survives stage change and reload", () => {
+test("a full bag at victory salvages ordinary gear while boss top drops and the first-clear gift reach the vault", () => {
   const g = fresh();
   g.profile.unlocked = 7;
-  g.enter(7);
+  for (let i = 0; i < 7; i++) g.profile.stars[i] = 3;
+  assert.ok(g.enter(7));
   while (g.profile.inventory.length < 120)
     g.profile.inventory.push(makeItem(g.profile, g.random));
-  const ids = [];
-  for (let n = 0; n < 130; n++) {
-    const item = makeItem(g.profile, g.random);
-    ids.push(item.uid);
-    g.drop(0, 0, "item", { item });
-  }
+  for (let n = 0; n < 20; n++)
+    g.drop(0, 0, "item", { item: makeItem(g.profile, g.random) });
+  const top = makeItem(g.profile, g.random, 7, { boss: true, guaranteedTop: true });
+  g.drop(0, 0, "item", { item: top, guaranteedTop: true });
+  const ore = g.profile.ore;
   g.mission.finished = true;
   assert.equal(g.nextStage(), true);
   assert.equal(g.stageId, 8);
+  assert.equal(g.drops.length, 0);
   assert.equal(g.profile.inventory.length, 120);
-  assert.equal(g.profile.vault.length, 131);
-  assert.equal(g.profile.essence, 2);
-  const coins = g.profile.coins,
-    restored = new Game(g.toSave(), seeded(922));
-  restored.start();
-  assert.equal(restored.profile.vault.length, 131);
-  assert.equal(restored.profile.coins, coins);
-  assert.ok(
-    ids.every((uid) => restored.profile.vault.some((i) => i.uid === uid)),
-  );
-  const take = restored.profile.vault[0].uid;
-  restored.profile.inventory.pop();
-  assert.equal(restored.takeVault(take), true);
-  assert.ok(restored.profile.inventory.some((i) => i.uid === take));
-  assert.ok(!restored.profile.vault.some((i) => i.uid === take));
+  assert.equal(g.profile.vault.length, 2, "boss top drop and first-clear gift");
+  assert.ok(g.profile.vault.some((i) => i.uid === top.uid));
+  assert.ok(g.profile.ore > ore + 20 * 2);
+  assert.ok(!("essence" in g.profile), "essence removed in v4");
+  const take = g.profile.vault[0].uid;
+  g.profile.inventory.pop();
+  assert.equal(g.takeVault(take), true);
+  assert.ok(g.profile.inventory.some((i) => i.uid === take));
 });
-test("pickup quality filter converts only uncultivated fodder, including when the bag is full", () => {
+test("pickup quality filter converts only uncultivated fodder, and a full bag salvages the rest", () => {
   const g = fresh(),
     p = g.profile;
   p.settings.salvageFloor = 2;
+  const kept = makeItem(p, g.random, 0, { tier: 1 });
+  kept.forge = 1;
+  g.drop(0, 0, "item", { item: kept });
+  assert.equal(g.pickup(g.drops.at(-1)), true);
+  assert.ok(p.inventory.includes(kept), "cultivated fodder is protected from the floor");
   while (p.inventory.length < 120) p.inventory.push(makeItem(p, g.random));
   const item = makeItem(p, g.random, 0, { tier: 1 }),
     ore = p.ore,
@@ -204,39 +150,60 @@ test("pickup quality filter converts only uncultivated fodder, including when th
   assert.equal(p.vault.length, 0);
   assert.equal(p.ore, ore + 5);
   assert.equal(p.coins, coins + 7 + item.level * 2);
-  for (const kind of ["forged", "socketed", "high"]) {
-    const safe = makeItem(p, g.random, 0, { tier: kind === "high" ? 4 : 0 });
-    if (kind === "forged") safe.forge = 1;
-    if (kind === "socketed") safe.gems = ["ruby:1"];
-    g.drop(0, 0, "item", { item: safe });
-    g.pickup(g.drops.at(-1));
-  }
-  assert.equal(p.vault.length, 3);
-  const before = p.vault.length;
+  const high = makeItem(p, g.random, 0, { tier: 4 });
+  g.drop(0, 0, "item", { item: high });
+  g.pickup(g.drops.at(-1));
+  assert.equal(p.vault.length, 0, "a full bag salvages instead of hoarding");
+  const forged = makeItem(p, g.random, 0, { tier: 0 });
+  forged.forge = 1;
+  p.vault.push(forged, makeItem(p, g.random, 0, { tier: 0 }));
   g.bulkSalvage(4, "vault");
-  assert.equal(
-    p.vault.length,
-    before - 1,
-    "cultivated vault equipment remains protected",
-  );
+  assert.deepEqual(p.vault, [forged], "cultivated vault equipment remains protected");
   const saved = JSON.parse(JSON.stringify(g.toSave()));
   saved.vault.push(saved.inventory[0]);
   const clean = cleanProfile(saved);
-  assert.equal(clean.vault.length, 2);
+  assert.equal(clean.vault.length, 1);
   assert.equal(clean.settings.salvageFloor, 2);
   const uid = makeItem(clean, g.random).uid;
   assert.ok(![...clean.inventory, ...clean.vault].some((i) => i.uid === uid));
 });
-test("first patrol guarantees a core before the boss, but cannot be farmed by reopening rewards", () => {
-  const g = fresh();
+test("first patrol pays the first-clear bonus once and cannot be farmed by reopening rewards", () => {
+  const g = fresh(),
+    bonus = FIRST_CLEAR_BONUS[0] || {},
+    coins = g.profile.coins,
+    ore = g.profile.ore;
   g.mission.finished = true;
   g.claimVictory();
-  assert.equal(g.profile.essence, 1);
+  const firstCoins = g.profile.coins - coins,
+    firstOre = g.profile.ore - ore,
+    salvageCoins = g.mission.loot?.salvaged?.coins || 0,
+    salvageOre = g.mission.loot?.salvaged?.ore || 0;
+  assert.equal(firstCoins - salvageCoins, g.stage.coins + (bonus.coins || 0));
+  assert.equal(firstOre - salvageOre, g.stage.ore + (bonus.ore || 0));
   assert.equal(g.mission.firstClear, true);
+  const beforeRepeat = g.profile.coins;
   g.claimVictory();
-  assert.equal(g.profile.essence, 1);
+  assert.equal(g.profile.coins, beforeRepeat, "repeat claim pays nothing");
   g.enter(0);
   g.mission.finished = true;
+  const before = g.profile.coins;
   g.claimVictory();
-  assert.equal(g.profile.essence, 1);
+  // re-clear pays the half-rate base only, never the first-clear bonus again.
+  assert.ok(g.profile.coins - before <= g.stage.coins, "re-clear pays base only, no bonus");
+  assert.equal(g.profile.completed.filter((s) => s === 0).length, 1);
+  assert.equal(g.profile.gems["ruby:1"], bonus.gems?.["ruby:1"], "first-clear gems once");
+  assert.equal(g.profile.growth.pet, null, "pet grants start at stage 1-3");
+  // first clear of stage 1-3 (stageId 2) grants ember exactly once.
+  const h = fresh();
+  h.profile.completed = [0, 1];
+  h.profile.unlocked = 2;
+  assert.ok(h.enter(2));
+  h.mission.finished = true;
+  h.claimVictory();
+  assert.equal(h.profile.growth.pet, "ember", "stage 2 first clear grants ember");
+  const pets = JSON.stringify(h.profile.growth.pets);
+  h.enter(2);
+  h.mission.finished = true;
+  h.claimVictory();
+  assert.equal(JSON.stringify(h.profile.growth.pets), pets, "re-clear never re-grants");
 });

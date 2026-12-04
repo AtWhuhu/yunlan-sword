@@ -1,12 +1,13 @@
+// 存档 v4 红点：只覆盖装备/锻造/合成/镶嵌、破境与法诀、灵宠、破境心性与问剑塔。
+// 飞剑、铭套、洗炼、藏录、经脉、法宝、心法已全部移除。
 import { CLASSES } from "./content.js";
 import {
-  equipped, forgeCost, itemPower, mergeCandidates, mergeEquipment, mergeGem, planSocket, socketedGems,
+  equipped, forgeCost, mergeCandidates, mergeEquipment, mergeGem, planSocket, socketedGems,
 } from "./equipment.js";
-import { canEquipItem, forgeCap, mergeTierCap } from "./progression-caps.js";
-import { ARTIFACTS, MIND_NODES, PETS, planGrowth } from "./growth.js";
-import { FLIGHTS, GEAR_SETS, MERIDIANS, TITLES } from "./late-content.js";
+import { canEquipItem, forgeCap, mergeTierCap, towerFloorCap } from "./progression-caps.js";
+import { PETS, TALENTS, planGrowth, talentPickError } from "./growth.js";
 import { breakthrough, characterStats, trainSkill } from "./profile.js";
-import { progressionCost, progressionUnlocked, titleAvailable, withProgression } from "./progression.js";
+import { towerUnlocked } from "./progression.js";
 import { equipBestItems, socketBestGems } from "./recovery.js";
 import { placeSkillSeal, SKILL_SEALS, skillSealSlots } from "./skill-seals.js";
 
@@ -113,80 +114,28 @@ export function upgradeAvailability(p, equipmentGain) {
   const growthSwitch = (action, field, id) => p.growth[field] !== id &&
     growth(action, id) && gainsPower({ ...p, growth: { ...p.growth, [field]: id } });
   for (const id of Object.keys(PETS)) {
-    if (growth("hatch", id)) add("petHatch", id);
     if (growth("petLevel", id)) add("petLevel", id);
     if (growth("petStar", id)) add("petStar", id);
     if (growthSwitch("summon", "pet", id)) add("petSummon", id);
-    if (["petHatch", "petLevel", "petStar", "petSummon"].some((action) => has(action, id)))
+    if (["petLevel", "petStar", "petSummon"].some((action) => has(action, id)))
       mark("pets", id);
   }
-  for (const id of Object.keys(ARTIFACTS)) {
-    if (growth("awaken", id)) add("artifactAwaken", id);
-    if (growth("artifactLevel", id)) add("artifactLevel", id);
-    if (growthSwitch("artifactEquip", "artifact", id)) add("artifactEquip", id);
-    if (["artifactAwaken", "artifactLevel", "artifactEquip"].some((action) => has(action, id)))
-      mark("artifacts", id);
-  }
-  for (const { id } of MIND_NODES)
-    if (growth("mindLearn", id)) mark("mind", id);
-
-  const q = p.progression;
-  const canAdvance = (action, id, uid) =>
-    afford(progressionCost(p, action, id, uid), (key) => key in q ? q[key] : p[key]);
-  const progressionSwitch = (field, id) =>
-    q[field] !== id && gainsPower({ ...p, progression: { ...q, [field]: id } });
-  if (progressionUnlocked(p, "flight")) {
-    for (const id of Object.keys(FLIGHTS)) {
-      if (canAdvance(q.flights[id] ? "flightLevel" : "awaken", id)) add("flightTrain", id);
-      if (q.flights[id] && progressionSwitch("flight", id)) add("flightEquip", id);
-      if (has("flightTrain", id) || has("flightEquip", id)) mark("flight", id);
-    }
-    if (q.flights[q.flight] && !q.riding) {
-      add("flightRide");
-      add("flight");
+  // 破境心性：任一心性位空着且存在可挑节点即亮。
+  const g = p.growth;
+  for (let index = 0; index < g.talents.length; index++) {
+    if (g.talents[index]) continue;
+    const pick = TALENTS.find((t) => !talentPickError(g, index, t.id));
+    if (pick) {
+      add("talent", index, pick.id);
+      mark("talents", index);
     }
   }
-  if (progressionUnlocked(p, "collection")) {
-    for (const { id } of TITLES)
-      if (titleAvailable(p, id) && progressionSwitch("title", id)) mark("titles", id);
-    for (const id of Object.keys(q.codex)) {
-      if (!canAdvance("research", id)) continue;
-      mark("codex", id);
-    }
-    if (any("titles", "codex")) add("collection");
-  }
-  if (progressionUnlocked(p, "meridians"))
-    for (const { id } of MERIDIANS)
-      if (canAdvance("meridian", id)) mark("meridians", id);
-  if (progressionUnlocked(p, "sets")) {
-    if (q.reroll) {
-      const gear = [...p.inventory, ...p.vault].find((item) => item.uid === q.reroll.uid);
-      if (gear && itemPower({ ...gear, affixes: q.reroll.affixes }) > itemPower(gear)) {
-        add("rerollAccept");
-        add("sets");
-      }
-    } else {
-      const current = withProgression(p);
-      for (const item of p.inventory) {
-        if (item.tier < 2) continue;
-        if (canAdvance("reroll", item.uid)) mark("rerollGenerate", item.uid);
-        if (worn.includes(item)) {
-          for (const id of Object.keys(GEAR_SETS)) {
-            if (!canAdvance("imprint", id, item.uid)) continue;
-            const inventory = p.inventory.map((gear) =>
-              gear === item ? { ...item, setId: id } : gear);
-            const next = withProgression({ ...p, inventory });
-            if (Object.values(next).some(Boolean) &&
-              Object.keys(next).some((key) => next[key] > (current[key] || 0)) &&
-              Object.keys(current).every((key) => current[key] <= (next[key] || 0))) {
-              add("imprintChoice", item.uid, id);
-              mark("imprint", item.uid);
-            }
-          }
-        }
-        if (has("imprint", item.uid) || has("rerollGenerate", item.uid))
-          mark("sets", item.slot);
-      }
+  // 问剑塔：已开放且最高可挑战层未通即亮（每日翻倍层也算）。
+  if (towerUnlocked(p)) {
+    const next = p.progression.tower.best + 1;
+    if (next <= towerFloorCap(p)) {
+      add("towerFloor", next);
+      add("tower");
     }
   }
   if (any("train", "sealSkill")) add("skills");
@@ -194,11 +143,10 @@ export function upgradeAvailability(p, equipmentGain) {
   if (has("socketBest") || workshop.some((item) => has("socket", item.uid)))
     add("workshopSocket");
   if (any("workshopSocket", "gemMerge")) add("gems");
-  if (any("pets", "artifacts", "mind")) add("growth");
-  if (any("flight", "sets", "collection", "meridians")) add("progression");
-  if (any("breakthrough", "skills", "growth", "progression")) add("cultivation");
+  if (any("pets")) add("growth");
+  if (any("breakthrough", "skills", "growth", "talents")) add("cultivation");
   if (any("bagItem", "gearItem", "equipBest", "quickMerge")) add("bag");
   if (any("merge", "gemMerge", "workshopForge", "workshopSocket")) add("workshop");
-  if (any("bag", "cultivation", "workshop")) add("more");
+  if (any("bag", "cultivation", "workshop", "tower")) add("more");
   return { has };
 }

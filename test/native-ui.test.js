@@ -7,10 +7,10 @@ import { UiState, createMirror } from "../cocos/assets/scripts/game/ui/model/sta
 import { pointerDown, pointerMove, pointerUp, pointerCancel } from "../cocos/assets/scripts/game/ui/model/input.js";
 import { BAG_COLUMNS, BAG_PAGE_SIZE, bagModel, navModel } from "../cocos/assets/scripts/game/ui/model/menus.js";
 import {
-  hudModel, objectiveModel, dockModel, gearDrawerModel, skillsModel, moreModel,
+  hudModel, objectiveModel, dockModel,
   quickEquipModel, noticesModel, dialogModel, resultModel, wrapTokens,
-  pausedModel, interactModel, movementHintModel,
-  objectiveToken, dockY, gearY,
+  pausedModel, movementHintModel,
+  objectiveToken, dockY, clockText, PHASES, starConditions, lootModel,
 } from "../cocos/assets/scripts/game/ui/model/hud.js";
 
 function setup() {
@@ -51,31 +51,32 @@ test("portrait inventory uses four columns and both docks respect the bottom ins
     assert.equal(nav.top + nav.height + ui.contentOffset(), height);
   }
 });
-test("dock toggles gear/more/skills exclusively; gear+more pause, skills does not", () => {
+test("dock model: three skill chips only, cooldown fractions, auto flag", () => {
   const { g, ui } = setup();
-  ui.toggleDrawer("gear");
-  assert.equal(ui.battleGearOpen, true); assert.equal(g.uiPaused, true);
-  ui.toggleDrawer("more");
-  assert.equal(ui.battleGearOpen, false); assert.equal(ui.battleMoreOpen, true);
-  ui.toggleDrawer("skills");
-  assert.equal(ui.battleMoreOpen, false); assert.equal(ui.battleSkillsOpen, true);
-  assert.equal(g.uiPaused, false);
+  const m = dockModel(g, ui);
+  assert.equal(m.y, dockY(ui));
+  assert.equal(m.auto, !!g.profile.settings.autoSkills);
+  assert.equal(m.skills.length, 3);
+  assert.equal(m.potions, undefined, "回春丹/抽屉入口全部退役");
+  g.cooldowns[1] = 2.5;
+  const s = dockModel(g, ui).skills[1];
+  assert.ok(s.frac > 0 && s.frac <= 1 && s.cdText !== "");
+  assert.equal(typeof s.tap, "function");
 });
-test("drawer swipe-down closes (input model, shield hotspot)", () => {
+test("action-less hotspot taps fall through to world movement (dead-zone fix)", () => {
   const { g, ui } = setup();
-  ui.toggleDrawer("gear");
-  ui.registerHotspot({ id: "battleDockShield", x: 13, y: gearY(ui), w: 406, h: 282 });
-  pointerDown(ui, 2, 100, gearY(ui) + 40);
-  assert.equal(ui.drawerTouch?.id, 2);
-  pointerMove(ui, 2, 100, gearY(ui) + 77);
-  assert.equal(ui.battleGearOpen, false);
-  assert.equal(g.uiPaused, false);
-});
-test("tap above open drawer closes it without hitting a hotspot", () => {
-  const { ui } = setup();
-  ui.toggleDrawer("more");
-  pointerDown(ui, 3, 216, 100);
-  assert.equal(ui.battleMoreOpen, false);
+  let moved = null; g.moveTo = (x, y) => { moved = [x, y]; };
+  // Action hotspots consume the tap: no worldTouch, no moveTo.
+  ui.registerHotspot({ id: "realBtn", x: 100, y: 200, w: 100, h: 60, action: () => {} });
+  pointerDown(ui, 6, 140, 220); pointerUp(ui, 6);
+  assert.equal(moved, null);
+  // Inert badge (no action) must not eat the touch: falls through → moveTo.
+  ui.registerHotspot({ id: "deadBadge", x: 100, y: 200, w: 100, h: 60 });
+  assert.equal(ui.hit(140, 220).id, "deadBadge");
+  pointerDown(ui, 7, 140, 220);
+  assert.ok(ui.worldTouch, "dead-zone touch starts world steering");
+  pointerUp(ui, 7);
+  assert.ok(moved, "tap on an inert badge still moves the hero");
 });
 test("draft gestures tilt without selecting or steering, while a released tap selects once", () => {
   const { g, ui } = setup();
@@ -119,46 +120,19 @@ test("modal routing blocks background hotspots and keeps an item detail paused",
   assert.equal(g.uiPaused, true);
   assert.equal(ui.hit(50, 50), undefined);
   ui.close();
-  ui.toggleDrawer("more");
   g.boonOffer = { choices: [] };
   pointerDown(ui, 1, 50, 50);
   assert.equal(actions, 0);
-  assert.equal(ui.battleMoreOpen, true);
   assert.equal(ui.hit(150, 150).id, "boon0");
 });
-test("more drawer model: 9 entries + 保存并归宗 confirm returns to camp", () => {
-  const { g, ui } = setup();
-  ui.toggleDrawer("more");
-  const m = moreModel(g, ui);
-  assert.equal(m.entries.length, 9);
-  m.onRecall();
-  assert.equal(ui.dialog?.title, "返回宗门");
-  dialogModel(g, ui).onYes();
-  assert.equal(g.inCamp, true);
-});
-test("blocked returnCamp opens bag (recall + dead camp share the rule)", () => {
+test("blocked returnCamp opens bag (dead camp rule)", () => {
   const { g, ui } = setup();
   g.returnCamp = () => false;
-  ui.toggleDrawer("more");
-  moreModel(g, ui).onRecall();
-  dialogModel(g, ui).onYes();
-  assert.equal(ui.panel, "bag");
-  ui.panel = null;
   g.mode = "dead"; g.mission.finished = false;
   resultModel(g, ui).onCamp();
   assert.equal(ui.panel, "bag");
 });
-test("dock model: potion action, gear/skills/more toggles, upgrade flags", () => {
-  const { g, ui } = setup();
-  let used = 0; const real = g.usePotion.bind(g); g.usePotion = () => { used++; real(); };
-  const m = dockModel(g, ui);
-  assert.equal(m.y, dockY(ui));
-  m.onPotion();
-  assert.equal(used, 1);
-  m.onGear(); assert.equal(ui.battleGearOpen, true);
-  m.onSkills(); assert.equal(ui.battleSkillsOpen, true);
-});
-test("normal battles and static camp have no auto-navigation, and camp blocks world drag & interact prompt", () => {
+test("normal battles and static camp have no auto-navigation, and camp blocks world drag", () => {
   const { g, ui } = setup();
   const battle = objectiveModel(g, ui);
   assert.equal(battle.navAction, null);
@@ -167,36 +141,23 @@ test("normal battles and static camp have no auto-navigation, and camp blocks wo
   const campObj = objectiveModel(g, ui);
   assert.equal(campObj.navAction, null);
   assert.equal(campObj.navLabel, null);
-  assert.equal(interactModel(g, ui), null);
   assert.equal(movementHintModel(g, ui), null);
   pointerDown(ui, 31, 216, 400);
   pointerMove(ui, 31, 260, 440);
   assert.deepEqual(g.move, { x: 0, y: 0 });
   pointerUp(ui, 31);
 });
-test("hudModel exposes bars/power/avatar; skillsModel has cooldown fractions", () => {
+test("hudModel exposes bars/power/avatar", () => {
   const { g, ui } = setup();
   const m = hudModel(g);
   assert.equal(m.hpMax, g.stats.hp);
   assert.match(m.power, /\d/);
-  const sm = skillsModel(g, ui);
-  assert.equal(sm.skills.length, 4);
-  assert.equal(sm.skills[3].id, "artifact");
-  g.cooldowns[0] = 3;
-  assert.ok(skillsModel(g, ui).skills[0].frac > 0);
-});
-test("gear drawer model: 6 slots + 6 recent tiles with tap→bag/itemId", () => {
-  const { g, ui } = setup();
-  const m = gearDrawerModel(g, ui);
-  assert.equal(m.slots.length, 6); assert.equal(m.recent.length, 6);
-  m.slots[0].tap();
-  assert.equal(ui.panel, "bag");
 });
 test("objective wrap keeps number tokens intact", () => {
-  const tokens = "斩妖 12/20 并抵达灵灯".match(objectiveToken);
+  const tokens = "斩妖 12/48 · 守住阵眼".match(objectiveToken);
   const lines = wrapTokens(tokens, 60, 13);
   assert.ok(lines.length > 1);
-  assert.ok(lines.some((l) => l.includes("12/20")) || lines.every((l) => !/\d/.test(l)));
+  assert.ok(lines.some((l) => l.includes("12/48")) || lines.every((l) => !/\d/.test(l)));
 });
 test("notices model uses battle placement above the dock", () => {
   const { g, ui } = setup();
@@ -204,29 +165,112 @@ test("notices model uses battle placement above the dock", () => {
   const [n] = noticesModel(g, ui);
   assert.ok(n.y < dockY(ui) && n.y > dockY(ui) - 60 && n.w > 0);
 });
-test("victory result model exposes next/loot/camp; dead exposes recovery actions", () => {
+test("victory result model exposes stars, next/again/camp; dead exposes best step + recovery actions", () => {
   const { g, ui } = setup();
+  g.enter(0);
   g.mode = "victory"; g.mission.finished = true; g.mission.claimed = false;
+  Object.assign(g.mission, { stars: 2, starFlags: [true, false, true], clock: 71 });
   const w = resultModel(g, ui);
-  assert.ok(w.won && w.onNext && w.onLoot && w.onCamp);
-  g.mode = "dead"; g.mission.finished = false;
+  assert.ok(w.won && w.onNext && w.onAgain && w.onCamp);
+  assert.equal(w.stars, 2);
+  assert.deepEqual(w.starFlags, [true, false, true]);
+  assert.deepEqual(w.starLabels, starConditions(g.stage));
+  assert.match(w.time, /71秒/);
+  assert.equal(w.againLabel, "再战冲三星");
+  g.mode = "dead"; g.mission.finished = false; g.mission.failed = true;
   const d = resultModel(g, ui);
   assert.equal(d.actions.length, 4);
   assert.ok(d.onRetry && d.onCamp && d.onBag);
+  assert.ok(d.bestStep && typeof d.bestStep.tap === "function");
+  const gainful = d.actions.filter((a) => !a.disabled);
+  if (gainful.length) {
+    const top = Math.max(...gainful.map((a) => a.gain));
+    assert.equal(d.bestStep.gain, top);
+    assert.match(d.bestStep.label, /收益最高的一步/);
+    assert.ok(d.alternatives.every((a) => a.action !== d.bestStep.action && !a.disabled));
+  } else assert.equal(d.bestStep.disabled, true);
 });
-test("world taps do not move the hero; a drag starts and ends movement", () => {
+
+test("objective model shows run timer, phase marks and goal progress; tolerates missing fields", () => {
+  const { g, ui } = setup();
+  g.enter(0);
+  const real = g.objective.bind(g);
+  g.objective = () => ({ ...real(), title: "清剿妖灵", detail: "斩妖 12/48", ratio: 0.25, timeLeft: 64.2, phase: "elite" });
+  g.mission.finished = false;
+  let m = objectiveModel(g, ui);
+  assert.equal(m.title, "清剿妖灵");
+  assert.equal(m.ratio, 0.25);
+  assert.equal(m.timer.text, "1:05");
+  assert.ok(Math.abs(m.timer.ratio - 64.2 / 90) < 1e-9);
+  assert.equal(m.timer.warn, false);
+  assert.deepEqual(m.timer.marks.map((x) => +x.toFixed(4)), [+(1 - 25 / 90).toFixed(4), +(1 - 60 / 90).toFixed(4)]);
+  assert.equal(m.phase.id, "elite");
+  assert.equal(m.phase.label, "精英");
+  assert.equal(m.waypoint, undefined);
+  assert.equal(m.escort, undefined);
+  g.objective = () => ({ title: "清剿妖灵", detail: "斩妖 40/48", ratio: 0.9, timeLeft: 9 });
+  const phase = g.mission.phase; delete g.mission.phase;
+  m = objectiveModel(g, ui);
+  assert.equal(m.timer.warn, true);
+  assert.equal(m.phase.id, "finale", "phase falls back to the elapsed clock");
+  g.mission.phase = phase;
+  // Older engine: no timeLeft / clock → no timer, no crash.
+  g.objective = () => ({ title: "历练", detail: "斩妖 1/8", ratio: 0.1 });
+  const clock = g.mission.clock; delete g.mission.clock;
+  m = objectiveModel(g, ui);
+  assert.equal(m.timer, null);
+  assert.equal(m.phase, null);
+  g.mission.clock = clock;
+  assert.equal(clockText(0), "0:00");
+  assert.equal(clockText(90), "1:30");
+  assert.deepEqual(PHASES.map((p) => p.start), [0, 25, 60]);
+});
+
+test("result model: star fallback, timeout vs downed failure, run loot summary", () => {
+  const { g, ui } = setup();
+  g.enter(0);
+  g.mode = "victory"; g.mission.finished = true;
+  delete g.mission.stars; delete g.mission.starFlags;
+  Object.assign(g.mission, { clock: 42, downed: false });
+  let w = resultModel(g, ui);
+  assert.deepEqual(w.starFlags, [true, true, true], "computed from clock/downed when engine flags are missing");
+  assert.equal(w.stars, 3);
+  assert.equal(w.againLabel, "再战此关");
+  g.mission.loot = { coins: 120, ore: 6, cultivation: 0, kept: 1,
+    items: [{ name: "青锋剑", tier: 3, slot: "weapon" }, { name: "云纹长袍", tier: 1, slot: "robe" }],
+    salvaged: { coins: 30, ore: 2 } };
+  w = resultModel(g, ui);
+  assert.equal(w.lootSummary.items.length, 2);
+  assert.match(w.lootSummary.text, /灵石 \+120/);
+  assert.match(w.lootSummary.salvage, /自动分解/);
+  g.mode = "dead"; g.mission.finished = false; g.mission.failed = true;
+  g.mission.failReason = "timeout"; g.mission.loot = { coins: 60, ore: 3, items: [], kept: 0.5 };
+  let d = resultModel(g, ui);
+  assert.equal(d.won, false);
+  assert.equal(d.title, "时限已到");
+  assert.match(d.keptText, /保留一半/);
+  g.mission.failReason = "downed";
+  d = resultModel(g, ui);
+  assert.equal(d.title, "气血耗尽");
+  delete g.mission.loot;
+  assert.match(resultModel(g, ui).keptText, /保留一半/);
+  assert.equal(lootModel(null), null);
+  assert.equal(lootModel({ items: [1, 2, 3, 4, 5].map((i) => ({ name: "剑" + i, tier: 0 })) }).more, 1);
+});
+test("a tap on empty ground calls moveTo; a drag steers and ends movement", () => {
   const { g, ui } = setup();
   let moved = null; g.moveTo = (x, y) => { moved = [x, y]; };
   pointerDown(ui, 9, 216, 400); pointerUp(ui, 9);
-  assert.equal(moved, null);
+  assert.ok(moved, "undragged tap sets a move target");
+  const [, my] = moved;
   pointerDown(ui, 10, 216, 500); pointerMove(ui, 10, 216, 560);
   assert.notDeepEqual([g.move.x, g.move.y], [0, 0]);
   pointerUp(ui, 10);
   assert.deepEqual(g.move, { x: 0, y: 0 });
   assert.equal(g.profile.movementHintSeen, true);
-  g.moveTo = () => { throw new Error("no moveTo"); };
+  moved = null;
   pointerDown(ui, 11, 216, 100); pointerUp(ui, 11);
-  pointerDown(ui, 12, 216, dockY(ui) + 10); pointerUp(ui, 12);
+  assert.ok(moved && moved[1] !== my, "second tap retargets moveTo");
 });
 test("drag can start anywhere outside a HUD hotspot, including noninteractive top and dock gaps", () => {
   const { g, ui } = setup();
@@ -264,11 +308,12 @@ test("open/close mirror keeps TEMP legacy panels in sync", () => {
   legacy.panel = null; mirror(ui, legacy);
   assert.equal(ui.panel, null);
 });
-test("upgrade dots: hasUpgrade drives gear/more badge state", () => {
+test("nav model: four tabs and hasUpgrade dots ride the renamed keys", () => {
   const { g, ui } = setup();
   ui.hasUpgrade = (a) => a === "bag";
-  const dm = dockModel(g, ui);
-  assert.equal(dm.gearUpgrade, true);
+  const nav = navModel(g, ui);
+  assert.deepEqual(nav.tabs.map((t) => t.id), ["adventure", "bag", "cultivation", "pets"]);
+  assert.equal(nav.tabs[1].upgrade, true, "行囊 tab carries the bagItem dot");
 });
 
 test("boonModel renders the draft cards, fusion badge and tap actions", async () => {
@@ -371,4 +416,19 @@ test("victory/dead overlays ignore topPad offset and cultivation class portraits
   assert.equal(mn.length, 1, "stage entry banner is hidden while a menu panel is open");
   assert.equal(mn[0].text, "已完成 · 武力 +8");
   assert.ok(mn[0].y >= 720, "menu toast floats cleanly above nav bar instead of covering tab bar");
+});
+
+test("boss intro banner shows for ~2 s from mission.bossIntro", async () => {
+  const { bossIntroModel } = await import("../cocos/assets/scripts/game/ui/model/hud.js");
+  const { g } = setup();
+  g.enter(0);
+  g.mode = "playing";
+  assert.equal(bossIntroModel(g), null);
+  g.mission.bossIntro = { name: "镇庭墨将", at: 58 };
+  g.mission.clock = 58.8;
+  const m = bossIntroModel(g);
+  assert.equal(m.name, "镇庭墨将");
+  assert.ok(m.alpha > 0 && m.alpha <= 1);
+  g.mission.clock = 61;
+  assert.equal(bossIntroModel(g), null);
 });

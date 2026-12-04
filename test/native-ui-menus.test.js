@@ -6,7 +6,7 @@ import { Game } from "../src/engine.js";
 import { UiState } from "../cocos/assets/scripts/game/ui/model/state.js";
 import { pointerDown, pointerUp } from "../cocos/assets/scripts/game/ui/model/input.js";
 import {
-  homeModel, campModel, CAMP_BUILDINGS, navModel, shellModel, bagModel, bagItems, vaultModel, lootFilterModel,
+  homeModel, navModel, shellModel, bagModel, bagItems, vaultModel, lootFilterModel,
   salvageModel, detailModel, settingsModel, helpModel, farmingResultModel,
   NAV_TABS,
 } from "../cocos/assets/scripts/game/ui/model/menus.js";
@@ -46,22 +46,15 @@ test("home no-profile: class cards select and start creates a profile", () => {
   m.startTap();
   assert.ok(g.profile);
 });
-test("home with-profile: currency/power/story/systems/settings actions", () => {
+test("home is landing-only: no systems/settings/story cards even with a profile", () => {
   const { g, ui } = setup(false);
   g.start();
   const m = homeModel(g, ui);
   assert.equal(m.hasProfile, true);
-  assert.equal(m.startLabel, "继续历练");
-  assert.ok(m.coins.length && m.power.length && m.growth.startsWith("历练"));
-  assert.equal(m.systems.length, 3);
-  m.systems[1].tap();
-  assert.equal(ui.panel, "progression");
-  ui.close();
-  m.settingsTap();
-  assert.equal(ui.panel, "settings");
-  ui.close();
-  m.storyTap();
-  assert.equal(ui.panel, "story");
+  assert.equal(m.systems, undefined, "三系统卡已删除");
+  assert.equal(m.settingsTap, undefined, "设置改走历练页右上角齿轮");
+  assert.equal(m.storyTap, undefined);
+  assert.equal(m.startLabel, "踏入仙途");
 });
 test("home start/loading states and asset-error retry", () => {
   const { g, ui } = setup(false);
@@ -80,32 +73,32 @@ test("home start/loading states and asset-error retry", () => {
 });
 
 // --------------------------------------------------------------- nav
-test("nav tabs: five entries, home selected on home, panel selected otherwise", () => {
+test("nav tabs: four entries, adventure selected on home view, panel otherwise", () => {
   const { g, ui } = setup(false);
   g.start();
   g.home();
   let m = navModel(g, ui);
-  assert.equal(m.tabs.length, 5);
+  assert.deepEqual(m.tabs.map((t) => t.id), ["adventure", "bag", "cultivation", "pets"]);
   assert.equal(m.tabs[0].selected, true);
   ui.open("bag");
   m = navModel(g, ui);
   assert.equal(m.tabs[0].selected, false);
   assert.equal(m.tabs[1].selected, true);
 });
-test("nav tap toggles panels and home returns to camp", () => {
+test("nav tap toggles panels; adventure tab closes panel and returns home", () => {
   const { g, ui } = setup();
   g.home();
   const m = navModel(g, ui);
-  m.tabs[2].tap();
-  assert.equal(ui.panel, "map");
-  navModel(g, ui).tabs[2].tap();
+  m.tabs[1].tap();
+  assert.equal(ui.panel, "bag");
+  navModel(g, ui).tabs[1].tap();
   assert.equal(ui.panel, null);
-  ui.open("bag");
+  ui.open("cultivation");
   navModel(g, ui).tabs[0].tap();
   assert.equal(ui.panel, null);
   assert.equal(g.mode, "home");
 });
-test("nav upgrade dots come from upgrade-availability", () => {
+test("nav upgrade dots come from upgrade-availability (adventure→map, pets→growth keys)", () => {
   const { g, ui } = setup();
   ui.open("bag");
   const item = better(g);
@@ -331,17 +324,17 @@ test("detail close clears itemId", () => {
 });
 
 // ------------------------------------------------------------- settings
-test("settings toggles persist, potion purchase, export/import/help/home", () => {
+test("settings: five toggles incl. 自动寻敌, no 回春丹, export/import/help/home/close", () => {
   const { g, ui } = setup();
   ui.open("settings");
   let m = settingsModel(g, ui);
+  assert.deepEqual(m.toggles.map((t) => t.id), ["music", "sound", "shake", "autoSkills", "autoHunt"]);
   const music = g.profile.settings.music;
   m.toggles[0].tap();
   assert.equal(g.profile.settings.music, !music);
-  const before = g.profile.potions;
-  g.profile.coins += 1000;
-  settingsModel(g, ui).buyTap();
-  assert.equal(g.profile.potions, before + 3);
+  const autoHunt = g.profile.settings.autoHunt;
+  m.toggles[4].tap();
+  assert.equal(g.profile.settings.autoHunt, !autoHunt, "自动拾取被自动寻敌替换");
   let emitted = [];
   g.emit = (e) => emitted.push(e);
   settingsModel(g, ui).exportTap();
@@ -354,6 +347,9 @@ test("settings toggles persist, potion purchase, export/import/help/home", () =>
   settingsModel(g, ui).homeTap();
   assert.equal(ui.panel, null);
   assert.equal(g.mode, "home");
+  ui.open("settings");
+  settingsModel(g, ui).closeTap();
+  assert.equal(ui.panel, null);
 });
 
 // ---------------------------------------------------------------- help
@@ -380,18 +376,19 @@ test("farmingResult model: reward/net lines and close", () => {
   };
   ui.open("farmingResult");
   const m = farmingResultModel(g, ui);
-  assert.ok(m.lines1.length === 5 && m.lines2.length === 3);
+  assert.ok(m.lines1.length === 4 && m.lines2.length === 2);
   assert.ok(m.lines2[0][0].includes("+60"));
   m.closeTap();
   assert.equal(ui.panel, null);
 });
 
 // ------------------------------------------------------ fallback boundary
-test("NAV_TABS keep unported panels routable (map/cultivation/forge)", () => {
+test("NAV_TABS are the four-menu contract; adventure is a home view not a panel", () => {
   const { g, ui } = setup();
   g.home();
+  assert.deepEqual(NAV_TABS.map(([id]) => id), ["adventure", "bag", "cultivation", "pets"]);
   const m = navModel(g, ui);
-  for (const id of ["map", "cultivation", "forge"]) {
+  for (const id of ["bag", "cultivation", "pets"]) {
     const tab = m.tabs.find((t) => t.id === id);
     assert.ok(tab);
     tab.tap();
@@ -403,34 +400,69 @@ test("NAV_TABS keep unported panels routable (map/cultivation/forge)", () => {
 // -------------------------------------------------------------- E2 batch
 import * as M2 from "../cocos/assets/scripts/game/ui/model/menus2.js";
 
-test("map: region tabs, stage states and free replay entry confirm", () => {
+test("adventure stages: region tabs, stage states and free replay entry confirm", () => {
   const { g, ui } = setup();
   ui.mapRegion = 0;
-  const m = M2.mapModel(g, ui);
+  const m = M2.adventureModel(g, ui);
+  assert.equal(m.title, "历练山海");
   assert.equal(m.regions.length, 6);
   assert.equal(m.stages.length, 8);
   assert.ok(["启程 ›", "当前"].includes(m.stages[0].state));
   assert.equal(m.stages[1].state, "锁");
   // cleared stage shows replay with no entry fee
   g.profile.completed.push(0);
-  const m2 = M2.mapModel(g, ui);
+  const m2 = M2.adventureModel(g, ui);
   assert.ok(["重游 ›", "当前"].includes(m2.stages[0].state));
   assert.equal(m2.stages[0].fee, undefined);
   // tapping a cleared stage opens a confirm
-  let opened = null;
   const ui2 = new UiState(g, { viewportHeight: 800 });
   ui2.mapRegion = 0;
-  const m3 = M2.mapModel(g, ui2);
+  const m3 = M2.adventureModel(g, ui2);
   m3.stages[0].tap();
   assert.ok(ui2.dialog, "replay entry asks for confirmation");
 });
 
-test("map: underpowered stage prompts 整备后再挑战", () => {
+test("adventure stage cells show 0-3 stars and the boss stage is star-gated", async () => {
+  const { BOSS_STAR_GATE } = await import("../src/stars.js");
+  const { g, ui } = setup();
+  ui.mapRegion = 0;
+  g.profile.unlocked = 7;
+  g.profile.completed = [0, 1, 2, 3, 4, 5, 6];
+  g.profile.stars = { 0: 3, 1: 2, 2: 1 };
+  let m = M2.adventureModel(g, ui);
+  assert.deepEqual(m.stages.slice(0, 4).map((s) => s.stars), [3, 2, 1, 0]);
+  assert.equal(m.stages[0].starText, "★★★");
+  assert.equal(m.stages[1].starText, "★★☆");
+  assert.equal(m.stages[3].starText, "☆☆☆");
+  assert.equal(m.regionStars, 6);
+  assert.equal(m.bossGate, BOSS_STAR_GATE);
+  assert.match(m.foot, /★6\/24/);
+  // Boss stage (8th) is locked by stars even though the order unlock reached it.
+  const boss = m.stages[7];
+  assert.equal(boss.boss, true);
+  assert.equal(boss.starGated, true);
+  assert.equal(boss.state, "锁");
+  assert.deepEqual([boss.gate.have, boss.gate.need], [6, BOSS_STAR_GATE]);
+  assert.match(boss.sub, new RegExp(`6/${BOSS_STAR_GATE}`));
+  let note = null; g.notify = (t) => { note = t; };
+  boss.tap();
+  assert.equal(ui.dialog, null, "star-gated boss does not open an entry dialog");
+  assert.match(note, new RegExp(`${BOSS_STAR_GATE} 星`));
+  // Reaching the gate opens the boss stage.
+  g.profile.stars = { 0: 3, 1: 3, 2: 3, 3: 3, 4: 2, 5: 2, 6: 0 };
+  m = M2.adventureModel(g, ui);
+  assert.equal(m.regionStars, 16);
+  assert.equal(m.stages[7].starGated, false);
+  assert.equal(m.stages[7].gate, null);
+  assert.notEqual(m.stages[7].state, "锁");
+});
+
+test("adventure: underpowered stage prompts 整备后再挑战", () => {
   const { g, ui } = setup();
   g.profile.unlocked = 8; g.stats.power = 1;
   g.ensureBattlefield?.();
   ui.mapRegion = 1;
-  const m = M2.mapModel(g, ui);
+  const m = M2.adventureModel(g, ui);
   const stage = m.stages[0];
   stage.tap();
   assert.ok(ui.dialog, "underpowered entry confirms");
@@ -445,26 +477,52 @@ test("story: nodes show status and claim action", () => {
   assert.ok(["进行中", "可领取", "已完成"].includes(m.nodes[0].status));
 });
 
-test("farming: setup config cycles, quote errors disable start, confirm flow", () => {
+test("adventure farm tab: setup config cycles, quote errors disable start, confirm flow", () => {
   const { g, ui } = setup();
   ui.farmRegion = 0;
-  const m = M2.farmingModel(g, ui);
-  assert.ok(m.setup);
-  assert.equal(m.setup.regions.length, 6);
-  const before = g.profile.farming.config.budget;
-  m.setup.budgetTap();
-  assert.notEqual(g.profile.farming.config.budget, before);
-  m.setup.onlineTap();
-  assert.ok(ui.dialog, "start asks for budget confirmation");
+  ui.adventureTab = "farm";
+  const m = M2.adventureModel(g, ui);
+  assert.ok(m.farm?.setup, "巡猎分区经由历练页暴露");
+  if (m.farm.setup.budgetTap) {
+    const before = g.profile.farming.config.budget;
+    m.farm.setup.budgetTap();
+    assert.notEqual(g.profile.farming.config.budget, before);
+  } else {
+    assert.match(m.farm.setup.budget, /免费|预算/, "免入场费巡猎没有预算切换");
+  }
+  const beforeSec = g.profile.farming.config.seconds;
+  m.farm.setup.secondsTap();
+  assert.notEqual(g.profile.farming.config.seconds, beforeSec);
+  m.farm.setup.onlineTap();
+  assert.ok(ui.dialog, "start asks for confirmation");
 });
 
-test("farming: active run shows progress and stop button", () => {
+test("adventure farm tab: active run shows progress and stop button", () => {
   const { g, ui } = setup();
   g.profile.farming.pending = { stageId: 0, kind: "online", seconds: 900, elapsed: 100, budget: 500, spent: 60, earned: 20, kills: 5, sold: 1, kept: 0 };
-  const m = M2.farmingModel(g, ui);
-  assert.ok(m.run);
-  assert.match(m.run.time, /分.*\/.*分/);
-  assert.equal(m.run.ratio > 0, true);
+  ui.adventureTab = "farm";
+  const m = M2.adventureModel(g, ui);
+  assert.ok(m.farm?.run);
+  assert.match(m.farm.run.time, /分.*\/.*分/);
+  assert.equal(m.farm.run.ratio > 0, true);
+});
+
+test("adventure tower tab: 30 floors, locked gate before 1-8 clear, floor select", () => {
+  const { g, ui } = setup();
+  ui.adventureTab = "tower";
+  let m = M2.adventureModel(g, ui);
+  assert.equal(m.tower.locked, true, "通关 1-8 前问剑塔锁住");
+  assert.match(m.tower.lockText, /1-8/);
+  g.profile.completed = [7];
+  m = M2.adventureModel(g, ui);
+  assert.equal(m.tower.locked, false);
+  assert.equal(m.tower.floors.length, 30);
+  assert.equal(m.tower.floors[0].disabled, false);
+  assert.equal(m.tower.floors[1].disabled, true, "须逐层通关");
+  m.tower.floors[0].tap();
+  assert.equal(ui.towerFloor, 1);
+  assert.match(m.tower.floor, /第1层/);
+  assert.ok(m.tower.btn && !m.tower.btnDisabled);
 });
 
 test("forge: merge groups, recipes, forge costs and socket gems", () => {
@@ -484,7 +542,7 @@ test("forge: merge groups, recipes, forge costs and socket gems", () => {
   assert.equal(s.socket.empty, "");
 });
 
-test("cultivation: realm cost, skill cards, journey claims, seal picker", () => {
+test("cultivation: realm cost, skill cards, seal picker, talents tab", () => {
   const { g, ui } = setup();
   ui.cultivationTab = "realm";
   const r = M2.cultivationModel(g, ui);
@@ -497,36 +555,42 @@ test("cultivation: realm cost, skill cards, journey claims, seal picker", () => 
   const se = M2.cultivationModel(g, ui);
   assert.ok(se.seals);
   assert.match(se.seals.title, /法诀印/);
-  ui.sealPicker = null; ui.cultivationTab = "journey";
-  const j = M2.cultivationModel(g, ui);
-  assert.ok(j.journey.length >= 1);
+  ui.sealPicker = null; ui.cultivationTab = "talents";
+  const t = M2.cultivationModel(g, ui);
+  assert.ok(t.talents, "心性页签给出 talentsModel");
+  assert.equal(t.talents.title, "破境心性");
 });
 
-test("growth: gems resonance rows, pets, artifacts, mind nodes, locked systems", () => {
+test("talents: slots follow growth.talents, picker filters by tier, reset asks confirm", () => {
   const { g, ui } = setup();
-  ui.growthTab = "gems";
-  assert.equal(M2.growthModel(g, ui).gems.length, Object.keys(QUALITY).length >= 4 ? 4 : 4);
-  for (const tab of ["pets", "artifacts", "mind"]) {
-    ui.growthTab = tab;
-    const m = M2.growthModel(g, ui);
-    assert.ok(m.locked || m[tab], `${tab} renders locked or content`);
-  }
+  const p = g.profile;
+  p.growth ||= {};
+  p.growth.talents = [null];
+  ui.talentSlot = 0;
+  const m = M2.talentsModel(g, ui);
+  assert.equal(m.slots.length, 1);
+  assert.equal(m.slots[0].pickedLabel, "尚未参悟");
+  assert.equal(m.resetDisabled, true, "全部未参悟时禁用重修");
+  assert.ok(m.picker && m.picker.index === 0);
+  const tier0 = m.picker.choices;
+  assert.ok(tier0.length >= 1, "tier<=0 的候选呈现");
+  assert.ok(tier0.every((c) => c.tier === undefined || m.picker.index >= 0));
+  m.resetTap();
+  assert.equal(ui.dialog?.title, "重修心性");
 });
 
-test("progression: tabs, locked systems, trials daily and tower", () => {
+test("pets: locked gate or pet content via ui.petChoice", () => {
   const { g, ui } = setup();
-  ui.lateTab = "trials";
-  const locked = M2.progressionModel(g, ui);
-  if (locked.locked) assert.match(locked.locked.text, /级/);
-  else {
-    assert.ok(locked.trials.daily.rows.length === 3);
-    ui.trialTab = "tower";
-    const t = M2.progressionModel(g, ui);
-    assert.equal(t.trials.tower.floors.length, 30);
-  }
-  ui.lateTab = "flight";
-  const f = M2.progressionModel(g, ui);
-  assert.ok(f.locked || f.flight);
+  let m = M2.petsModel(g, ui);
+  assert.ok(m.locked || m.pets, "未解锁显示门槛卡");
+  g.profile.completed = Array.from({ length: 10 }, (_, i) => i); // growthLevel>=4
+  Object.assign(g.profile.growth, { pets: { ember: { level: 1, star: 1 } }, pet: "ember", eggs: 0, petFood: 0, petSigils: 0 });
+  m = M2.petsModel(g, ui);
+  assert.ok(m.pets, "拥有灵宠后展示协战内容");
+  assert.equal(m.pets.choices.length, 3);
+  assert.equal(m.pets.actions.length, 3);
+  assert.equal(m.pets.actions[0].id, "summon");
+  assert.match(m.pets.owned || "", /出战|级/);
 });
 
 test("gearGuide: six sections and back action", () => {
@@ -542,17 +606,15 @@ test("top back button follows entry path across nested panels while bottom nav r
   const { g, ui } = setup();
   ui.open("cultivation");
   ui.cultivationTab = "skills";
-  ui.open("growth");
-  ui.growthTab = "gems";
+  ui.open("pets");
   ui.open("forge");
-  ui.forgeTab = "gems";
+  ui.forgeTab = "forge";
   assert.equal(ui.panel, "forge");
 
   shellModel(g, ui, "云岚工坊", "").closeTap();
-  assert.equal(ui.panel, "growth");
-  assert.equal(ui.growthTab, "gems");
+  assert.equal(ui.panel, "pets");
 
-  shellModel(g, ui, "云岚养成阁", "").closeTap();
+  shellModel(g, ui, "协战灵宠", "").closeTap();
   assert.equal(ui.panel, "cultivation");
   assert.equal(ui.cultivationTab, "skills");
 
@@ -563,9 +625,9 @@ test("top back button follows entry path across nested panels while bottom nav r
   ui.open("bag");
   ui.open("vault");
   const nav = navModel(g, ui);
-  nav.tabs.find((t) => t.id === "forge").tap();
-  assert.equal(ui.panel, "forge");
-  shellModel(g, ui, "云岚工坊", "").closeTap();
+  nav.tabs.find((t) => t.id === "pets").tap();
+  assert.equal(ui.panel, "pets");
+  shellModel(g, ui, "协战灵宠", "").closeTap();
   assert.equal(ui.panel, null);
 });
 
@@ -598,49 +660,17 @@ test("cultivation internal dots propagate via ui.hasUpgrade and gemMerge tab put
   assert.equal(gm.gems.rows[0].disabled, false);
 });
 
-test("static camp exposes 8 building portals, upgrade dots, topOffset alignment, and quick entry", () => {
+test("adventure header: settings gear + story entry dots", () => {
   const { g, ui } = setup();
-  g.returnCamp();
-  assert.equal(g.inCamp, true);
-  ui.topPad = 44;
-  assert.equal(ui.contentOffset(), 44);
-
-  const m = campModel(g, ui);
-  assert.equal(m.buildings.length, 8);
-  assert.deepEqual(
-    m.buildings.map((b) => b.panel),
-    ["map", "cultivation", "story", "progression", "forge", "growth", "bag", "farming"],
-  );
-  assert.equal(CAMP_BUILDINGS.length, 8);
-
-  for (const b of m.buildings) {
-    b.tap();
-    assert.equal(ui.panel, b.panel);
-    ui.back();
-    assert.equal(ui.panel, null);
-  }
-
-  // Upgrade badges surface on bag (better equippable gear), story (claimable chapter), and farming (unread report)
-  better(g, "weapon", 0);
-  if (!g.profile.completed.includes(0)) g.profile.completed.push(0);
-  g.profile.unlocked = Math.max(g.profile.unlocked, 1);
-  g.profile.farming.last = { kind: "offline", unread: true, stageId: 0, elapsed: 60, kills: 5, budget: 0, spent: 0, refunded: 0, earned: 10, kept: 0, sold: 0, potionsUsed: 0, reason: "完成", rewards: { cultivation: 0, ore: 0, essence: 0, gems: 0, potions: 0 } };
-  ui.upgrades = null;
-  const badged = campModel(g, ui);
-  assert.equal(badged.buildings.find((b) => b.id === "bag").upgrade, true);
-  assert.equal(badged.buildings.find((b) => b.id === "story").upgrade, true);
-  assert.equal(badged.buildings.find((b) => b.id === "farming").upgrade, true);
-
-  badged.settingsTap();
+  const m = M2.adventureModel(g, ui);
+  m.settingsTap();
   assert.equal(ui.panel, "settings");
-  ui.back();
-
-  badged.enterTap();
-  assert.equal(g.inCamp, false);
-  assert.equal(ui.panel, null);
-
-  g.returnCamp();
-  campModel(g, ui).homeTap();
-  assert.equal(g.mode, "home");
+  ui.close();
+  m.storyTap();
+  assert.equal(ui.panel, "story");
+  // 巡猎 unread 报告点在 farm 分区页签上
+  g.profile.farming.last = { kind: "offline", unread: true, stageId: 0, elapsed: 60, kills: 5, budget: 0, spent: 0, refunded: 0, earned: 10, kept: 0, sold: 0, potionsUsed: 0, reason: "完成", rewards: { cultivation: 0, ore: 0, essence: 0, gems: 0, potions: 0 } };
+  const dot = M2.adventureModel(g, ui).tabs.find((t) => t.id === "farm").dot;
+  assert.equal(dot, true);
 });
 

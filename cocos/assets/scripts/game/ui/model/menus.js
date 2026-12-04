@@ -1,5 +1,5 @@
 // Menu view-models: pure data + actions ported from cloudwake-view.js
-// (home/nav/bag) and render.js (vault/lootFilter/salvage/detail/settings/
+// (landing/nav/bag) and render.js (vault/lootFilter/salvage/detail/settings/
 // help). No painter imports — widgets consume these plain objects.
 import { W, CLASSES, REALMS, STAGES } from "../../../../../../src/content.js";
 import {
@@ -23,85 +23,42 @@ import {
   canEquipItem,
   equipMinRealm,
 } from "../../../../../../src/progression-caps.js";
-import { GEAR_SETS } from "../../../../../../src/late-content.js";
-import { growthLevel } from "../../../../../../src/growth.js";
-import {
-  STORY_CHAPTERS,
-  nextStoryNode,
-  storyReady,
-  storyStatus,
-} from "../../../../../../src/story.js";
+import * as lateApi from "../../../../../../src/late-content.js";
 import { clamp } from "../../../../../../src/world.js";
 import { REGIONS } from "../../../../../../src/content.js";
 import { systemRoomIndex } from "./layout.js";
+import { UI_COLORS } from "./palette.js";
 
-export const P = {
-  ink: "#423224",
-  muted: "#72563d",
-  silver: "#6b513a",
-  coral: "#a45a23",
-  deep: "#fff8e7",
-  line: "#b58b553b",
-  violet: "#b9a6ed",
-  gold: "#97501e",
-  red: "#c84b27",
-  jade: "#69507b",
-};
+// 色表合并：P 指向合并后的色表（jade→bamboo、紫色→plum、暖色→ochre）。
+export const P = UI_COLORS;
 export const QUALITY_COLORS = QUALITY.map((q) => q.color);
+const GEAR_SETS = lateApi.GEAR_SETS || {};
 
-// ---------------------------------------------------------------- home
+// ------------------------------------------------------------- landing
+// 历练页已由 adventureModel（menus2.js）承担：homeModel 只留建档前的
+// 选职落地页，profile 存在时不再走这里。
 export function homeModel(g, ui) {
-  const p = g.profile;
   const m = {
-    hasProfile: !!p,
+    hasProfile: !!g.profile,
     clsTitle: g.cls.title,
     heroIndex: Math.floor(g.cls.hero / 4),
     ready: ui.ready(),
     error: !!ui.assets.error,
     sparkSeeds: 8,
   };
-  if (p) {
-    m.coins = p.coins.toLocaleString("zh-CN");
-    m.clsRealm = `${g.cls.name} · ${REALMS[p.realm]}`;
-    m.power = g.stats.power.toLocaleString("zh-CN");
-    m.growth = `历练 ${growthLevel(p)} 级`;
-    const node = nextStoryNode(p);
-    const stage = STAGES[node.stage];
-    m.story = {
-      title: `主线 · ${STORY_CHAPTERS[node.region].title}`,
-      sub:
-        storyStatus(p, node) === "ready"
-          ? "一段山海已落笔 · 前往领赏"
-          : `${node.title} · ${stage.name}`,
-      tap: () => ui.open("story"),
-    };
-    m.systems = [
-      ["growth", "养成阁", "灵晶与灵宠", "pet"],
-      ["progression", "进阶阁", "飞剑与经脉", "flight"],
-      ["farming", "巡猎挂机", "在线 / 离线", "mind"],
-    ].map(([id, label, sub, icon], i) => ({
-      id, label, sub, icon, x: 20 + i * 133,
-      upgrade: ui.hasUpgrade(id),
-      tap: () => ui.open(id),
-    }));
-    m.settingsTap = () => ui.open("settings");
-    m.storyTap = m.story.tap;
-    m.startLabel = m.ready ? "继续历练" : "山海绘卷载入中…";
-  } else {
-    m.classes = CLASSES.map((cls, i) => ({
-      id: cls.id,
-      x: 20 + i * 133,
-      name: cls.name,
-      desc: cls.desc.split(" · ")[0],
-      selected: cls.id === g.selectedClass,
-      tap: () => {
-        g.selectedClass = cls.id;
-        g.emit("equip");
-      },
-    }));
-    m.startLabel = m.ready ? "踏入仙途" : "山海绘卷载入中…";
-    m.helpTap = () => ui.open("help");
-  }
+  m.classes = CLASSES.map((cls, i) => ({
+    id: cls.id,
+    x: 20 + i * 133,
+    name: cls.name,
+    desc: cls.desc.split(" · ")[0],
+    selected: cls.id === g.selectedClass,
+    tap: () => {
+      g.selectedClass = cls.id;
+      g.emit("equip");
+    },
+  }));
+  m.startLabel = m.ready ? "踏入仙途" : "山海绘卷载入中…";
+  m.helpTap = () => ui.open("help");
   m.startTap = () => {
     if (m.ready) {
       g.start();
@@ -112,62 +69,12 @@ export function homeModel(g, ui) {
   return m;
 }
 
-// ---------------------------------------------------------------- camp
-export const CAMP_BUILDINGS = [
-  { id: "map", panel: "map", title: "秘境阵台", sub: "六境历练 · 入境", icon: "map", palette: "gold", nx: 0.50, ny: 0.22 },
-  { id: "cultivation", panel: "cultivation", title: "悟道灵泉", sub: "破境 · 法诀 · 转修", icon: "mind", palette: "mint", upgradeKey: "cultivation", nx: 0.21, ny: 0.36 },
-  { id: "story", panel: "story", title: "云岚行记", sub: "主线 · 领赏", icon: "story", palette: "coral", nx: 0.79, ny: 0.36 },
-  { id: "progression", panel: "progression", title: "进阶剑阁", sub: "飞剑 · 经脉 · 试炼", icon: "flight", palette: "gold", upgradeKey: "progression", nx: 0.50, ny: 0.49 },
-  { id: "forge", panel: "forge", title: "炼器工坊", sub: "淬火 · 合成 · 灵晶", icon: "forge", palette: "coral", upgradeKey: "workshop", nx: 0.22, ny: 0.58 },
-  { id: "growth", panel: "growth", title: "养成灵阁", sub: "灵宠 · 法宝 · 心法", icon: "pet", palette: "mint", upgradeKey: "growth", nx: 0.78, ny: 0.60 },
-  { id: "bag", panel: "bag", title: "宗门藏库", sub: "行囊 · 装备 · 宝库", icon: "robe", palette: "paper", upgradeKey: "bag", nx: 0.25, ny: 0.76 },
-  { id: "farming", panel: "farming", title: "巡猎剑台", sub: "巡猎 · 挂机", icon: "coins", palette: "paper", nx: 0.75, ny: 0.78 },
-];
-
-export function campModel(g, ui) {
-  const p = g.profile;
-  const stageIdx = clamp(p?.unlocked ?? g.stageId ?? 0, 0, STAGES.length - 1);
-  const stage = STAGES[stageIdx];
-  const region = REGIONS[stage.region];
-  return {
-    title: "云岚宗",
-    clsRealm: p ? `${g.cls.name} · ${REALMS[p.realm]}` : g.cls.title,
-    power: g.stats.power.toLocaleString("zh-CN"),
-    coins: p ? p.coins.toLocaleString("zh-CN") : "0",
-    ore: p ? p.ore.toLocaleString("zh-CN") : "0",
-    stageLabel: `${region.name} · ${stage.name}`,
-    buildings: CAMP_BUILDINGS.map((b) => {
-      let upgrade = false;
-      if (p) {
-        if (b.id === "story") upgrade = storyReady(p);
-        else if (b.id === "farming") upgrade = !!(p.farming?.last?.unread || p.farming?.pending?.kind === "offline");
-        else if (b.upgradeKey) upgrade = ui.hasUpgrade(b.upgradeKey);
-      }
-      return {
-        ...b,
-        upgrade,
-        tap: () => ui.open(b.panel),
-      };
-    }),
-    enterTap: () => {
-      const target = STAGES[Math.min(47, p?.unlocked || 0)];
-      ui.confirmEntry(target, () => { if (g.enter(target.id)) ui.close(); });
-    },
-    homeTap: () => {
-      ui.close();
-      g.home();
-    },
-    settingsTap: () => ui.open("settings"),
-  };
-}
-
 // ---------------------------------------------------------------- nav
 export const NAV_TABS = [
-  ["home", "归山", "home"],
+  ["adventure", "历练", "map"],
   ["bag", "行囊", "robe"],
-  ["map", "秘境", "story"],
   ["cultivation", "修行", "orbit"],
-  ["forge", "工坊", "forge"],
+  ["pets", "协战", "pet"],
 ];
 export function navTop(ui) {
   const off = ui.contentOffset ? ui.contentOffset() : 0;
@@ -182,11 +89,11 @@ export function navModel(g, ui) {
       id,
       label,
       icon,
-      x: (i * W) / 5,
-      selected: id === "home" ? g.mode === "home" && !ui.panel : ui.panel === id,
-      upgrade: ui.hasUpgrade(id === "forge" ? "workshop" : id),
+      x: (i * W) / 4,
+      selected: id === "adventure" ? !ui.panel : ui.panel === id,
+      upgrade: ui.hasUpgrade(id === "adventure" ? "map" : id === "pets" ? "growth" : id),
       tap: () => {
-        if (id === "home") {
+        if (id === "adventure") {
           ui.close();
           g.home();
         } else if (ui.panel === id) ui.close();
@@ -205,7 +112,6 @@ export function shellModel(g, ui, title, subtitle) {
     subtitle,
     coins: p ? `灵石 ${p.coins}` : "",
     ore: p ? `玄铁 ${p.ore}` : "",
-    essence: p ? `核心 ${p.essence}` : "",
     closeTap: () => ui.back(),
   };
 }
@@ -512,7 +418,7 @@ export function detailModel(g, ui) {
             worn?.uid === item.uid
               ? ""
               : `${delta >= 0 ? "+" : "−"}${statText(key, Math.abs(delta))}`,
-          deltaColor: delta >= 0 ? P.jade : P.red,
+          deltaColor: delta >= 0 ? P.bamboo : P.red,
         };
       }),
     affixes: item.affixes.map((a, i) => ({
@@ -571,20 +477,24 @@ export function detailModel(g, ui) {
 }
 
 // -------------------------------------------------------------- settings
+// 顶部设置弹层：不再是整页补给面板，toggles 换成自动战斗相关开关，
+// 回春丹购买与“靠近自动拾取”已移除。
 export function settingsModel(g, ui) {
   const p = g.profile;
   return {
-    shell: shellModel(g, ui, "山门补给",
-      "进度保存在当前设备；换设备前请导出存档，不含账号或云同步"),
+    title: "剑阁设置",
+    sub: "进度保存在当前设备；换设备前请导出存档，不含账号或云同步",
     toggles: [
       ["music", "场景音乐"],
       ["sound", "战斗音效"],
       ["shake", "命中震屏"],
-      ["pickup", "靠近自动拾取"],
+      ["autoSkills", "法诀自动"],
+      ["autoHunt", "自动寻敌"],
     ].map(([id, label], i) => ({
       id,
       label,
-      y: 202 + i * 53,
+      y: 0,
+      index: i,
       on: !!p.settings[id],
       tap: () => {
         p.settings[id] = !p.settings[id];
@@ -592,8 +502,6 @@ export function settingsModel(g, ui) {
         g.saveNow();
       },
     })),
-    potions: p.potions,
-    buyTap: () => g.buyPotion(),
     exportTap: () => {
       g.saveNow();
       g.emit("export");
@@ -604,6 +512,7 @@ export function settingsModel(g, ui) {
       ui.close();
       g.home();
     },
+    closeTap: () => ui.close(),
   };
 }
 
@@ -617,12 +526,12 @@ export function helpModel(g, ui) {
       [
         "壹 · 探索与历练",
         touch
-          ? "触摸空地前往，按住拖动走位，松手停止。法诀默认自动释放，需要时展开切换手动。攒材料、升阶装备和养成是修行核心。"
-          : "WASD或方向键移动，点击地面也可前往；法诀默认自动释放，可展开切换手动。积攒材料和叠加养成提升武力。",
+          ? "触摸空地前往，按住拖动走位，松手停止。法诀默认自动释放，可在设置里切回手动。攒材料、升阶装备和养成是修行核心。"
+          : "WASD或方向键移动，点击地面也可前往；法诀默认自动释放，可在设置里切回手动。积攒材料和叠加养成提升武力。",
       ],
       [
         "贰 · 气血与体力",
-        "气血归零会暂退，已拾取物品不掉落。法诀消耗体力并遵守冷却，体力自然恢复。战斗中点回春丹可补充气血与体力。",
+        "气血归零会暂退，已拾取物品不掉落。法诀消耗体力并遵守冷却，体力自然恢复；无双集满后可手动引爆。",
       ],
       [
         "叁 · 爆装与拾取",
@@ -634,19 +543,19 @@ export function helpModel(g, ui) {
       ],
       [
         "伍 · 手动修行",
-        "积攒修为、灵石、灵脉核心，在修行中手动破境、提升法诀。三职业在宗门可自由转修，法诀进度独立。",
+        "积攒修为、灵石，在修行中手动破境、提升法诀、择破境悟道。三职业在宗门可自由转修，法诀进度独立。",
       ],
       [
         "陆 · 探索与存档",
-        "按金色箭头寻踪刷怪、追猎领主或直奔首领决战。每五秒自动存档，菜单暂停时战斗停下；换设备先导出。音效与特效来源：vinish.dev (CC BY 4.0)。",
+        "按金色箭头寻踪刷怪，或直奔首领决战；首领首通有厚赏。每五秒自动存档，菜单暂停时战斗停下；换设备先导出。音效与特效来源：vinish.dev (CC BY 4.0)。",
       ],
     ],
     hint1: touch
       ? "触摸移动 · 法诀自动 · 积材料升阶"
-      : "Q / E / F 手动法诀 · R 回春丹",
+      : "Q / E / F 手动法诀",
     hint2: touch
-      ? "底部打开行囊、秘境、修行与工坊"
-      : "I 行囊 · M 秘境 · C 修行 · B 工坊 · P 暂停",
+      ? "底部打开历练、行囊、修行与协战"
+      : "I 行囊 · M 历练 · C 修行 · G 协战 · P 暂停",
   };
 }
 
@@ -654,8 +563,8 @@ export function helpModel(g, ui) {
 export function farmingResultModel(g, ui) {
   const run = g.profile?.farming.last;
   if (!run) return null;
-  const rewards = run.rewards,
-    net = run.earned - run.spent,
+  const rewards = run.rewards || {},
+    net = (run.earned || 0) - (run.spent || 0),
     place = REGIONS[STAGES[run.stageId].region].name,
     duration = (s) => `${Math.floor(s / 60)}分${Math.floor(s % 60)}秒`,
     signed = (v) => `${v >= 0 ? "+" : ""}${v}`;
@@ -664,17 +573,15 @@ export function farmingResultModel(g, ui) {
       `${place} · ${run.kind === "offline" ? "离线巡猎" : "在线挂机"} · ${run.reason}`),
     lines1: [
       [`用时 ${duration(run.elapsed)} · 斩妖 ${run.kills}`, P.gold, 17],
-      [`修为 +${rewards.cultivation}`, P.jade, 15],
-      [`玄铁 +${rewards.ore}  ·  灵脉核心 +${rewards.essence}`, P.ink, 14],
-      [`灵晶 +${rewards.gems}  ·  回春丹 +${rewards.potions}（用 ${run.potionsUsed}）`, P.ink, 14],
+      [`修为 +${rewards.cultivation}`, P.bamboo, 15],
+      [`玄铁 +${rewards.ore}  ·  灵晶 +${rewards.gems}`, P.ink, 14],
       [`装备留存 ${run.kept} 件  ·  售出 ${run.sold} 件`, P.ink, 14],
     ],
     lines2: [
       [`灵石净变动 ${signed(net)}`, P.gold, 17],
-      [`预留 ${run.budget}  ·  消耗 ${run.spent}  ·  未用退回 ${run.refunded}`, P.ink, 14],
-      [`斩妖与售装所得 +${run.earned}`, P.jade, 13],
+      [`斩妖与售装所得 +${run.earned}`, P.bamboo, 13],
     ],
-    note: "入场和斩妖扣预算，未用全退。每次最多15分钟；预算不足、气血危险或行囊与宝库均满会提前结束。",
+    note: "巡猎免入场费，斩妖与售装所得即时入账。每次最多15分钟；气血危险或行囊与宝库均满会提前结束。",
     closeTap: () => ui.close(),
   };
 }

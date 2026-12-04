@@ -1,7 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game } from "../src/engine.js";
-import { CACHE_WAVES } from "../src/combat-balance.js";
 import { newProfile, cleanProfile } from "../src/profile.js";
 import { STAGES } from "../src/content.js";
 import { makeItem, forgeCost, forgeEquipment } from "../src/equipment.js";
@@ -11,383 +9,190 @@ import {
   FARM_LIMIT,
   settleOffline,
   farmingQuote,
-  farmingRules,
-  monsterUpkeep,
   canAutoSell,
   saleValue,
-  fundEnemy,
-  chargeFundedEnemy,
-  releaseReservations,
+  receiveFarmItem,
   finishFarming,
+  cleanFarming,
 } from "../src/farming.js";
 
-function game(seed = 16) {
-  const g = new Game(null, seeded(seed));
-  g.start();
-  g.profile.completed = [0, 1, 2, 3, 4, 5, 6, 7];
-  g.profile.unlocked = 8;
-  g.profile.realm = 2;
-  g.profile.coins = 3000;
-  g.refreshStats();
-  return g;
-}
-test("farming rejects locked, unsafe, unaffordable and duplicate requests without spending", () => {
-  const g = game(),
-    p = g.profile;
-  for (const options of [
-    { stageId: 10 },
-    { budget: 30000 },
-    { kind: "payment" },
-  ]) {
-    const before = JSON.stringify(p);
-    assert.ok(g.startFarming(options).error);
-    assert.equal(JSON.stringify(p), before);
-  }
-  assert.ok(farmingQuote(p, { power: 1 }, { stageId: 0 }).error);
-  p.completed = [];
-  assert.ok(g.startFarming({ stageId: 0 }).error);
-  p.completed = [0, 1];
-  assert.ok(g.startFarming({ kind: "offline", stageId: 0 }).done);
+// 存档 v4 巡猎只认「该关满三星」。completed 代表通关，stars 记星数。
+const profile = (stages = 8, stars = 3) => {
+  const p = newProfile("sword", seeded(16));
+  p.completed = Array.from({ length: stages }, (_, i) => i);
+  p.unlocked = stages;
+  for (let i = 0; i < stages; i++) p.stars[i] = stars;
+  p.realm = 2;
+  p.coins = 3000;
+  return p;
+};
+const stats = { power: 9999, hp: 9999, def: 999 };
+
+test("巡猎门槛：未满三星、未通关、重复挂单、收纳全满全部拒绝且不耗灵石", () => {
+  const p = profile(8, 3);
+  const two = profile(8, 2);
+  assert.match(farmingQuote(two, stats, { stageId: 0 }).error, /满三星/);
+  const zero = profile(8, 0);
+  assert.match(farmingQuote(zero, stats, { stageId: 0 }).error, /满三星/);
   const before = JSON.stringify(p);
-  assert.ok(g.startFarming({ kind: "online" }).error);
+  assert.ok(beginFarming(p, stats, { stageId: 10 }).error);
+  assert.ok(beginFarming(p, stats, { kind: "payment", stageId: 0 }).error);
   assert.equal(JSON.stringify(p), before);
-});test("real online controller moves, uses skills, loots and stops within the reserved budget without clearing quests", () => {
-  const g = game(),
-    p = g.profile,
-    before = p.coins,
-    start = { x: g.player.x, y: g.player.y },
-    clears = [...p.completed];
-  assert.ok(g.startFarming({ kind: "online", stageId: 0, budget: 300 }).done);
-  for (let i = 0; i < 18000 && g.farmRun; i++) g.update(0.05);
-  const report = p.farming.last;
-  assert.ok(report && report.kills > 0);
-  assert.ok(report.spent <= report.budget);
-  assert.equal(p.coins, before - report.spent + report.earned);
-  assert.ok(g.events.some((e) => e.type === "skill"));
-  assert.ok(report.elapsed > 0 && report.elapsed < 900);
-  assert.deepEqual(p.completed, clears);
-  assert.equal(g.inCamp, true);
-  assert.equal(p.farming.pending, null);
-  assert.equal(g.enemies.length, 0);
-  assert.ok(p.coins >= 100);
-});test("spawn reservations charge once, release despawns and refund unused money exactly once", () => {
-  const g = game(),
-    p = g.profile,
-    before = p.coins;
+  assert.ok(beginFarming(p, { power: 1, hp: 1, def: 0 }, { stageId: 0 }).error);
+  const dup = beginFarming(p, stats, { kind: "offline", stageId: 0 });
+  assert.ok(dup.done);
+  const saved = JSON.stringify(p);
+  assert.ok(beginFarming(p, stats, { kind: "online", stageId: 0 }).error);
+  assert.equal(JSON.stringify(p), saved);
+  const full = profile(8, 3);
+  while (full.inventory.length < 120)
+    full.inventory.push(makeItem(full, seeded(1), 0));
+  while (full.vault.length < 600)
+    full.vault.push(makeItem(full, seeded(1), 0));
+  assert.match(
+    farmingQuote(full, stats, { stageId: 0 }).error,
+    /行囊与宝库均满/,
+  );
+});
+
+test("巡猎免费：挂单与结算不动灵石，收益只有修为、玄铁与灵晶", () => {
+  const p = profile(8, 3);
+  const before = p.coins;
+  const start = 100000;
   const run = beginFarming(
-      p,
-      g.stats,
-      { kind: "online", stageId: 0, budget: 300 },
-      1000,
-    ).run,
-    enemy = { id: 123, hp: 20 };
-  const available = run.available;
-  assert.ok(fundEnemy(run, enemy, STAGES[0]));
-  assert.ok(fundEnemy(run, enemy, STAGES[0]));
-  assert.equal(run.available, available - farmingRules(STAGES[0]).normal);
-  releaseReservations(run, []);
-  assert.equal(run.available, available);
-  assert.ok(fundEnemy(run, enemy, STAGES[0]));
-  assert.ok(chargeFundedEnemy(run, enemy));
-  assert.equal(chargeFundedEnemy(run, enemy), false);
-  const report = finishFarming(p, "test", 2000);
-  assert.equal(p.coins, before - report.spent);
-  assert.equal(finishFarming(p), null);
-  assert.equal(p.coins, before - report.spent);
-});test("online manual stop, time, danger and full-storage limits preserve money and protected ground gear", () => {
-  for (const reason of ["manual", "time", "danger"]) {
-    const g = game(),
-      before = g.profile.coins;
-    g.startFarming({ kind: "online", stageId: 0 });
-    if (reason === "manual") g.stopFarming();
-    else {
-      if (reason === "time") g.farmRun.elapsed = 300;
-      else g.player.hp = 1;
-      if (reason === "time") g.farmRun.seconds = 300;
-      g.update(0.05);
-    }
-    const r = g.profile.farming.last;
-    assert.ok(r);
-    assert.equal(g.profile.coins, before - r.spent + r.earned);
-    assert.equal(g.inCamp, true);
-  }
-  const g = game(),
-    p = g.profile;
-  g.startFarming({ kind: "online", stageId: 0 });
-  while (p.inventory.length < 120) p.inventory.push(makeItem(p, g.random, 0));
-  while (p.vault.length < 600) p.vault.push(makeItem(p, g.random, 0));
-  const rare = makeItem(p, g.random, 0, { tier: 5 });
-  g.drop(g.player.x, g.player.y, "item", { item: rare });
-  g.update(0.05);
-  assert.equal(g.farmRun, null);
-  assert.equal(g.paused, true);
-  assert.ok(g.drops.some((d) => d.item?.uid === rare.uid));
-  assert.equal(g.enemies.length, 0);
-  const restored = new Game(JSON.parse(JSON.stringify(g.toSave())), seeded(17));
-  restored.start();
-  assert.ok(restored.drops.some((d) => d.item?.uid === rare.uid));
-  assert.equal(restored.paused, true);
-  restored.profile.inventory.pop();
-  assert.equal(restored.returnCamp(), true);
-  assert.ok(restored.profile.inventory.some((i) => i.uid === rare.uid));
-  assert.equal(restored.inCamp, true);
-});test("refresh stops online farming, preserves actual loot and refunds reservations without inventing offline rewards", () => {
-  const g = game(),
-    p = g.profile,
-    before = p.coins;
-  g.startFarming({ kind: "online", stageId: 0 });
-  for (let i = 0; i < 30; i++) g.update(0.05);
-  const saved = JSON.parse(JSON.stringify(g.toSave()));
-  const restored = new Game(saved, seeded(18));
-  restored.start();
-  const r = restored.profile.farming.last;
-  assert.ok(r.reason.includes("刷新"));
-  assert.equal(restored.inCamp, true);
-  assert.equal(restored.profile.coins, before - r.spent + r.earned);
-  assert.equal(restored.profile.farming.pending, null);
-  const again = new Game(JSON.parse(JSON.stringify(restored.toSave())));
-  again.start();
-  assert.equal(again.profile.coins, restored.profile.coins);
-});test("legacy completed-field migration resumes cleanly and replayed stages never charge", () => {
-  const original = game(),
-    raw = JSON.parse(JSON.stringify(original.toSave()));
-  raw.checkpoint.worldVersion = "legacy";
-  delete raw.checkpoint.mission.paid;
-  for (const coins of [0, 1000]) {
-    const save = structuredClone(raw);
-    save.coins = coins;
-    const resumed = new Game(save, seeded(29));
-    resumed.start();
-    assert.ok(resumed.world && resumed.player);
-    assert.equal(resumed.mode, "playing");
-    assert.equal(resumed.profile.coins, coins);
-    assert.ok(!resumed.mission.paid);
-    const enemy = resumed.spawn({
-      x: resumed.player.x,
-      y: resumed.player.y - 90,
-    });
-    resumed.kill(enemy);
-    assert.ok(enemy.defeated);
-    assert.ok(resumed.profile.coins >= coins);
-  }
-});test("current checkpoints resume a replayed stage with no entry or per-kill charge", () => {
-  const paid = game();
-  paid.enter(0);
-  const balance = paid.profile.coins,
-    resumed = new Game(JSON.parse(JSON.stringify(paid.toSave())));
-  resumed.start();
-  assert.equal(resumed.profile.coins, balance);
-  assert.ok(!resumed.mission.paid);
-  const enemy = resumed.spawn({
-    x: resumed.player.x,
-    y: resumed.player.y - 90,
-  });
-  resumed.kill(enemy);
-  assert.ok(resumed.profile.coins >= balance);
-  const sponsored = new Game();
-  sponsored.start();
-  sponsored.mission.finished = true;
-  sponsored.claimVictory();
-  const free = new Game(JSON.parse(JSON.stringify(sponsored.toSave())));
-  free.start();
-  assert.equal(free.profile.coins, sponsored.profile.coins);
-  assert.ok(!free.mission.paid);
-});test("offline settlement is bounded, snapshot-based, idempotent and adds no simulated time to manual play", () => {
-  const g = game(),
-    p = g.profile,
-    before = p.coins,
-    played = p.played,
-    start = 100000;
-  beginFarming(
     p,
-    g.stats,
-    { kind: "offline", stageId: 0, budget: 1000, seconds: 10800 },
+    stats,
+    { kind: "offline", stageId: 0, seconds: 10800, sellFloor: 4 },
     start,
   );
-  const snapshot = p.farming.pending.snapshot.power;
-  const cleaned = cleanProfile(JSON.parse(JSON.stringify(p)));
-  assert.equal(cleaned.farming.pending.snapshot.power, snapshot);
-  const r = settleOffline(cleaned, start + 20 * 3600 * 1000);
-  assert.ok(r.kills > 0 && r.kills <= 3600);
-  assert.ok(r.spent <= 1000);
-  assert.equal(cleaned.farming.config.seconds, FARM_LIMIT);
-  assert.ok(r.elapsed <= FARM_LIMIT);
-  assert.equal(cleaned.played, played);
-  assert.equal(cleaned.coins, before - r.spent + r.earned);
-  const balance = cleaned.coins;
-  assert.equal(settleOffline(cleaned, start + 30 * 3600 * 1000), null);
-  assert.equal(cleaned.coins, balance);
-});test("clock rollback yields zero offline encounters and a full store or unsafe snapshot ends conservatively", () => {
-  const g = game(),
-    p = g.profile;
-  beginFarming(p, g.stats, { kind: "offline", stageId: 0 }, 100000);
+  assert.ok(run.done);
+  assert.equal(p.coins, before, "开巡猎不再预扣预算");
+  assert.ok(!("budget" in p.farming.pending));
+  assert.ok(!("spent" in p.farming.pending));
+  assert.equal(p.farming.config.seconds, FARM_LIMIT);
+  const report = settleOffline(p, start + 20 * 3600 * 1000);
+  assert.ok(report.kills > 0 && report.kills <= 3600);
+  assert.equal(report.elapsed, FARM_LIMIT);
+  assert.equal(report.reason, "达到时限");
+  assert.deepEqual(Object.keys(report.rewards).sort(), [
+    "cultivation",
+    "gems",
+    "ore",
+  ]);
+  assert.ok(!("refunded" in report) && !("budget" in report));
+  assert.equal(p.coins, before + report.earned);
+  assert.equal(settleOffline(p, start + 30 * 3600 * 1000), null);
+});
+
+test("时钟回拨产出零遭遇；危险快照保守收兵且理由可读", () => {
+  const p = profile(8, 3);
+  beginFarming(p, stats, { kind: "offline", stageId: 0 }, 100000);
   const r = settleOffline(p, 99999);
   assert.equal(r.kills, 0);
-  assert.equal(r.spent, farmingRules(STAGES[0]).entry);
-  beginFarming(p, g.stats, { kind: "offline", stageId: 0 }, 100000);
+  beginFarming(p, stats, { kind: "offline", stageId: 0 }, 100000);
   p.farming.pending.snapshot.hp = 0;
   const danger = settleOffline(p, 100000 + 600000);
   assert.equal(danger.kills, 0);
   assert.ok(danger.reason.includes("危险"));
-});test("autosell never touches worn, forged, socketed or heaven gear and does not iterate existing inventory", () => {
-  const g = game(),
-    p = g.profile,
-    worn = p.inventory[0],
-    base = makeItem(p, g.random, 0, { tier: 3 });
+});
+
+test("结算账本与实发一一对应：修为、玄铁、灵晶逐项可核", () => {
+  const p = profile(8, 3);
+  const sumGems = () => Object.values(p.gems).reduce((a, b) => a + b, 0);
+  const start = 100000;
+  const before = { cultivation: p.cultivation, ore: p.ore, gems: sumGems() };
+  beginFarming(
+    p,
+    stats,
+    { kind: "offline", stageId: 0, seconds: 10800 },
+    start,
+  );
+  const report = settleOffline(p, start + 6 * 3600 * 1000);
+  assert.equal(
+    report.rewards.cultivation,
+    p.cultivation - before.cultivation,
+  );
+  assert.ok(report.rewards.cultivation >= 3 * report.kills);
+  assert.equal(report.rewards.ore, p.ore - before.ore);
+  assert.equal(report.rewards.gems, sumGems() - before.gems);
+  assert.equal(report.unread, true);
+  const cleaned = cleanProfile(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(cleaned.farming.last.rewards, report.rewards);
+  assert.equal(cleaned.farming.last.unread, true);
+});
+
+test("存档清洗剔除预算系字段并只认合规猎场", () => {
+  const p = profile(8, 3);
+  beginFarming(p, stats, { kind: "offline", stageId: 0 }, 100000);
+  const raw = JSON.parse(JSON.stringify(p.farming));
+  raw.config.budget = 300;
+  raw.config.reserve = 100;
+  raw.pending.budget = 300;
+  raw.pending.spent = 50;
+  raw.pending.available = 250;
+  raw.pending.potionsUsed = 3;
+  raw.pending.reserved = { x: 1 };
+  raw.pending.rewards.essence = 9;
+  raw.pending.rewards.potions = 2;
+  const cleaned = cleanFarming(raw, p);
+  for (const key of ["budget", "spent", "available", "potionsUsed", "reserved"])
+    assert.ok(!(key in cleaned.pending), `${key} 应被清除`);
+  for (const key of ["budget", "reserve"])
+    assert.ok(!(key in cleaned.config), `${key} 应被清除`);
+  assert.deepEqual(Object.keys(cleaned.pending.rewards).sort(), [
+    "cultivation",
+    "gems",
+    "ore",
+  ]);
+  // 未通关的猎场脏档作废
+  raw.pending.stageId = 10;
+  const again = cleanFarming(raw, p);
+  assert.equal(again.pending, null);
+});
+
+test("收纳分拣：自动售卖只动应卖品，收获优先行囊、次选宝库、满则拒收", () => {
+  const p = profile(8, 3);
+  const run = beginFarming(
+    p,
+    stats,
+    { kind: "offline", stageId: 0, sellFloor: 4 },
+    1,
+  ).run;
+  const worn = p.inventory[0];
+  const base = makeItem(p, seeded(2), 0, { tier: 3 });
   assert.equal(canAutoSell(p, worn, 4), false);
   assert.equal(canAutoSell(p, base, 4), true);
   for (const item of [
     { ...base, forge: 1 },
     { ...base, gems: ["ruby:1"] },
     { ...base, tier: 5 },
+    { ...base, setId: "cloud" },
+    { ...base, refined: true },
   ])
     assert.equal(canAutoSell(p, item, 4), false);
   assert.equal(canAutoSell(p, base, -1), false);
-  p.inventory.push(base);
-  const ids = p.inventory.map((i) => i.uid);
-  g.startFarming({ kind: "online", sellFloor: 4 });
-  g.stopFarming();
-  assert.deepEqual(
-    p.inventory.map((i) => i.uid),
-    ids,
-  );
-});test("replaying a cleared stage charges no entry fee, no per-kill fee and never pauses at zero coins", () => {
-  const g = game(),
-    p = g.profile;
-  assert.ok(p.completed.includes(0));
-  const before = p.coins;
-  assert.ok(g.enter(0));
-  assert.equal(p.coins, before);
-  const e = g.spawn({ x: g.player.x, y: g.player.y - 90 });
-  const balance = p.coins;
-  g.kill(e);
-  assert.ok(e.defeated);
-  assert.ok(p.coins >= balance);
-  const next = g.spawn({ x: g.player.x, y: g.player.y - 90 });
-  p.coins = 0;
-  g.paused = false;
-  g.hitEnemy(next, 99999);
-  assert.equal(p.coins >= 0, true);
-  assert.ok(next.defeated);
-  assert.equal(g.paused, false);
-});test("elite and boss upkeep cover guaranteed sale proceeds and all six fields are net sinks over seeded runs", () => {
-  for (const stage of STAGES) {
-    const rules = farmingRules(stage),
-      maximum = saleValue({ level: stage.id + 2 }) + 3 + stage.region;
-    assert.ok(rules.elite > maximum);
-    assert.ok(
-      rules.boss > saleValue({ level: stage.id + 2 }) * 3 + 3 + stage.region,
-    );
-  }
-  for (let region = 0; region < 6; region++) {
-    let spent = 0,
-      earned = 0;
-    for (let seed = 1; seed <= 12; seed++) {
-      const p = newProfile();
-      p.completed = Array.from({ length: 48 }, (_, i) => i);
-      p.unlocked = 47;
-      p.coins = 100000;
-      p.realm = 5;
-      const stage = STAGES[region * 8];
-      beginFarming(
-        p,
-        { power: stage.power * 3, hp: 10000, def: 10000 },
-        {
-          kind: "offline",
-          stageId: stage.id,
-          budget: 30000,
-          seconds: 900,
-          sellFloor: 4,
-        },
-        seed * 1000,
-      );
-      const r = settleOffline(p, seed * 1000 + 900000);
-      spent += r.spent;
-      earned += r.earned;
-    }
-    assert.ok(
-      spent > earned,
-      `region${region}: spent${spent} versus earned${earned}`,
-    );
-  }
-});test("repeat cache and rift entry is free and objective rewards still pay out", () => {
-  for (const stage of STAGES.filter((s) =>
-    ["cache", "rift"].includes(s.type),
-  )) {
-    const g = game();
-    g.profile.completed = STAGES.map((s) => s.id);
-    g.profile.unlocked = 47;
-    g.profile.coins = 100000;
-    const before = g.profile.coins;
-    assert.ok(g.enter(stage.id));
-    assert.equal(g.profile.coins, before, `stage${stage.id} replay charged coins`);
-    g.enemies = [];
-    for (const obj of g.world.objects) {
-      obj.activated = true;
-      obj.waves = CACHE_WAVES;
-      obj.waveClock = 6;
-      obj.channelClock = 6;
-      obj.progress = 21;
-      g.player.x = obj.x;
-      g.player.y = obj.y;
-      g.updateMission(0);
-    }
-    assert.ok(g.world.objects.every((o) => o.done));
-    const sales = g.drops
-      .filter((d) => d.kind === "item")
-      .reduce((sum, d) => sum + saleValue(d.item), 0);
-    assert.ok(
-      g.profile.coins + sales > before,
-      `stage${stage.id} objective replay paid out`,
-    );
-  }
+  const coins = p.coins;
+  assert.equal(receiveFarmItem(p, run, base), true);
+  assert.equal(run.sold, 1);
+  assert.equal(p.coins, coins + saleValue(base));
+  const keep = makeItem(p, seeded(3), 20, { tier: 5 });
+  assert.equal(receiveFarmItem(p, run, keep), true);
+  assert.equal(run.kept, 1);
+  assert.ok(p.inventory.some((i) => i.uid === keep.uid));
+  while (p.inventory.length < 120) p.inventory.push(makeItem(p, seeded(4), 0));
+  const vaultItem = makeItem(p, seeded(5), 20, { tier: 5 });
+  assert.equal(receiveFarmItem(p, run, vaultItem), true);
+  assert.ok(p.vault.some((i) => i.uid === vaultItem.uid));
+  while (p.vault.length < 600) p.vault.push(makeItem(p, seeded(6), 0));
+  const overflow = makeItem(p, seeded(7), 20, { tier: 5 });
+  assert.equal(receiveFarmItem(p, run, overflow), false);
+  const report = finishFarming(p, "test", 2000);
+  assert.equal(finishFarming(p), null);
+  assert.equal(p.farming.last, report);
 });
-test("offline rewards match delivered materials and open a one-time result after resuming", () => {
-  const g = game(), p = g.profile;
-  const sumGems = (profile) => Object.values(profile.gems).reduce((a, b) => a + b, 0);
-  const start = Date.now() - 1800 * 1000;
-  p.coins = 4000;
-  assert.ok(beginFarming(p, { power: 900, hp: 10000, def: 10000 },
-    { kind: "offline", stageId: 0, budget: 3000, seconds: 10800 }, start).done);
-  const resumed = new Game(JSON.parse(JSON.stringify(g.toSave())));
-  resumed.start();
-  const restored = resumed.profile;
-  const report = restored.farming.last;
-  assert.equal(report.elapsed, FARM_LIMIT);
-  assert.equal(report.reason, "达到时限");
-  assert.equal(report.rewards.cultivation, restored.cultivation - p.cultivation);
-  assert.equal(report.rewards.ore, restored.ore - p.ore);
-  assert.equal(report.rewards.essence, restored.essence - p.essence);
-  assert.equal(report.rewards.gems, sumGems(restored) - sumGems(p));
-  assert.equal(report.rewards.potions, restored.potions - p.potions + report.potionsUsed);
-  assert.ok(report.rewards.cultivation >= 3 * report.kills);
-  assert.ok(report.rewards.ore >= Math.floor(report.kills / 4));
-  assert.equal(report.unread, true);
-  assert.deepEqual(cleanProfile(resumed.toSave()).farming.last.rewards, report.rewards);
-});test("online funded kills and actual pickups appear in the settlement ledger", () => {
-  const g = game(), p = g.profile;
-  const before = { cultivation: p.cultivation, ore: p.ore };
-  g.startFarming({ kind: "online", stageId: 0 });
-  for (let i = 0; i < 4; i++) g.kill(g.spawn({ x: g.player.x, y: g.player.y + 25 }));
-  g.drop(g.player.x, g.player.y, "ore", { amount: 2 });
-  g.stopFarming();
-  const report = p.farming.last;
-  assert.equal(report.kills, 4);
-  assert.equal(report.rewards.cultivation, 12);
-  assert.equal(report.rewards.cultivation, p.cultivation - before.cultivation);
-  assert.equal(report.rewards.ore, p.ore - before.ore);
-  assert.ok(report.rewards.ore >= 3);
-});test("offline patrol reaches the cap and settles even with the panel open", () => {
-  const g = game();
-  g.startFarming({ kind: "offline", budget: 1000, seconds: 300 });
-  g.uiPaused = true;
-  g.profile.farming.pending.startAt -= 300000;
-  g.update(0.05);
-  assert.equal(g.profile.farming.pending, null);
-  assert.equal(g.profile.farming.last.elapsed, 300);
-  assert.equal(g.profile.farming.last.reason, "达到时限");
-});test("upgrading a higher-level weapon repeatedly creates scaled stone outlays", () => {
-  const p = newProfile();
+
+test("锻造仍按等级递增要价，与巡猎解耦", () => {
+  const p = newProfile("sword", seeded(9));
   const weapon = makeItem(p, seeded(16), 24, { slot: "weapon" });
   const opening = 10000;
   p.inventory.push(weapon);

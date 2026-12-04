@@ -1,13 +1,10 @@
+// 存档 v4 灵宠与破境系统：法宝、灵晶共鸣、心法、灵卵与材料已全部移除。
+// 保留灵宠（修为+灵石培养）与新增的破境心性（每次破境挑一，共七次）。
 import { GEM_TYPES } from "./equipment.js";
-import { petLevelCap, petStarCap, artifactLevelCap } from "./progression-caps.js";
+import { petLevelCap, petStarCap } from "./progression-caps.js";
 const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
-export const SYSTEMS = [
-  { id: "gems", name: "灵晶共鸣", level: 3 },
-  { id: "pets", name: "灵宠", level: 4 },
-  { id: "artifacts", name: "独立法宝", level: 6 },
-  { id: "mind", name: "功法心法", level: 8 },
-];
+export const SYSTEMS = [{ id: "pets", name: "灵宠", level: 4 }];
 export const PETS = {
   ember: {
     name: "焰羽雀",
@@ -31,73 +28,102 @@ export const PETS = {
     cd: 5.5,
   },
 };
-export const ARTIFACTS = {
-  seal: {
-    name: "悬阳印",
-    color: "#ffd78c",
-    desc: "数道阳芒贯穿前方，三级起增加射线",
-    cd: 16,
+// 通关赠宠：1-3 焰羽雀、2-8 苔角狸、4-8 巡雾獾；已拥有时依次补下一只。
+export const STAGE_PET_GRANTS = Object.freeze({ 2: "ember", 15: "moss", 31: "mist" });
+export function grantStagePet(p, stageId) {
+  if (!p || !p.growth) return null;
+  const order = ["ember", "moss", "mist"],
+    orderIdx = order.indexOf(STAGE_PET_GRANTS[stageId]);
+  if (orderIdx < 0) return null;
+  const id = order.slice(orderIdx).find((i) => !p.growth.pets[i]);
+  if (!id) return null;
+  p.growth.pets[id] = { level: 1, star: 0 };
+  if (!p.growth.pet) p.growth.pet = id;
+  return id;
+}
+// 破境心性：三条道途各三阶。第 i 次破境（talents[i]，i 从 0）可挑一阶
+// tier ≤ i 的节点；requires 需同道途前置已选。重修清空全部并收灵石。
+export const TALENTS = [
+  {
+    id: "edge",
+    path: "锋行",
+    name: "锋意",
+    tier: 0,
+    desc: "攻击提升4%",
+    bonuses: { atkMul: 0.04 },
   },
-  mirror: {
-    name: "澄波镜",
-    color: "#a1e6ed",
-    desc: "护体水镜与环形震波，三级起增加波数",
-    cd: 19,
-  },
-  bell: {
-    name: "逐岚铃",
-    color: "#d4c3ff",
-    desc: "牵引附近普通妖物，再以风环连斩",
-    cd: 18,
-  },
-};
-export const MIND_NODES = [
-  { id: "edge", path: "锋行", name: "锋意", desc: "每层攻击提升4%" },
   {
     id: "spark",
     path: "锋行",
     name: "照隙",
-    desc: "每层暴击提升1.8%",
+    tier: 1,
     requires: "edge",
+    desc: "暴击提升1.8%",
+    bonuses: { crit: 0.018 },
   },
   {
     id: "cascade",
     path: "锋行",
     name: "余响",
-    desc: "暴击可引出追斩，层数提升伤害",
+    tier: 2,
     requires: "spark",
+    desc: "暴击追斩加一段",
+    bonuses: { chain: 1 },
   },
-  { id: "breathe", path: "养息", name: "吐纳", desc: "每层体力恢复提升0.8" },
+  {
+    id: "breathe",
+    path: "养息",
+    name: "吐纳",
+    tier: 0,
+    desc: "体力回复+0.8 · 体力上限+10",
+    bonuses: { regen: 0.8, stamina: 10 },
+  },
   {
     id: "flow",
     path: "养息",
     name: "流转",
-    desc: "每层法诀冷却缩短2.5%",
+    tier: 1,
     requires: "breathe",
+    desc: "法诀冷却缩短2.5%",
+    bonuses: { skillHaste: 0.025 },
   },
   {
     id: "restore",
     path: "养息",
     name: "生发",
-    desc: "击杀恢复气血，有触发间隔",
+    tier: 2,
     requires: "flow",
+    desc: "击杀回复0.4%气血",
+    bonuses: { healKill: 0.004 },
   },
-  { id: "vigor", path: "守一", name: "归元", desc: "每层气血提升55" },
+  {
+    id: "vigor",
+    path: "守一",
+    name: "归元",
+    tier: 0,
+    desc: "气血提升55",
+    bonuses: { hp: 55 },
+  },
   {
     id: "stone",
     path: "守一",
     name: "凝甲",
-    desc: "每层防御提升5",
+    tier: 1,
     requires: "vigor",
+    desc: "防御提升5",
+    bonuses: { def: 5 },
   },
   {
     id: "shelter",
     path: "守一",
     name: "留影",
-    desc: "闪避后获得护盾，层数提升护盾量",
+    tier: 2,
     requires: "stone",
+    desc: "减伤2% · 击杀回复0.2%气血",
+    bonuses: { ward: 0.02, healKill: 0.002 },
   },
 ];
+export const TALENT_RESET_COST = 120;
 const int = (value, min = 0, max = 999999) =>
   Number.isFinite(value)
     ? Math.max(min, Math.min(max, Math.floor(value)))
@@ -111,36 +137,29 @@ export function growthUnlocked(p, id) {
 }
 export function newGrowth() {
   return {
-    eggs: 0,
-    petFood: 0,
-    petSigils: 0,
-    artifactDust: 0,
     pets: {},
     pet: null,
-    artifacts: {},
-    artifact: null,
-    nodes: {},
-    resets: 0,
+    // 第 i 位 = 第 i 次破境所选心性 id，null 表示尚未挑选。
+    talents: [],
+    talentResets: 0,
     storyClaims: [],
   };
 }
-export function mindPoints(p) {
-  if (!growthUnlocked(p, "mind")) return 0;
-  return Math.min(15, 1 + Math.floor((growthLevel(p) - 8) / 3) + p.realm * 2);
+// 心性可挑条件：位次有效、该位尚空、阶数不越位次、同道途前置已选。
+export function talentPickError(g, index, id) {
+  const t = TALENTS.find((t) => t.id === id);
+  if (!t) return "未知心性";
+  if (!Number.isInteger(index) || index < 0 || index >= g.talents.length)
+    return "请先破境获得心性位";
+  if (g.talents[index]) return "该次破境已挑选心性，重修后可改选";
+  if (t.tier > index) return "此心性阶数过高，需要更靠后的破境";
+  if (t.requires && !g.talents.includes(t.requires))
+    return "先选中同道途前置心性";
+  return null;
 }
 export function cleanGrowth(raw, p) {
-  const legacy = raw === undefined || raw === null;
   raw = raw && typeof raw === "object" ? raw : {};
   const g = newGrowth();
-  if (legacy) {
-    const n = (p.completed || []).length;
-    g.petFood = n * 6;
-    g.artifactDust = n * 2;
-    g.petSigils = Math.floor(n / 3) * 2;
-    g.eggs = p.completed?.includes(2) ? 1 : 0;
-  }
-  for (const k of ["eggs", "petFood", "petSigils", "artifactDust", "resets"])
-    if (!legacy) g[k] = int(raw[k]);
   for (const id of Object.keys(PETS)) {
     if (raw.pets?.[id] && typeof raw.pets[id] === "object")
       g.pets[id] = {
@@ -148,19 +167,27 @@ export function cleanGrowth(raw, p) {
         star: int(raw.pets[id].star, 0, 5),
       };
   }
-  for (const id of Object.keys(ARTIFACTS)) {
-    if (raw.artifacts?.[id] && typeof raw.artifacts[id] === "object")
-      g.artifacts[id] = { level: int(raw.artifacts[id].level, 1, 9) };
-  }
-  g.pet = owns(g.pets, raw.pet) ? raw.pet : null;
-  g.artifact = owns(g.artifacts, raw.artifact) ? raw.artifact : null;
-  let remaining = mindPoints(p);
-  for (const node of MIND_NODES) {
-    const n = int(raw.nodes?.[node.id], 0, Math.min(3, remaining));
-    if (n && (!node.requires || g.nodes[node.requires])) {
-      g.nodes[node.id] = n;
-      remaining -= n;
-    }
+  // 旧存档无 growth 段时，把已过的赠宠关补发回来。
+  if (p) for (const stageId of Object.keys(STAGE_PET_GRANTS))
+    if (p.completed?.includes(+stageId))
+      grantStagePet({ growth: g }, +stageId);
+  // 存档里出战灵宠合法则以存档为准，否则保留补发阶段自动选中的首宠。
+  if (owns(g.pets, raw.pet)) g.pet = raw.pet;
+  g.talentResets = int(raw.talentResets);
+  const realm = p ? int(p.realm, 0, 7) : 0,
+    list = Array.isArray(raw.talents) ? raw.talents : [];
+  for (let i = 0; i < Math.min(7, realm); i++) {
+    const id = typeof list[i] === "string" ? list[i] : null,
+      t = id && TALENTS.find((n) => n.id === id);
+    g.talents.push(
+      id &&
+        t &&
+        t.tier <= i &&
+        (!t.requires || g.talents.includes(t.requires)) &&
+        !g.talents.slice(0, i).includes(id)
+        ? id
+        : null,
+    );
   }
   g.storyClaims = Array.from(
     new Set(
@@ -170,16 +197,6 @@ export function cleanGrowth(raw, p) {
     ),
   );
   return g;
-}
-export function gemSets(p) {
-  const counts = Object.fromEntries(Object.keys(GEM_TYPES).map((t) => [t, 0]));
-  for (const item of p.inventory)
-    if (p.equipped[item.slot] === item.uid)
-      for (const gem of item.gems) {
-        const type = gem.split(":")[0];
-        if (type in counts) counts[type]++;
-      }
-  return counts;
 }
 export function growthBonuses(p) {
   const b = {
@@ -202,20 +219,6 @@ export function growthBonuses(p) {
     healKill: 0,
   };
   const g = p.growth || newGrowth();
-  if (growthUnlocked(p, "gems")) {
-    const c = gemSets(p);
-    if (c.ruby >= 3) b.atkMul += 0.05;
-    if (c.jade >= 3) b.defMul += 0.08;
-    if (c.amber >= 3) b.hpMul += 0.08;
-    if (c.moon >= 3) b.crit += 0.03;
-    if (c.ruby >= 6) {
-      b.burstRange += 28;
-      b.burstAmp += 0.28;
-    }
-    if (c.jade >= 6) b.ward += 0.06;
-    if (c.amber >= 6) b.healKill += 0.008;
-    if (c.moon >= 6) b.chain++;
-  }
   const pet = growthUnlocked(p, "pets") && g.pets[g.pet];
   if (pet) {
     if (g.pet === "ember") b.atk += pet.level * 2 + pet.star * 4;
@@ -225,81 +228,34 @@ export function growthBonuses(p) {
       b.speed += pet.level;
     }
   }
-  const artifact = growthUnlocked(p, "artifacts") && g.artifacts[g.artifact];
-  if (artifact) {
-    if (g.artifact === "seal") b.atk += artifact.level * 3;
-    if (g.artifact === "mirror") b.hp += artifact.level * 40;
-    if (g.artifact === "bell") {
-      b.speed += artifact.level * 2;
-      b.def += artifact.level * 2;
-    }
-  }
-  if (growthUnlocked(p, "mind")) {
-    const n = g.nodes;
-    b.atkMul += (n.edge || 0) * 0.04;
-    b.crit += (n.spark || 0) * 0.018;
-    b.chain += n.cascade || 0;
-    b.regen += (n.breathe || 0) * 0.8;
-    b.skillHaste += (n.flow || 0) * 0.025;
-    b.healKill += (n.restore || 0) * 0.002;
-    b.hp += (n.vigor || 0) * 55;
-    b.def += (n.stone || 0) * 5;
-    b.ward += (n.shelter || 0) * 0.015;
+  for (const id of g.talents) {
+    const t = id && TALENTS.find((n) => n.id === id);
+    if (t)
+      for (const [k, n] of Object.entries(t.bonuses)) b[k] = (b[k] || 0) + n;
   }
   return b;
 }
-const RESOURCE_NAMES = {
-  coins: "灵石",
-  eggs: "灵卵",
-  petFood: "灵饵",
-  petSigils: "灵契碎片",
-  artifactDust: "器纹砂",
-};
+const RESOURCE_NAMES = { coins: "灵石", cultivation: "修为" };
 export function growthCost(p, action, id) {
   const g = p.growth;
-  if (action === "hatch") return { eggs: 1, coins: 60 };
   if (action === "petLevel") {
     const level = g.pets[id]?.level || 1;
-    return { petFood: 2 + level * 2, coins: 18 + level * 14 };
+    return { cultivation: 10 + level * 6, coins: 12 + level * 8 };
   }
   if (action === "petStar") {
     const star = g.pets[id]?.star || 0;
-    return { petSigils: 12 + star * 8, coins: 120 + star * 160 };
+    return { cultivation: 30 + star * 10, coins: 90 + star * 60 };
   }
-  if (action === "awaken") return { artifactDust: 10, coins: 120 };
-  if (action === "artifactLevel") {
-    const level = g.artifacts[id]?.level || 1;
-    return { artifactDust: 3 + level * 2, coins: 50 + level * 60 };
-  }
-  if (action === "mindLearn") return { coins: 60 + (g.nodes[id] || 0) * 35 };
-  if (action === "mindReset")
-    return {
-      coins: g.resets
-        ? 80 + Object.values(g.nodes).reduce((a, b) => a + b, 0) * 20
-        : 0,
-    };
   return {};
 }
 export function planGrowth(p, action, id) {
   const g = p.growth,
-    system = ["hatch", "petLevel", "petStar", "summon"].includes(action)
-      ? "pets"
-      : ["awaken", "artifactLevel", "artifactEquip"].includes(action)
-        ? "artifacts"
-        : ["mindLearn", "mindReset"].includes(action)
-          ? "mind"
-          : null;
+    system = ["petLevel", "petStar", "summon"].includes(action) ? "pets" : null;
   if (!g || !system) return { error: "未知养成操作" };
   if (!growthUnlocked(p, system))
     return { error: `历练${SYSTEMS.find((s) => s.id === system).level}级解锁` };
-  if (system === "pets" && !owns(PETS, id))
-    return { error: "未知灵宠" };
-  if (system === "artifacts" && !owns(ARTIFACTS, id))
-    return { error: "未知法宝" };
-  if (action === "hatch" && g.pets[id])
-    return { error: "已拥有这只灵宠，培养或选择其他灵卵" };
-  if (["petLevel", "petStar", "summon"].includes(action) && !g.pets[id])
-    return { error: "请先孵化这只灵宠" };
+  if (!owns(PETS, id)) return { error: "未知灵宠" };
+  if (!g.pets[id]) return { error: "先通关对应秘境获得这只灵宠" };
   if (action === "petLevel") {
     const cap = petLevelCap(p);
     if (g.pets[id].level >= cap)
@@ -320,62 +276,40 @@ export function planGrowth(p, action, id) {
             : `当前境灵宠上限 ${cap} 星，开荒后续秘境可继续升星`,
       };
   }
-  if (action === "awaken" && g.artifacts[id])
-    return { error: "已经唤醒这件法宝" };
-  if (["artifactLevel", "artifactEquip"].includes(action) && !g.artifacts[id])
-    return { error: "请先唤醒这件法宝" };
-  if (action === "artifactLevel") {
-    const cap = artifactLevelCap(p);
-    if (g.artifacts[id].level >= cap)
-      return {
-        error:
-          cap >= 9
-            ? "法宝已满级"
-            : `当前境法宝上限 ${cap} 级，开荒后续秘境可继续培养`,
-      };
-  }
-  if (action === "mindLearn") {
-    const node = MIND_NODES.find((n) => n.id === id);
-    if (!node) return { error: "未知心法" };
-    if ((g.nodes[id] || 0) >= 3) return { error: "已参悟三层" };
-    if (node.requires && !g.nodes[node.requires])
-      return { error: "先参悟同系前一道心法" };
-    if (Object.values(g.nodes).reduce((a, b) => a + b, 0) >= mindPoints(p))
-      return { error: "心法点已用尽，历练或破境可增加" };
-  }
-  if (action === "mindReset" && !Object.keys(g.nodes).length)
-    return { error: "尚未分配心法点" };
   const cost = growthCost(p, action, id);
-  for (const [key, amount] of Object.entries(cost)) {
-    const bag = key === "coins" ? p : g;
-    if ((bag[key] || 0) < amount)
+  for (const [key, amount] of Object.entries(cost))
+    if ((p[key] || 0) < amount)
       return { error: `${RESOURCE_NAMES[key]}不足，需要${amount}` };
-  }
   return { cost };
 }
 export function grow(p, action, id) {
   const plan = planGrowth(p, action, id);
   if (plan.error) return plan;
   const g = p.growth;
-  for (const [key, amount] of Object.entries(plan.cost))
-    (key === "coins" ? p : g)[key] -= amount;
-  if (action === "hatch") {
-    g.pets[id] = { level: 1, star: 0 };
-    g.pet = id;
-  }
+  for (const [key, amount] of Object.entries(plan.cost)) p[key] -= amount;
   if (action === "petLevel") g.pets[id].level++;
   if (action === "petStar") g.pets[id].star++;
   if (action === "summon") g.pet = g.pet === id ? null : id;
-  if (action === "awaken") {
-    g.artifacts[id] = { level: 1 };
-    g.artifact = id;
-  }
-  if (action === "artifactLevel") g.artifacts[id].level++;
-  if (action === "artifactEquip") g.artifact = g.artifact === id ? null : id;
-  if (action === "mindLearn") g.nodes[id] = (g.nodes[id] || 0) + 1;
-  if (action === "mindReset") {
-    g.nodes = {};
-    g.resets++;
-  }
   return { done: true };
+}
+// 破境心性挑选与重修（契约 §3.2：返回 { ok, reason? }）。
+export function chooseTalent(p, index, id) {
+  if (!p || !p.growth) return { ok: false, reason: "未找到存档" };
+  const reason = talentPickError(p.growth, index, id);
+  if (reason) return { ok: false, reason };
+  p.growth.talents[index] = id;
+  return { ok: true };
+}
+export function resetTalents(p) {
+  if (!p || !p.growth) return { ok: false, reason: "未找到存档" };
+  const g = p.growth;
+  if (!g.talents.some(Boolean))
+    return { ok: false, reason: "尚未挑选心性" };
+  const cost = TALENT_RESET_COST + g.talentResets * 40;
+  if (p.coins < cost)
+    return { ok: false, reason: `灵石不足，需要${cost}` };
+  p.coins -= cost;
+  g.talents = g.talents.map(() => null);
+  g.talentResets++;
+  return { ok: true, cost };
 }

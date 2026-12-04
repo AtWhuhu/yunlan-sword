@@ -5,16 +5,14 @@ import { project, GROUND } from "../src/space.js";
 import { Game } from "../src/engine.js";
 import { seeded } from "../src/world.js";
 import { QUALITY, GEM_TYPES } from "../src/equipment.js";
-import { MAP_OPENERS } from "../src/content.js";
-import { TITLES } from "../src/late-content.js";
 import { castLift } from "../src/visual-data.js";
-import { mountedFlight } from "../src/visual-data.js";
-import { altarHoldTime } from "../src/combat-balance.js";
 import { enemyActorIndex } from "../src/visual-data.js";
 import { range, clamp } from "../src/world.js";
 
-const D = { project, GROUND, enemyActorIndex, QUALITY, GEM_TYPES, MAP_OPENERS,
-  TITLES, castLift, mountedFlight, altarHoldTime, range, clamp };
+import { readFile, access } from "node:fs/promises";
+
+const D = { project, GROUND, enemyActorIndex, QUALITY, GEM_TYPES,
+  castLift, range, clamp };
 const W = 432;
 const posOf = (g, vh = 800) => (x, y, z = 0) => {
   const p = project(x, y, z, g.camera);
@@ -53,7 +51,10 @@ test("siblingOps emits only the nodes that actually moved", () => {
 
 test("enemy descriptor carries sprite, shadow, bar and nameplate", () => {
   const { g, pos } = setup();
-  const e = g.enemies[0];
+  g.enter(0);
+  // Arena runs spawn from the edge over time; describe a synthetic enemy near the hero.
+  const e = g.enemies[0] || { id: 501, x: g.player.x + 40, y: g.player.y + 20, hp: 10, maxHP: 10,
+    skin: 0, elite: false, boss: false, radius: 20, facing: 0, aggro: "chase" };
   e.hp = e.maxHP * 0.5;
   const d = S.describeActor({ id: "enemy:" + e.id, kind: "enemy", y: e.y, ref: e }, g, pos, D, W);
   assert.equal(d.sprite.image, "actors");
@@ -109,4 +110,54 @@ test("tileRange mirrors the ground() coverage window", () => {
   assert.ok(r.startX <= Math.floor(g.camera.x / 256));
   assert.ok(r.endX >= Math.ceil(g.camera.x / 256));
   assert.ok(r.endY > r.startY);
+});
+
+test("tileRange clips to the arena plus one tile of apron", () => {
+  const layout = { width: 900, height: 1400 };
+  const far = S.tileRange({ x: 5000, y: -5000 }, 800, GROUND, layout);
+  assert.ok(far.endX < far.startX || far.startX >= Math.floor(-450 / 256) - 1);
+  const mid = S.tileRange({ x: 0, y: 0 }, 800, GROUND, layout);
+  assert.ok(mid.startX >= Math.floor(-450 / 256) - 1 && mid.endX <= Math.ceil(450 / 256));
+  assert.ok(mid.startY >= Math.floor(-700 / 256) - 1 && mid.endY <= Math.ceil(700 / 256));
+  assert.ok(mid.endX >= mid.startX && mid.endY >= mid.startY);
+  const open = S.tileRange({ x: 0, y: 0 }, 800, GROUND);
+  assert.ok(open.endX - open.startX >= mid.endX - mid.startX, "no layout keeps the legacy window");
+});
+
+test("arena boundary rings the arena with outward mist and an opaque cloud sea", () => {
+  const b = S.arenaBoundary({ width: 900, height: 1400 });
+  assert.equal(b.mist.length, 4);
+  assert.deepEqual(b.mist.map((m) => m.angle), [180, 0, 90, -90]);
+  assert.ok(b.mist[0].x < -450 && b.mist[1].x > 450 && b.mist[2].y < -700 && b.mist[3].y > 700);
+  assert.deepEqual(b.rim, { x: -450, y: -700, w: 900, h: 1400 });
+  // Cloud sea never overlaps the playable arena.
+  for (const r of b.sea) {
+    const overlapX = r.x < 450 && r.x + r.w > -450, overlapY = r.y < 700 && r.y + r.h > -700;
+    assert.ok(!(overlapX && overlapY), JSON.stringify(r));
+  }
+});
+
+test("legacy escort / cache / altar / rift / boat objects are no longer described", async () => {
+  const { g, pos } = setup();
+  g.world.objects = [{ id: "c0", type: "cache", x: 0, y: 0 }, { id: "b", type: "escort", x: 10, y: 10 }];
+  const actors = S.collectActors(g);
+  assert.ok(!actors.some((a) => a.kind === "object"), "world.objects are not drawn");
+  const frame = S.describeFrame(g, pos, D, W, 800);
+  assert.equal(frame.escort, undefined);
+  assert.equal(S.describeEscort, undefined);
+  const layer = await readFile(new URL("../cocos/assets/scripts/game/battle/BattleLayer.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(layer, /spirit-boat-art|three-bridges-art|escort|altarHoldTime/);
+  for (const name of ["spirit-boat-art.js", "three-bridges-art.js"])
+    await assert.rejects(access(new URL("../cocos/assets/scripts/game/battle/" + name, import.meta.url)));
+  const sync = await readFile(new URL("../cocos/assets/scripts/game/sync.js", import.meta.url), "utf8");
+  assert.doesNotMatch(sync, /escortStatus|cacheStatus|layout\.route|vanguard/);
+});
+
+test("regional affix hazards keep distinct telegraph colours", () => {
+  const { g, pos } = setup();
+  g.hazards.length = 0;
+  for (const [i, kind] of ["circle", "poison", "frost", "fire", "vortex"].entries())
+    g.hazards.push({ id: 900 + i, x: i * 50, y: 0, r: 60, delay: 0.5, originalDelay: 1, kind, affix: kind });
+  const colors = S.describeFrame(g, pos, D, W, 800).hazards.map((h) => h.rings[0].stroke.slice(0, 7));
+  assert.equal(new Set(colors).size, 5);
 });

@@ -8,15 +8,13 @@ import { FxLayer } from './FxLayer';
 import { frameFor } from '../Frames';
 import { PathPen } from '../path-pen.js';
 import * as S from '../sync.js';
-import { project, unproject, GROUND, enemyActorIndex, QUALITY, GEM_TYPES, MAP_OPENERS,
-  TITLES, castLift, mountedFlight, altarHoldTime, range, clamp,
+import { project, unproject, GROUND, enemyActorIndex, QUALITY, GEM_TYPES,
+  castLift, range, clamp,
   W } from '../../generated/GameRuntime';
-import { drawThreeBridges } from './three-bridges-art.js';
-import { drawSpiritBoat } from './spirit-boat-art.js';
 
 // Everything the pure sync.js descriptors need, injected from the runtime.
-const D = { project, unproject, GROUND, enemyActorIndex, QUALITY, GEM_TYPES, MAP_OPENERS,
-  TITLES, castLift, mountedFlight, altarHoldTime, range, clamp };
+const D = { project, unproject, GROUND, enemyActorIndex, QUALITY, GEM_TYPES,
+  castLift, range, clamp };
 
 function toColor(value: any, alpha = 1): Color {
   const [r, g, b, a] = rgba(value);
@@ -99,7 +97,6 @@ class Piece {
   shadowQuad: QuadSprite | null = null;
   flashQuad: QuadSprite | null = null;
   shadowBlob: Sprite;
-  boat: Graphics | null = null;
   rings: RingView[] = [];
   bars: BarView[] = [];
   labels: LabelView[] = [];
@@ -111,7 +108,6 @@ class Piece {
   rects: { node: Node; fill: Sprite; edge: Sprite }[] = [];
   swayIndex = -1;
   lastKey = '';
-  boatState = '';
   constructor(public layer: BattleLayer, parent: Node) {
     this.node = new Node('piece');
     this.node.layer = Layers.Enum.UI_2D;
@@ -192,7 +188,6 @@ class Piece {
     this.shadowBlob.node.active = false;
     if (this.shadowQuad) this.shadowQuad.node.active = false;
     if (this.flashQuad) this.flashQuad.node.active = false;
-    if (this.boat) this.boat.node.active = false;
     for (const v of this.rings) { v.fillNode.active = false; v.edgeNode.active = false; }
     for (const v of this.bars) v.node.active = false;
     for (const v of this.labels) v.node.active = false;
@@ -247,9 +242,6 @@ export class BattleLayer {
   private order: string[] = [];
   private live = new Set<string>();
   private belowLive = new Set<string>();
-  private escortRoute: Graphics;
-  private escortRouteKey = '';
-  private escortPiece: Piece;
   private moveTarget: { node: Node; edge: Sprite };
   private lowQuality = false;
   private now = 0;
@@ -353,7 +345,6 @@ export class BattleLayer {
     this.belowNode = layer('below-actors');
     this.linesNode = this.belowNode;
     this.staticNode = this.groundNode;
-    this.escortPiece = new Piece(this, this.belowNode);
     // Drop beams: legacy drawDrops runs before the actor pass, so beams
     // stay below actors (a beam over an enemy reads as a solid bar).
     this.beamsNode = layer('beams');
@@ -372,9 +363,6 @@ export class BattleLayer {
     this.overlayFlash = spriteOf(this.child(overlay, 'flash'));
     this.overlayFlash.spriteFrame = this.textures.px.frame;
     this.overlayFlash.color = new Color(211, 77, 50, 0);
-    const escortNode = this.child(this.belowNode, 'escort');
-    this.escortRoute = escortNode.addComponent(Graphics);
-    this.escortRoute.lineCap = Graphics.LineCap.ROUND;
     this.moveTarget = { node: this.child(this.belowNode, 'moveTarget'), edge: null as any };
     this.moveTarget.edge = spriteOf(this.moveTarget.node);
     this.moveTarget.edge.spriteFrame = this.textures.ring.frame;
@@ -482,23 +470,6 @@ export class BattleLayer {
         piece.flashQuad.node.active = true;
       }
     } else if (piece.flashQuad) piece.flashQuad.node.active = false;
-    // Escort boat: baked path art, rebuilt only when its hit state toggles.
-    if (d.boat) {
-      if (!piece.boat) {
-        const n = poolChild(piece.node, 'boat');
-        piece.boat = n.addComponent(Graphics);
-        piece.boat.lineCap = Graphics.LineCap.ROUND;
-        piece.boat.lineJoin = Graphics.LineJoin.ROUND;
-      }
-      const state = d.boat.hit ? 'hit' : 'calm';
-      if (piece.boatState !== state) {
-        piece.boatState = state;
-        piece.boat.clear();
-        drawSpiritBoat(new PathPen(piece.boat) as any, 0, 0, 0, d.boat.hit);
-      }
-      piece.boat.node.active = true;
-      piece.boat.node.setPosition(d.boat.x, -(d.boat.y + Math.sin(this.now * 3) * 2.5));
-    } else if (piece.boat) piece.boat.node.active = false;
     for (let i = 0; i < d.rings.length; i++) {
       const r = d.rings[i], v = piece.ringAt(i);
       v.fillNode.active = true;
@@ -633,7 +604,7 @@ export class BattleLayer {
     if (d.culled) piece.hideAll(); else piece.node.active = true;
   }
   private bakeStatic(g: any, vh: number) {
-    const key = `${g.stageId}:${g.stage?.region}:${g.inCamp ? 1 : 0}`;
+    const key = `${g.stageId}:${g.stage?.region}:${g.inCamp ? 1 : 0}:${g.world.layout.width}x${g.world.layout.height}`;
     if (key === this.staticKey) return;
     this.staticKey = key;
     let gfx = this.groundNode.getComponent(Graphics);
@@ -645,8 +616,6 @@ export class BattleLayer {
     const layout = g.world.layout;
     const TAU = Math.PI * 2;
     if (layout.islands) {
-      c.fillStyle = '#354b65bd';
-      c.rectFill(-layout.width, -layout.height, layout.width * 2, layout.height * 2);
       for (const p of layout.islands) {
         c.beginPath(); c.arc(p.x, p.y + 24, p.r, 0, TAU);
         c.fillStyle = '#405b7199'; c.fill();
@@ -654,73 +623,54 @@ export class BattleLayer {
         c.fillStyle = '#829383'; c.fill();
         c.strokeStyle = '#302b43'; c.lineWidth = 8; c.stroke();
       }
-      const road = (pts: any[], width: number, color: string) => {
-        c.beginPath();
-        pts.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y));
-        c.lineWidth = width; c.strokeStyle = color; c.stroke();
-      };
-      road(layout.road, 155, '#454157');
-      road(layout.road, 130, '#cbcaab');
-    } else {
-      if (g.stage.region === 1 && !g.inCamp)
-        drawThreeBridges(c as any, 0, layout.height / 2 + 200, 0);
-      if (g.stage.region === 5 && !g.inCamp) {
-        c.beginPath(); c.arc(0, 0, 1720, 0, TAU);
-        c.fillStyle = g.mission.time % 24 < 12 ? '#5b95acaa' : '#9cb9b866'; c.fill();
-        for (let r = 360; r < 1680; r += 330) {
-          c.beginPath(); c.arc(0, 0, r, 0, TAU);
-          c.strokeStyle = '#d0eee344'; c.lineWidth = 3; c.stroke();
-        }
-      }
-      for (const o of g.world.objects)
-        if (o.type !== 'escort') {
-          c.beginPath(); c.arc(o.x, o.y, 110, 0, TAU);
-          c.fillStyle = '#b3c3a13a'; c.fill();
-          c.strokeStyle = '#302b4380'; c.lineWidth = 5; c.stroke();
-        }
     }
+    // Furnace mouths (熔火 vents) survive in the arena as fixed ground art.
+    const poolR = layout.poolRadius || 130;
     for (const pool of layout.pools || []) {
-      c.beginPath(); c.arc(pool.x, pool.y, 175, 0, TAU);
+      c.beginPath(); c.arc(pool.x, pool.y, poolR + 45, 0, TAU);
       c.fillStyle = '#492f32'; c.fill();
       c.strokeStyle = '#302b43'; c.lineWidth = 10; c.stroke();
-      c.beginPath(); c.arc(pool.x, pool.y, 130, 0, TAU);
+      c.beginPath(); c.arc(pool.x, pool.y, poolR, 0, TAU);
       c.fillStyle = '#e4854eaa'; c.fill();
     }
-    const left = -layout.width / 2, right = layout.width / 2,
-      top = -layout.height / 2, bottom = layout.height / 2;
-    if (this.arenaEnabled(g)) {
-      for (const s of this.mistSprites) s.node.active = false;
-    } else {
-      c.strokeStyle = '#302b437a'; c.lineWidth = 3;
-      c.rectStroke(left, top, layout.width, layout.height);
-      this.mistEdges(layout);
+    // 潮涡 arena: faint tide rings around the vortex centre.
+    if (layout.tideRadius > 0) {
+      const cx = layout.center?.x ?? 0, cy = layout.center?.y ?? 0;
+      for (let r = layout.tideRadius; r > 60; r -= 110) {
+        c.beginPath(); c.arc(cx, cy, r, 0, TAU);
+        c.strokeStyle = '#d0eee355'; c.lineWidth = 3; c.stroke();
+      }
     }
+    // Arena cloud boundary: dark rim line, opaque cloud sea outside, soft
+    // mist strips blending the two. Drawn for every terrain, including the
+    // lit jade arena (its shader stops at the same bounds).
+    const edge = S.arenaBoundary(layout);
+    c.fillStyle = '#c6cfe9eb';
+    for (const r of edge.sea) c.rectFill(r.x, r.y, r.w, r.h);
+    c.strokeStyle = '#302b437a'; c.lineWidth = 3;
+    c.rectStroke(edge.rim.x, edge.rim.y, edge.rim.w, edge.rim.h);
+    this.mistEdges(edge.mist);
   }
   private mistSprites: Sprite[] = [];
-  private mistEdges(layout: any) {
-    // Mist texture ramps along local +x; rotate it toward the outside edge.
-    const edges = [
-      { x: -layout.width / 2 - 94, y: 0, w: 188, len: layout.height + 200, angle: 180 },
-      { x: layout.width / 2 + 94, y: 0, w: 188, len: layout.height + 200, angle: 0 },
-      { x: 0, y: -layout.height / 2 - 94, w: 188, len: layout.width + 200, angle: 90 },
-      { x: 0, y: layout.height / 2 + 94, w: 188, len: layout.width + 200, angle: -90 },
-    ];
-    ensure(this.mistSprites, 4, () => {
+  private mistEdges(edges: { x: number; y: number; w: number; len: number; angle: number }[]) {
+    // Mist texture ramps along local +x; each strip is rotated toward the outside edge.
+    ensure(this.mistSprites, edges.length, () => {
       const n = this.child(this.groundNode, 'mist');
       return spriteOf(n);
     });
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < this.mistSprites.length; i++) {
       const s = this.mistSprites[i], e = edges[i];
-      s.node.active = true;
+      s.node.active = !!e;
+      if (!e) continue;
       s.spriteFrame = this.textures.mist.frame;
-      s.color = toColor('#c6cfe9', 0.8);
+      s.color = toColor('#c6cfe9', 0.92);
       ui(s.node, e.w, e.len);
       s.node.setPosition(e.x, -e.y);
       s.node.angle = e.angle;
     }
   }
   private syncTiles(g: any, vh: number) {
-    const r = S.tileRange(g.camera, vh, GROUND);
+    const r = S.tileRange(g.camera, vh, GROUND, g.world.layout);
     const key = `${r.startX},${r.endX},${r.startY},${r.endY},${g.region.terrain}`;
     if (key === this.tileKey) return;
     this.tileKey = key;
@@ -757,30 +707,6 @@ export class BattleLayer {
       }
     }
     for (let i = list.length; i < this.tiles.length; i++) this.tiles[i].node.active = false;
-  }
-  private bakeEscortRoute(g: any, vh: number, escort: any) {
-    const o = escort?.boat;
-    const key = !escort?.routePoints?.length ? 'none'
-      : `${escort.waypoint}:${Math.round(o.x / 40)}:${Math.round(o.y / 40)}`;
-    if (key === this.escortRouteKey) return;
-    this.escortRouteKey = key;
-    const gfx = this.escortRoute;
-    gfx.clear();
-    if (!escort?.routePoints?.length) return;
-    gfx.lineWidth = 2.5;
-    gfx.strokeColor = toColor(escort.stopped ? '#ffad8a88' : '#f4dc9888');
-    const pts = escort.routePoints;
-    // Baked dashes along the remaining route.
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1], b = pts[i];
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      for (let t = 0; t < len; t += 15) {
-        const t1 = Math.min(len, t + 8), u0 = t / len, u1 = t1 / len;
-        gfx.moveTo(a.x + (b.x - a.x) * u0, -(a.y + (b.y - a.y) * u0));
-        gfx.lineTo(a.x + (b.x - a.x) * u1, -(a.y + (b.y - a.y) * u1));
-      }
-    }
-    gfx.stroke();
   }
   private arenaEnabled(g: any) {
     return !!this.arena && !g.inCamp && g.region?.terrain === 0;
@@ -830,16 +756,6 @@ export class BattleLayer {
     }
     this.terrainNode.setPosition(-g.camera.x * GROUND.sx, g.camera.y * GROUND.sy);
     const frame = S.describeFrame(g, pos, D, W, vh);
-    this.bakeEscortRoute(g, vh, frame.escort);
-    // Escort dynamic guide: rings, lines, endpoint badge — a fixed piece.
-    if (frame.escort) {
-      this.escortPiece.node.active = true;
-      this.applyDescriptor(this.escortPiece, {
-        key: 'escortGuide', rings: frame.escort.rings, bars: [], labels: [],
-        badges: frame.escort.badges, lines: frame.escort.lines, icons: [],
-        beams: [], glows: [], rects: [], sprite: null,
-      });
-    } else this.escortPiece.hideAll();
     // Below-actor world elements: hazard telegraphs, drops, area markers.
     const below = [...frame.hazards, ...frame.drops, ...frame.areas];
     const belowIds = below.map((d: any) => d.key);

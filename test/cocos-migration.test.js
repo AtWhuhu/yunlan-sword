@@ -41,8 +41,9 @@ async function artAssets() {
   return assets;
 }
 test('Creator staging retains every source byte and all rules/layout inputs',async()=>{
-  const m=await manifest();assert.equal(Object.keys(m.resources).length,37);
-  for(const name of ['sunriseCamp','sunriseForge','sunriseStone','sectMap'])
+  const m=await manifest();assert.equal(Object.keys(m.resources).length,36);
+  assert.ok(!('sectMap' in m.resources),'cloudwake-sect-map.jpg 不再入包');
+  for(const name of ['sunriseCamp','sunriseForge','sunriseStone'])
     assert.deepEqual(m.resources[name],{bundle:'world',path:name});
   for(const r of m.assets) {
     const source=await readFile(new URL('../'+r.source,import.meta.url));
@@ -137,23 +138,21 @@ test('Creator reload renders the camp level and preserves saved progression',asy
     const profile=newProfile('sword',seeded(42));
     profile.completed=completed;
     profile.unlocked=25;
-    profile.claimed=['firstForge','firstForge'];
-    profile.growth.storyClaims=['story-0-0','story-0-0'];
-    profile.progression.grants=['flight','flight'];
+    profile.realm=3;
+    profile.growth.talents=['edge','edge',null];
     profile.progression.tower.best=2;
     profile.progression.tower.claimed=[1,1];
-    profile.progression.daily={maxDay:1,claims:{1:['forge','forge']}};
+    profile.progression.tower.dailyBonusDay=42;
     write(storage,profile);
     const game=new GameClass(read(storage),seeded(43));
     const ui=new UiState(game,{touch:true});ui.ready=()=>true;ui.assets={error:false};
     const home=homeModel(game,ui);
-    assert.equal(home.growth,`历练 ${level} 级`);
+    assert.equal(home.hasProfile,true,`存档保留（历练 ${level} 级档）`);
     assert.deepEqual(Array.from(game.profile.completed),[...new Set(completed)]);
-    assert.deepEqual(Array.from(game.profile.claimed),['firstForge']);
-    assert.deepEqual(Array.from(game.profile.growth.storyClaims),['story-0-0']);
-    assert.equal(game.profile.progression.grants.filter(grant=>grant==='flight').length,1);
+    assert.deepEqual(game.profile.growth.talents,['edge',null,null],'心性去重且 tier 校验保留');
     assert.deepEqual(Array.from(game.profile.progression.tower.claimed),[1]);
-    assert.deepEqual(Array.from(game.profile.progression.daily.claims[1]),['forge']);
+    assert.equal(game.profile.progression.tower.dailyBonusDay,42);
+    assert.equal('grants' in game.profile.progression,false,'旧 grants/daily 字段已退役');
   }
 });
 test('Creator save bridge uses the existing key and retains inventory and combat migrations',()=>{

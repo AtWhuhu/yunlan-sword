@@ -1,8 +1,8 @@
-// cc-free view-models for the second batch of native menus (map, story,
-// farming, forge, cultivation, growth, progression incl. trials, gearGuide).
-// Every function returns plain data; actions call game/uiState methods with
-// the same semantics as the legacy click handlers in render.js/*-view.js.
-import { REGIONS, STAGES, CLASSES, REALMS, ACHIEVEMENTS } from "../../../../../../src/content.js";
+// cc-free view-models for the second batch of native menus (adventure, story,
+// forge, cultivation incl. 破境悟道, pets, gearGuide). Every function returns
+// plain data; actions call game/uiState methods with the same semantics as
+// the legacy click handlers in render.js/*-view.js.
+import { REGIONS, STAGES, CLASSES, REALMS } from "../../../../../../src/content.js";
 import {
   QUALITY, SLOTS, SLOT_NAMES, STAT_NAMES, GEM_TYPES, GEM_SLOT_HINT,
   itemStats, itemPower, forgeCost, mergeCandidates, socketLimit, gemFits, statText,
@@ -10,25 +10,17 @@ import {
 import { realmCost, skillCost, SKILL_MATERIALS } from "../../../../../../src/profile.js";
 import { SKILL_SEALS, skillSealSlots, acceptsSkillSeal } from "../../../../../../src/skill-seals.js";
 import { recommendedPower, isUnderpowered } from "../../../../../../src/combat-balance.js";
+import { stageStars, regionStars, bossUnlocked, BOSS_STAR_GATE } from "../../../../../../src/stars.js";
 
-import {
-  SYSTEMS, PETS, ARTIFACTS, MIND_NODES,
-  growthLevel, growthUnlocked, growthCost, gemSets, mindPoints,
-} from "../../../../../../src/growth.js";
-import {
-  LATE_SYSTEMS, FLIGHTS, TITLES, CREATURES, GEAR_SETS, MERIDIANS, DAILY_TRIALS,
-} from "../../../../../../src/late-content.js";
-import {
-  progressionUnlocked, progressionCost, titleCount, titleAvailable,
-  codexStars, researchThresholds, equippedSets, meridianPoints, meridianBudget,
-} from "../../../../../../src/progression.js";
-import {
-  FARM_BUDGETS, FARM_SECONDS, farmingQuote, offlinePreview,
-} from "../../../../../../src/farming.js";
+// 养成/进阶接口全部走命名空间导入：P2 内核尚未落地时，
+// UI 用 typeof 守卫给出占位与提示而不是报错。
+import * as growthApi from "../../../../../../src/growth.js";
+import * as lateApi from "../../../../../../src/late-content.js";
+import * as farmApi from "../../../../../../src/farming.js";
 import {
   STORY_CHAPTERS, STORY_NODES, storyStatus, storyRewardText, storyReady,
 } from "../../../../../../src/story.js";
-import { trialError, trialRewards } from "../../../../../../src/trials.js";
+import * as progApi from "../../../../../../src/progression.js";
 import { W } from "../../../../../../src/content.js";
 import {
   regionGearTierCap,
@@ -40,29 +32,64 @@ import {
   equipTierCap,
   petLevelCap,
   petStarCap,
-  artifactLevelCap,
-  flightLevelCap,
   towerFloorCap,
   TIER_NAMES,
 } from "../../../../../../src/progression-caps.js";
+import { UI_COLORS } from "./palette.js";
 
 const C = {
-  gold: "#97501e", jade: "#456e46", ink: "#423224", muted: "#72563d",
-  red: "#983d24", dim: "#785b42",
+  gold: UI_COLORS.gold, bamboo: UI_COLORS.bamboo, ink: UI_COLORS.ink,
+  muted: UI_COLORS.muted, red: UI_COLORS.redDeep, dim: UI_COLORS.dim,
 };
 export { C };
+// legacy red used #983d24 everywhere below — keep it under C.red.
+const PETS = growthApi.PETS || [];
+const growthLevel = growthApi.growthLevel || (() => 0);
+const growthCost = growthApi.growthCost || (() => null);
 
 const dur = (s) => `${Math.floor(s / 60)}分${Math.floor(s % 60)}秒`;
 const rewardText = (r) =>
-  Object.entries(r).map(([k, n]) => `${{ feathers: "岚羽", ink: "识篆墨", setDust: "纹铸石", washSand: "洗炼砂", tokens: "络息露", cultivation: "修为", ore: "玄铁" }[k] || k}${n}`).join(" · ");
+  Object.entries(r || {}).map(([k, n]) =>
+    `${{ cultivation: "修为", ore: "玄铁", coins: "灵石", gems: "灵晶",
+        petFood: "灵饵", petSigils: "灵契碎片", eggs: "灵卵" }[k] || k}${n}`).join(" · ");
 const costText = (c, names) =>
   c ? Object.entries(c).map(([k, n]) => `${names[k] || k}${n}`).join(" · ") : null;
 
-// ------------------------------------------------------------- map / 秘境
-export function mapModel(g, ui) {
+// ----------------------------------------------------------- adventure / 历练
+// 首页即历练页：关卡、巡猎、问剑塔三线合一；ui.adventureTab 切换分区，
+// 不再占用独立面板 id。
+export const ADVENTURE_TABS = [
+  ["stages", "关卡"],
+  ["farm", "巡猎"],
+  ["tower", "问剑塔"],
+];
+export function adventureModel(g, ui) {
+  const p = g.profile;
+  ui.adventureTab ||= "stages";
+  if (!ADVENTURE_TABS.some(([id]) => id === ui.adventureTab)) ui.adventureTab = "stages";
+  const up = (a, ...ids) => screenHasUpgrade(ui, a, ...ids);
+  const m = {
+    title: "历练山海", sub: "每关一局九十秒 · 四十八道历练 · 星数开启首领关",
+    tabs: ADVENTURE_TABS.map(([id, name]) => ({
+      id, label: name, selected: ui.adventureTab === id,
+      tap: () => { ui.adventureTab = id; ui.page = 0; },
+      dot: id === "tower" ? up("tower") : id === "farm" ? !!(p?.farming?.last?.unread) : false,
+    })),
+    settingsTap: () => ui.open("settings"),
+    storyLabel: p && storyReady(p) ? "主线·可领" : "主线",
+    storyDot: !!(p && storyReady(p)),
+    storyTap: () => ui.open("story"),
+  };
+  if (!p) return m;
+  if (ui.adventureTab === "farm") { m.farm = farmSection(g, ui); return m; }
+  if (ui.adventureTab === "tower") { m.tower = towerSection(g, ui); return m; }
+  Object.assign(m, stagesSection(g, ui));
+  return m;
+}
+function stagesSection(g, ui) {
   const p = g.profile, tab = ui.mapRegion ?? 0;
   return {
-    title: "六境山海", sub: "六片大地图 · 四十八道历练 · 循序解锁，通关可重游刷装备",
+    regionStars: regionStars(p, tab), regionStarMax: 24, bossGate: BOSS_STAR_GATE,
     regions: REGIONS.map((r, i) => ({
       id: i, label: `${i * 8 <= p.unlocked ? "" : "锁 · "}${r.name}`,
       selected: i === tab, tap: () => (ui.mapRegion = i),
@@ -73,11 +100,16 @@ export function mapModel(g, ui) {
       color: REGIONS[tab].color,
       index: tab,
     },
-    farmingTap: () => ui.open("farming"),
+    farmingTap: () => { ui.adventureTab = "farm"; },
     storyLabel: storyReady(p) ? "主线·可领" : "主线",
     storyTap: () => ui.open("story"),
     stages: STAGES.slice(tab * 8, tab * 8 + 8).map((stage, i) => {
-      const locked = stage.id > p.unlocked, done = p.completed.includes(stage.id);
+      const stars = stageStars(p, stage.id);
+      const gateStars = regionStars(p, stage.region ?? tab);
+      // Boss stage additionally needs BOSS_STAR_GATE stars in its region.
+      const starGated = stage.type === "boss" && !bossUnlocked(p, stage.region ?? tab);
+      const orderLocked = stage.id > p.unlocked;
+      const locked = orderLocked || starGated, done = p.completed.includes(stage.id);
       const recommended = recommendedPower(stage);
       const underpowered = !locked && isUnderpowered(g.stats.power, stage, done);
       const active = !g.inCamp && g.stageId === stage.id;
@@ -86,12 +118,19 @@ export function mapModel(g, ui) {
         title: stage.title,
         fill: active ? "#f4d8a1" : locked ? "#f2e9d5" : "#fff8e7",
         edge: locked ? "#b58b5555" : underpowered ? "#b6663899" : done ? "#7e985966" : "#dfc59299",
-        titleColor: locked ? C.dim : done ? C.jade : C.gold,
-        sub: locked ? "完成前一道历练后解锁" : `建议武力 ${recommended}${underpowered ? " · 武力不足" : ""}`,
+        titleColor: locked ? C.dim : done ? C.bamboo : C.gold,
+        sub: orderLocked ? "完成前一道历练后解锁"
+          : starGated ? `本境星数 ${gateStars}/${BOSS_STAR_GATE} 开启首领`
+          : `建议武力 ${recommended}${underpowered ? " · 武力不足" : ""}`,
+        stars, starText: "★".repeat(stars) + "☆".repeat(3 - stars),
+        starColor: stars >= 3 ? "#d89a1f" : stars ? "#b88a3a" : "#c2b59e",
+        boss: stage.type === "boss", starGated,
+        gate: starGated ? { have: gateStars, need: BOSS_STAR_GATE, ratio: Math.min(1, gateStars / BOSS_STAR_GATE) } : null,
         subColor: locked ? C.dim : underpowered ? C.red : C.muted,
         state: locked ? "锁" : active ? "当前" : done ? "重游 ›" : "启程 ›",
         tap: () => {
-          if (locked) { g.notify("请先完成上一道历练"); return; }
+          if (orderLocked) { g.notify("请先完成上一道历练"); return; }
+          if (starGated) { g.notify(`本境累计 ${BOSS_STAR_GATE} 星开启首领关，当前 ${gateStars} 星`); return; }
           if (!g.ensureBattlefield()) return;
           g.uiPaused = true;
           const enter = () => { if (g.enter(stage.id)) ui.close(); };
@@ -101,7 +140,7 @@ export function mapModel(g, ui) {
           if (retry) confirmRetry(ui, stage, enter);
           else if (done) confirmEntry(ui, stage, enter);
           else if (unfinished && g.mission.time > 8)
-            ui.confirm("更换历练", "已拾取物品保留，当前目标进度将重置。", enter);
+            ui.confirm("更换历练", "放弃当前这一局，计时与目标进度重置。", enter);
           else if (g.stats.power < recommended * 0.6)
             ui.confirm("整备后再挑战",
               `建议武力 ${recommended}，当前 ${g.stats.power}。可先到工坊锻造、在修行提升法诀；确认则仍然挑战。`, enter);
@@ -109,16 +148,14 @@ export function mapModel(g, ui) {
         },
       };
     }),
-    foot: `已通 ${p.completed.length} / 48 · 当前武力 ${g.stats.power}`,
+    foot: `本境 ★${regionStars(p, tab)}/24 · 已通 ${p.completed.length} / 48 · 当前武力 ${g.stats.power}`,
   };
 }
 function confirmRetry(ui, stage, action) {
-  const progress = ui.game.keepsCacheProgress(stage.id)
-    ? "已开启的古匣和地上掉落保留，未开启的古匣需重新解封。" : "当前目标进度将重置。";
-  ui.confirm("重新入境", progress, action);
+  ui.confirm("重新入境", "本局从头开始，计时与目标进度重置。", action);
 }
 function confirmEntry(ui, stage, action) {
-  ui.confirm("再度入境", "已通关的历练重游：装备与宝箱照常掉落。", action);
+  ui.confirm("再度入境", "已通关的历练重游：装备照常掉落，星级取最高。", action);
 }
 
 // ------------------------------------------------------------- story / 主线
@@ -149,28 +186,34 @@ export function storyModel(g, ui) {
   };
 }
 
-// ------------------------------------------------------------- farming / 挂机
-export function farmingModel(g, ui) {
+// ------------------------------------------------------------- farm / 巡猎
+// 挂机在历练页内作为分区呈现；若内核取消预算制，这里对 quote/rules
+// 与 run 预算字段全部容错。
+const FARM_SECONDS = farmApi.FARM_SECONDS || [300, 600, 900];
+const FARM_BUDGETS = farmApi.FARM_BUDGETS || [300, 600, 900];
+function farmSection(g, ui) {
   const p = g.profile;
-  const run = p?.farming?.pending, config = p?.farming?.config || { stageId: 0, budget: 300, seconds: 300, sellFloor: 1, reserve: 0 };
-  if (!p) return { title: "云游猎场", sub: "", setup: { regions: [], name: "", hint: "", budget: "", seconds: "", quality: "", costs: "", reserve: "", rules: "", error: "", disabled: true, last: { line1: "", line2: "" } } };
-  const m = { title: "云游猎场", sub: "巡猎积攒修为与玄铁 · 单次最多15分钟" };
+  const run = p?.farming?.pending, config = p?.farming?.config || { stageId: 0, budget: 0, seconds: 300, sellFloor: 1, reserve: 0 };
+  if (!p) return { setup: { regions: [], name: "", hint: "", budget: "", seconds: "", quality: "", costs: "", reserve: "", rules: "", error: "存档尚未建立", disabled: true, last: { line1: "", line2: "" } } };
+  const m = { heading: "云游猎场", sub: "巡猎积攒修为与玄铁 · 单次最多15分钟" };
   if (run) {
-    const preview = run.kind === "offline" ? offlinePreview(run) : { elapsed: run.elapsed };
+    const preview = run.kind === "offline"
+      ? (typeof farmApi.offlinePreview === "function" ? farmApi.offlinePreview(run) : { elapsed: run.elapsed })
+      : { elapsed: run.elapsed };
     m.run = {
       place: `${REGIONS[STAGES[run.stageId].region].name} · ${run.kind === "offline" ? "离线巡猎" : "在线挂机"}`,
       time: `${dur(preview.elapsed)} / ${dur(run.seconds)}`,
-      ratio: preview.elapsed / run.seconds,
-      spent: `预留 ${run.budget} · 入场及斩妖已耗 ${run.spent}`,
-      earned: `怪物与卖装返还 ${run.earned} · 未用 ${run.budget - run.spent}`,
-      stats: `斩妖 ${run.kills} · 售出 ${run.sold} · 留存 ${run.kept}`,
+      ratio: run.seconds ? preview.elapsed / run.seconds : 0,
+      spent: run.budget != null ? `预留 ${run.budget} · 入场及斩妖已耗 ${run.spent || 0}` : "",
+      earned: `怪物与卖装所得 ${run.earned || 0}${run.budget != null ? ` · 未用 ${run.budget - (run.spent || 0)}` : ""}`,
+      stats: `斩妖 ${run.kills || 0} · 售出 ${run.sold || 0} · 留存 ${run.kept || 0}`,
       note: run.kind === "offline"
-        ? "按出发配置与真实经过时间估算交战，不是后台播放战斗。返回或出发前会结算一次，预算、危险和容量均会提前限停。"
+        ? "按出发配置与真实经过时间估算交战，不是后台播放战斗。返回或出发前会结算一次，危险和容量均会提前限停。"
         : "关闭面板继续自动走位、施法和拾取。可随时停止；离开网页不会自动转成离线收益。",
-      stopLabel: run.kind === "offline" ? "结束并结算" : "停止挂机 · 退还未用预算",
+      stopLabel: run.kind === "offline" ? "结束并结算" : "停止挂机",
       stopTap: () => {
-        if (run.kind === "offline") g.settleFarming();
-        else if (g.ensureBattlefield()) { if (g.farmRun) g.stopFarming(); ui.open("farming"); }
+        if (run.kind === "offline") g.settleFarming?.();
+        else if (g.ensureBattlefield?.()) { g.farmRun && g.stopFarming?.(); }
       },
     };
     return m;
@@ -179,18 +222,19 @@ export function farmingModel(g, ui) {
   const region = ui.farmRegion;
   const fields = p.completed.filter((id) => STAGES[id].region === region).sort((a, b) => a - b);
   const stageId = fields.includes(config.stageId) ? config.stageId : (fields[0] ?? region * 8);
-  const quote = farmingQuote(p, g.stats, { stageId }), rules = quote.rules;
+  const quote = typeof farmApi.farmingQuote === "function"
+    ? farmApi.farmingQuote(p, g.stats, { stageId })
+    : { rules: null, error: "巡猎未开放" };
+  const rules = quote.rules || {};
   const cycle = (key, values) => {
     config[key] = values[(values.indexOf(config[key]) + 1) % values.length];
     g.saveNow();
   };
   const start = (kind) =>
-    ui.confirm("预留巡猎预算",
-      `预留${config.budget}灵石，入场扣${rules.entry}，斩妖再扣，未用全退。本次至多${config.seconds / 60}分钟。${kind === "offline" ? "离线按出发时武力估算，返回即结算。" : "气血危险时自动撤离。"}将离开当前历练，已拾取物品保留。`,
+    ui.confirm("开始巡猎",
+      `${rules.entry != null ? `入场扣${rules.entry}灵石，` : "免费入场，"}本次至多${config.seconds / 60}分钟。${kind === "offline" ? "离线按出发时武力估算，返回即结算。" : "气血危险时自动撤离。"}将离开当前历练，已拾取物品保留。`,
       () => {
-        const result = g.startFarming({ ...config, stageId, kind });
-        if (!result.error && kind === "online") ui.close();
-        else ui.open("farming");
+        const result = g.startFarming?.({ ...config, stageId, kind }) || { error: "巡猎未开放" };
         if (result.error) g.notify(result.error);
       });
   m.setup = {
@@ -204,22 +248,74 @@ export function farmingModel(g, ui) {
     })),
     name: `${REGIONS[region].name}猎场`,
     hint: fields.length ? "已通关场地巡猎，不替你推进历练或主线" : "先亲自通关本境一道历练",
-    budget: `预算 ${config.budget} · 切换`, budgetTap: () => cycle("budget", FARM_BUDGETS),
+    budget: rules.entry != null ? `预算 ${config.budget} · 切换` : "免费巡猎",
+    budgetTap: rules.entry != null ? () => cycle("budget", FARM_BUDGETS) : null,
     seconds: `上限 ${dur(config.seconds)}`, secondsTap: () => cycle("seconds", FARM_SECONDS),
     quality: config.sellFloor < 0 ? "自动出售：关闭" : `自动出售：${QUALITY[config.sellFloor].name}及以下`,
     qualityTap: () => cycle("sellFloor", [-1, 0, 1, 2, 3, 4]),
-    costs: `入场 ${rules.entry} · 普妖 ${rules.normal} · 精英 ${rules.elite} 灵石`,
-    reserve: `整笔预算预留，另保留至少 ${config.reserve} 灵石`,
-    rules: "普妖3修为、精英40修为，每斩4只额外得1玄铁。仅出售符合品质的新拾取装备，所得不补入预算。",
+    costs: rules.entry != null
+      ? `入场 ${rules.entry} · 普妖 ${rules.normal} · 精英 ${rules.elite} 灵石`
+      : "免费入场 · 斩妖即时入账",
+    reserve: rules.entry != null ? `整笔预算预留，另保留至少 ${config.reserve} 灵石` : "",
+    rules: "普妖3修为、精英40修为，每斩4只额外得1玄铁。仅出售符合品质的新拾取装备。",
     error: quote.error || "",
     onlineTap: () => start("online"), offlineTap: () => start("offline"),
     disabled: !!quote.error,
     last: p.farming?.last ? {
       line1: `上次：${p.farming?.last.reason} · ${dur(p.farming.last.elapsed)} · 斩妖${p.farming?.last.kills}`,
-      line2: `消耗${p.farming?.last.spent} · 返还${p.farming?.last.earned} · 净变动${(p.farming?.last.earned||0) - (p.farming?.last.spent||0) >= 0 ? "+" : ""}${(p.farming?.last.earned||0) - (p.farming?.last.spent||0)} · 未用退回${p.farming?.last.refunded}`,
+      line2: `所得${p.farming?.last.earned || 0} 灵石`,
     } : { line1: "", line2: "首通与主线是一次补给，不计作猎场的常驻收入" },
   };
   return m;
+}
+
+// ------------------------------------------------------------- tower / 问剑塔
+// 契约（p2 已交付）：progression.tower={best,claimed,dailyBonusDay}；
+// towerUnlocked(p) = 通关 1-8；封顶 TOWER_FLOOR_CAPS；towerFloorRewards(floor,p)
+// 给每层首通奖励；g.beginTrial("tower", floor) → {ok} 或 {error}。
+const towerFloorRewards = progApi.towerFloorRewards || null;
+const towerUnlocked = progApi.towerUnlocked || ((p) => !!p?.completed?.includes(7));
+function towerSection(g, ui) {
+  const p = g.profile;
+  const tw = p?.progression?.tower || { best: 0, claimed: [] };
+  const best = tw.best ?? 0;
+  const unlocked = !!p && towerUnlocked(p);
+  const tCap = typeof towerFloorCap === "function" ? towerFloorCap(p) : 30;
+  ui.towerFloor = Math.min(Math.max(1, ui.towerFloor || best + 1), Math.min(30, Math.max(best + 1, 1)));
+  const start = () => {
+    const launch = () => {
+      const r = g.beginTrial?.("tower", ui.towerFloor);
+      if (r?.ok) ui.close();
+      else g.uiPaused = true;
+    };
+    const mission = g.mission ?? p.checkpoint?.mission;
+    if (mission?.challenge && !mission.finished && g.mode !== "dead" &&
+      !(g.mode === "home" && p.checkpoint?.dead))
+      ui.confirm("重新入境", "将放弃当前波次，无本次奖励。", launch);
+    else launch();
+  };
+  const raw = towerFloorRewards ? towerFloorRewards(ui.towerFloor, p) : null;
+  const rewards = raw
+    ? `${rewardText(raw)}${raw.gear ? " · 顶阶灵器" : ""}`
+    : "";
+  return {
+    head: `已登 ${best}/${Math.min(tCap, 30)} 层（满30层）· 首次逐层领取奖励`,
+    floors: Array.from({ length: 30 }, (_, i) => ({
+      f: i + 1, label: `${i + 1}${i + 1 <= best ? " ✓" : ""}`,
+      selected: ui.towerFloor === i + 1, disabled: i + 1 > Math.min(tCap, best + 1),
+      tap: () => (ui.towerFloor = i + 1),
+    })),
+    floor: `第${ui.towerFloor}层 · 三波${ui.towerFloor % 5 === 0 ? "含守境者与护阵" : "含精英"}`,
+    reward: ui.towerFloor <= best
+      ? "已领取过此层奖励，重修只练招，不重复发放材料。"
+      : rewards || "首通逐层发放修为与玄铁",
+    btn: ui.towerFloor <= best ? "重修此层 · 无材料奖励" : "登塔挑战",
+    btnDisabled: typeof g.beginTrial !== "function",
+    locked: !unlocked,
+    lockText: "通关 1-8 首领后开启问剑塔",
+    tap: start,
+    foot: "问剑塔不败算通关 · 逐层推进 · 可存档续战",
+  };
 }
 
 // ------------------------------------------------------------- forge / 工坊
@@ -399,9 +495,9 @@ export function cultivationModel(g, ui) {
   const up = (a, ...ids) => screenHasUpgrade(ui, a, ...ids);
   const m = {
     title: "问道修行", sub: "斩妖积累修为，但不会自动升级；破境与法诀由你决定",
-    tabs: [["realm", "境界"], ["skills", "法诀"], ["journey", "历程"], ["growth", "养成阁"], ["progression", "进阶阁"]].map(([id, name]) => ({
+    tabs: [["realm", "境界"], ["skills", "法诀"], ["talents", "心性"]].map(([id, name]) => ({
       label: name, selected: tab === id,
-      tap: () => { ui.sealPicker = null; ui.page = 0; if (["growth", "progression"].includes(id)) ui.open(id); else ui.cultivationTab = id; },
+      tap: () => { ui.sealPicker = null; ui.page = 0; ui.talentSlot = 0; ui.cultivationTab = id; },
       dot: up(id === "realm" ? "breakthrough" : id),
     })),
   };
@@ -456,23 +552,7 @@ export function cultivationModel(g, ui) {
     });
     return m;
   }
-  if (tab === "journey") {
-    m.journey = ACHIEVEMENTS.slice(ui.page * 6, ui.page * 6 + 6).map((a, i) => {
-      const claimed = p.claimed.includes(a.id), achieved = p.stats[a.stat] >= a.goal;
-      return {
-        y: 244 + i * 73, name: a.name, color: claimed ? C.muted : C.gold,
-        desc: `${a.desc} ${Math.min(p.stats[a.stat], a.goal)}/${a.goal}`,
-        reward: `灵石 ${a.coins} · 玄铁 ${a.ore}${a.gem ? " · 灵晶" : ""}`,
-        btn: claimed ? "已领取" : achieved ? "领取" : "未达成",
-        disabled: claimed || !achieved,
-        tap: () => g.transact("achievement", a.id),
-      };
-    });
-    m.page = ui.page; m.pages = Math.max(1, Math.ceil(ACHIEVEMENTS.length / 6));
-    m.prevTap = () => (ui.page = Math.max(0, ui.page - 1));
-    m.nextTap = () => (ui.page = Math.min(m.pages - 1, ui.page + 1));
-    return m;
-  }
+  if (tab === "talents") { m.talents = talentsModel(g, ui); return m; }
   const cost = realmCostOf(p);
   const rCap = realmCap(p);
   const capped = p.realm < 7 && p.realm >= rCap;
@@ -485,7 +565,7 @@ export function cultivationModel(g, ui) {
         : `突破至${REALMS[p.realm + 1]} · 攻击、气血、防御与体力成长`,
     cult: `修为 ${Math.floor(p.cultivation)} / ${cost.cultivation}`,
     cultOk: p.cultivation >= cost.cultivation,
-    cost: `灵石 ${cost.coins} · 核心 ${cost.essence}`,
+    cost: cost.essence ? `灵石 ${cost.coins} · 核心 ${cost.essence}` : `灵石 ${cost.coins}`,
     btn: p.realm >= 7 ? "已臻渡劫" : capped ? "需推进秘境" : "凝神破境",
     disabled: p.realm >= 7 || capped, dot: up("breakthrough"),
     tap: () => g.transact("breakthrough"),
@@ -504,362 +584,122 @@ function realmCostOf(p) {
   try { return realmCost(p); } catch { return { cultivation: 0, coins: 0, essence: 0 }; }
 }
 
-
-// ------------------------------------------------------------- growth / 养成阁
-const GROWTH_NAMES = { coins: "灵石", petFood: "灵饵", petSigils: "灵契碎片", artifactDust: "器纹砂", eggs: "灵卵" };
-const gCost = (p, action, id) =>
-  Object.entries(growthCost(p, action, id) || {}).map(([k, n]) => `${GROWTH_NAMES[k]}${n}`).join(" · ") || "免费";
-const RESONANCE = {
-  ruby: ["攻击提升5%", "破境后，爆体范围与伤害提升"],
-  jade: ["防御提升8%", "闪避获得6%气血护盾"],
-  amber: ["气血提升8%", "击杀回血0.8%，间隔0.6秒"],
-  moon: ["暴击提升3%", "暴击引出追斩，间隔2.5秒"],
-};
-export function growthModel(g, ui) {
-  const p = g.profile, s = p.growth;
-  ui.growthTab ||= "gems";
-  const tab = ui.growthTab, up = (a, ...ids) => screenHasUpgrade(ui, a, ...ids);
-  const m = {
-    title: "云岚养成阁", sub: `历练${growthLevel(p)}级 · 首次通关解锁，不靠杀怪自动升级`,
-    tabs: SYSTEMS.map((x) => ({ label: x.name, selected: tab === x.id, tap: () => (ui.growthTab = x.id), dot: up(x.id) })),
-  };
-  const system = SYSTEMS.find((x) => x.id === tab), unlocked = growthUnlocked(p, tab);
-  if (!unlocked && tab !== "gems") {
-    m.locked = {
-      text: `${system.name} · 历练${system.level}级开放`,
-      desc: { pets: "孵化三种灵宠，分别擅长群攻、回护和控场；出战后跟随并自动协战，灵饵升级，碎片升星。", artifacts: "法宝使用独立槽位和独立主动技，培养至3、6、9级时增加射线或波数，不占用武器。", mind: "锋行、养息、守一三条分支，前置节点和有限心法点决定流派；可以重置改换路线。" }[tab],
-      mapTap: () => ui.open("map"),
-    };
-    return m;
-  }
-  if (tab === "gems") {
-    const sets = gemSets(p);
-    m.gems = Object.entries(GEM_TYPES).map(([id, spec], i) => {
-      const n = sets[id] || 0;
-      return {
-        y: 248 + i * 84, color: spec.color,
-        tier: unlocked && n >= 6 ? 4 : unlocked && n >= 3 ? 2 : 0,
-        title: `${spec.name} · 已镶嵌${n}枚`,
-        l1: `三枚：${RESONANCE[id][0]}`, c1: unlocked && n >= 3 ? C.gold : C.muted,
-        l2: `六枚：${RESONANCE[id][1]}`, c2: unlocked && n >= 6 ? C.gold : C.muted,
-      };
-    });
-    m.gemsNote = unlocked ? "只计算已穿戴装备，同色不同级均计数" : "历练3级开放共鸣；基础镶嵌仍可在工坊使用";
-    m.socketTap = () => { ui.forgeTab = "socket"; ui.open("forge"); };
-    m.socketDot = up("workshopSocket");
-    m.gemMergeTap = () => { ui.forgeTab = "gems"; ui.open("forge"); };
-    m.gemMergeDot = up("gemMerge");
-    return m;
-  }
-  if (tab === "pets") {
-    ui.petChoice ||= "ember";
-    const id = ui.petChoice, spec = PETS[id], owned = s.pets[id];
-    const lvCap = petLevelCap(p), stCap = petStarCap(p);
-    m.pets = {
-      choices: Object.entries(PETS).map(([pid, sp], i) => ({
-        label: sp.name, selected: id === pid, dot: up("pets", pid), tap: () => (ui.petChoice = pid),
-      })),
-      res: `灵卵 ${s.eggs} · 灵饵 ${s.petFood} · 灵契碎片 ${s.petSigils} · 上限${lvCap}级/${stCap}星`,
-      scene: 2, name: spec.name, color: spec.color, desc: spec.desc,
-      owned: owned ? `${owned.level}级 · ${owned.star}星 · ${s.pet === id ? "正在出战" : "待命"}` : "",
-      hatch: !owned ? { label: "选定孵化", dot: up("petHatch", id), cost: gCost(p, "hatch", id), tap: () => g.grow("hatch", id) } : null,
-      actions: owned ? [
-        { id: "summon", label: s.pet === id ? "收回灵宠" : "出战", kind: "secondary", dot: up("petSummon", id), tap: () => g.grow("summon", id) },
-        { id: "level", label: "喂养升级", kind: "primary", disabled: owned.level >= lvCap, dot: up("petLevel", id), tap: () => g.grow("petLevel", id) },
-        { id: "star", label: "灵契升星", kind: "primary", disabled: owned.star >= stCap, dot: up("petStar", id), tap: () => g.grow("petStar", id) },
-      ] : null,
-      costs: owned ? [`升级：${gCost(p, "petLevel", id)}`, `升星：${gCost(p, "petStar", id)}`] : [],
-      note: "只可出战一只。首次通关第三道历练获得灵卵；刷怪得灵饵，精英得碎片，首领再得灵卵。",
-    };
-    return m;
-  }
-  if (tab === "artifacts") {
-    ui.artifactChoice ||= "seal";
-    const id = ui.artifactChoice, spec = ARTIFACTS[id], owned = s.artifacts[id];
-    const aCap = artifactLevelCap(p);
-    m.artifacts = {
-      choices: Object.entries(ARTIFACTS).map(([aid, sp]) => ({
-        label: sp.name, selected: id === aid, dot: up("artifacts", aid), tap: () => (ui.artifactChoice = aid),
-      })),
-      res: `器纹砂 ${s.artifactDust} · ${owned ? owned.level + "级" : "未唤醒"} · 上限${aCap}级`,
-      scene: 3, item: { seal: 6, mirror: 7, bell: 8 }[id], tier: Math.min(5, 2 + Math.floor((owned?.level || 1) / 3)),
-      name: spec.name, color: spec.color, desc: spec.desc,
-      awaken: !owned ? { label: "唤醒法宝", dot: up("artifactAwaken", id), tap: () => g.grow("awaken", id) } : null,
-      actions: owned ? [
-        { id: "equip", label: s.artifact === id ? "卸下法宝" : "装备法宝", kind: "secondary", dot: up("artifactEquip", id), tap: () => g.grow("artifactEquip", id) },
-        { id: "level", label: "器纹培养", kind: "primary", disabled: owned.level >= aCap, dot: up("artifactLevel", id), tap: () => g.grow("artifactLevel", id) },
-      ] : null,
-      cost: gCost(p, owned ? "artifactLevel" : "awaken", id),
-      note: "3、6、9级改变攻击数量。装备后从战场左侧法宝按钮施放；独立冷却，不消耗法诀体力。",
-    };
-    return m;
-  }
-  const used = Object.values(s.nodes).reduce((a, b) => a + b, 0), total = mindPoints(p);
-  m.mind = {
-    paths: ["锋行", "养息", "守一"].map((path, col) => ({
-      col, name: path,
-      nodes: MIND_NODES.filter((n) => n.path === path).map((node, row) => {
-        const rank = s.nodes[node.id] || 0;
-        return {
-          row, id: node.id, name: `${node.name} ${rank}/3`, desc: node.desc,
-          kind: rank ? "selected" : "secondary",
-          disabled: rank >= 3 || used >= total, dot: up("mind", node.id),
-          req: `${node.requires && !s.nodes[node.requires] ? "需前置 · " : ""}灵石${growthCost(p, "mindLearn", node.id).coins}`,
-          tap: () => g.grow("mindLearn", node.id),
-        };
-      }),
-    })),
-    points: `心法点 ${used} / ${total} · 每点悟道消耗灵石`,
-    note: "首次通关与手动破境增加点数，上限15点",
-    resetDisabled: !used,
-    resetTap: () => ui.confirm("重修心法", `消耗${gCost(p, "mindReset")}，返还全部心法点，不返还悟道时投入的灵石。`, () => g.grow("mindReset")),
-  };
-  return m;
-}
-
-// ------------------------------------------------------------- progression / 进阶阁
-const PROG_NAMES = { coins: "灵石", ore: "玄铁", feathers: "岚羽", ink: "识篆墨", setDust: "纹铸石", washSand: "洗炼砂", essence: "首领灵核", tokens: "络息露" };
-const pCost = (c) => c ? Object.entries(c).map(([k, n]) => `${PROG_NAMES[k] || k}${n}`).join(" · ") : "条件未足或已满阶";
-const bonusText = (b) =>
-  Object.entries(b).map(([k, n]) =>
-    `${{ atkMul: "攻击", hpMul: "气血", defMul: "防御", crit: "暴击", speed: "移速", stamina: "体力" }[k]}+${["atkMul", "hpMul", "defMul", "crit"].includes(k) ? `${Math.round(n * 100)}%` : n}`).join(" · ");
-export function progressionModel(g, ui) {
-  const p = g.profile, q = p.progression;
-  ui.lateTab ||= "flight";
-  const tab = ui.lateTab, up = (a, ...ids) => screenHasUpgrade(ui, a, ...ids);
-  const m = {
-    title: "云岚进阶阁", sub: `历练${growthLevel(p)}级 · 飞剑、藏录与后续三系分阶段开放`,
-    tabs: LATE_SYSTEMS.map((s) => ({ label: s.name, selected: tab === s.id, tap: () => (ui.lateTab = s.id), dot: up(s.id) })),
-  };
-  const s = LATE_SYSTEMS.find((s) => s.id === tab);
-  if (!progressionUnlocked(p, tab)) {
-    m.locked = { text: `${s.name} · 历练${s.level}级`, desc: "继续完成首次历练即可开放，不消耗突破境界，也不靠杀怪自动升级。", mapTap: () => ui.open("map") };
-    return m;
-  }
-  if (tab === "trials") { m.trials = trialsModel(g, ui); return m; }
-  if (tab === "sets") { m.sets = setsModel(g, ui); return m; }
-  if (tab === "meridians") { m.meridians = meridiansModel(g, ui); return m; }
-  if (tab === "flight") {
-    ui.flightChoice ||= "leaf";
-    const id = ui.flightChoice, spec = FLIGHTS[id], lv = q.flights[id] || 0;
-    const flCap = flightLevelCap(p);
-    const action = lv ? "flightLevel" : "awaken";
-    m.flight = {
-      choices: Object.entries(FLIGHTS).map(([fid, sp]) => ({
-        label: sp.name, selected: id === fid, dot: up("flight", fid), tap: () => (ui.flightChoice = fid),
-      })),
-      res: `岚羽 ${q.feathers} · 每十二次斩妖／首次历练补给`,
-      item: { leaf: 0, ember: 1, stone: 2 }[id], tier: Math.min(5, 1 + Math.floor((lv || 1) / 2)),
-      name: `${spec.name} · ${lv ? `${lv}阶` : "尚未唤醒"}`, color: spec.color, desc: spec.desc,
-      stats: `装备：攻击+${spec.atk * (lv || 1)} · 气血+${spec.hp * (lv || 1)} · 防御+${spec.def * (lv || 1)}`,
-      ride: `御剑：移速+${spec.speed + (lv || 1) * 3} · ${q.flight === id ? "已装备" : "待装备"}`,
-      cost: pCost(progressionCost(p, action, id)),
-      trainLabel: !lv
-        ? "唤醒飞剑"
-        : lv >= 10
-          ? "已满十阶"
-          : lv >= flCap
-            ? `已达本境上限 ${flCap}阶`
-            : "温养飞剑",
-      trainDisabled: lv >= flCap, trainDot: up("flightTrain", id),
-      trainTap: () => g.advance(action, id),
-      equipLabel: q.flight === id ? "当前飞剑" : "装备此剑",
-      equipDisabled: !lv || q.flight === id, equipDot: up("flightEquip", id),
-      equipTap: () => g.advance("equipFlight", id),
-      rideLabel: q.riding ? "收剑步行" : "御剑而行",
-      rideDisabled: !q.flight, rideDot: up("flightRide"),
-      rideTap: () => g.advance("ride"),
-      note: "低空御剑仍遵守道路碰撞，不穿越山壁或鸿沟",
-    };
-    return m;
-  }
-  // collection: titles / codex
-  ui.collectionTab ||= "titles";
-  m.collection = {
-    tabs: [["titles", "称号"], ["codex", "妖物图鉴"]].map(([id, name]) => ({
-      label: name, selected: ui.collectionTab === id, tap: () => (ui.collectionTab = id), dot: up(id),
-    })),
-  };
-  if (ui.collectionTab === "titles") {
-    m.collection.titles = TITLES.map((t, i) => {
-      const ready = titleAvailable(p, t.id), equipped = q.title === t.id;
-      return {
-        y: 296 + i * 63, name: t.name, color: ready ? C.gold : C.muted,
-        bonus: bonusText(t.bonuses),
-        desc: `${t.desc} · ${Math.min(t.target, titleCount(p, t))}/${t.target}`,
-        btn: equipped ? "收起称号" : ready ? "佩戴" : "未达成",
-        kind: equipped ? "selected" : "secondary",
-        disabled: !ready, dot: up("titles", t.id),
-        tap: () => g.advance("title", equipped ? null : t.id),
-      };
-    });
-    m.collection.note = "仅佩戴的一枚称号提供属性；图鉴研习另行叠加";
-  } else {
-    ui.codexRegion ??= Math.floor((p.stage || 0) / 8);
-    const region = ui.codexRegion;
-    m.collection.codex = {
-      regionLabel: `${REGIONS[region].name} · 切换地域`,
-      regionTap: () => (ui.codexRegion = (region + 1) % 6),
-      regionDot: up("codex"),
-      rows: [0, 1, 2, 3, "elite", "boss"].map((kind, i) => {
-        const key = `${region}:${kind}`, c = q.codex[key] || { kills: 0, stars: 0 };
-        const threshold = researchThresholds(key)[c.stars];
-        const ready = !!progressionCost(p, "research", key);
-        return {
-          i, y: 334 + i * 57, kind, region, seen: !!c.kills,
-          letter: kind === "boss" ? "王" : kind === "elite" ? "精" : String(i + 1),
-          name: CREATURES[i], color: c.kills ? C.gold : C.muted,
-          stars: `${"★".repeat(c.stars)}${"☆".repeat(3 - c.stars)} · 斩妖${c.kills}${threshold ? `/${threshold}` : " · 满星"}`,
-          cost: c.stars < 3 ? `灵石${60 * (c.stars + 1)}／墨${c.stars + 1}` : "",
-          btn: c.stars === 3 ? "满星" : c.kills ? "研习" : "待发现",
-          disabled: !ready, dot: up("codex", key),
-          tap: () => g.advance("research", key),
-        };
-      }),
-      res: `识篆墨 ${q.ink} · 累计${codexStars(p)}星 · 每星攻+2 血+7 防+1`,
-      note: "每二十次斩妖／精英获得墨；旧档不虚构妖物记录",
-    };
-  }
-  return m;
-}
-function setsModel(g, ui) {
-  const p = g.profile, q = p.progression, up = (a, ...ids) => screenHasUpgrade(ui, a, ...ids);
-  const affixes = (list) => list.map((a) => `${STAT_NAMES[a.stat]} +${statText(a.stat, a.value)}`);
-  if (q.reroll) {
-    const gear = [...p.inventory, ...p.vault].find((i) => i.uid === q.reroll.uid);
-    return {
-      reroll: {
-        name: gear?.name || "原灵器已不在行囊或宝库",
-        before: gear ? affixes(gear.affixes) : [],
-        after: affixes(q.reroll.affixes),
-        acceptDisabled: !gear, acceptDot: up("rerollAccept"),
-        acceptTap: () => g.advance("acceptReroll"),
-        rejectTap: () => g.advance("rejectReroll"),
-      },
-    };
-  }
-  ui.lateSlot ||= "weapon";
-  const eligible = p.inventory.filter((i) => i.slot === ui.lateSlot && i.tier >= 2);
-  if (!eligible.some((i) => i.uid === ui.lateGear))
-    ui.lateGear = eligible.find((i) => p.equipped[i.slot] === i.uid)?.uid || eligible[0]?.uid;
-  const gear = eligible.find((i) => i.uid === ui.lateGear);
-  const m = {
-    slotTabs: SLOTS.map((id) => ({
-      label: SLOT_NAMES[id], selected: ui.lateSlot === id,
-      tap: () => { ui.lateSlot = id; ui.lateGear = null; }, dot: up("sets", id),
-    })),
-    gearLabel: gear ? `${gear.name} +${gear.forge} · 切换备选` : "此部位尚无灵品以上灵器",
-    gearDisabled: !eligible.length, gearDot: up("sets", ui.lateSlot),
-    gearTap: () => { ui.lateGear = eligible[(eligible.indexOf(gear) + 1) % eligible.length]?.uid; },
-    res: `纹铸石 ${q.setDust} · 洗炼砂 ${q.washSand} · 精英与日常产出`,
-    note: "套系／已精炼／待定洗炼装备自动整理时保留",
-  };
-  if (!gear) { m.empty = "只有灵品及以上可铭刻或洗炼。可从概率掉装、合成升品或首通保证灵器中获得。"; return m; }
-  ui.setMode ||= "imprint";
-  m.modeTabs = [["imprint", "套系铭刻"], ["wash", "词条洗炼"]].map(([id, name]) => ({
-    label: name, selected: ui.setMode === id, tap: () => (ui.setMode = id),
-    dot: up(id === "imprint" ? id : "rerollGenerate", gear.uid),
-  }));
-  if (ui.setMode === "imprint") {
-    ui.setChoice ||= "night";
-    const spec = GEAR_SETS[ui.setChoice], n = equippedSets(p)[ui.setChoice] || 0;
-    m.imprint = {
-      picks: Object.entries(GEAR_SETS).map(([id, s], i) => ({
-        label: s.name, selected: ui.setChoice === id, dot: up("imprintChoice", gear.uid, id),
-        tap: () => (ui.setChoice = id),
-      })),
-      lines: spec.lines.map((line, i) => ({ text: line, color: n >= (i + 1) * 2 ? C.gold : C.muted })),
-      status: `已穿戴 ${spec.name} ${n}/6件 · 此器 ${GEAR_SETS[gear.setId]?.name || "无套系"}`,
-      cost: pCost(progressionCost(p, "imprint", ui.setChoice, gear.uid)),
-      btnSelected: gear.setId === ui.setChoice, dot: up("imprintChoice", gear.uid, ui.setChoice),
-      tap: () => ui.confirm("铭刻套系", "将替换这件灵器原有套系，保留锻造、镶嵌、品质和词条；消耗页面所列材料。", () => g.advance("imprint", ui.setChoice, gear.uid)),
-    };
-  } else {
-    m.wash = {
-      affixes: affixes(gear.affixes),
-      cost: pCost(progressionCost(p, "reroll", gear.uid)),
-      dot: up("rerollGenerate", gear.uid),
-      tap: () => g.advance("reroll", gear.uid),
-    };
-  }
-  return m;
-}
-function meridiansModel(g, ui) {
-  const p = g.profile, q = p.progression, up = (a, ...ids) => screenHasUpgrade(ui, a, ...ids);
-  return {
-    res: `可用脉点 ${meridianPoints(p)}/${meridianBudget(p)} · 络息露 ${q.tokens}`,
-    paths: ["承锋脉", "纳息脉", "疾流脉"],
-    nodes: MERIDIANS.map((n) => {
-      const rank = q.nodes[n.id] || 0, cost = progressionCost(p, "meridian", n.id);
-      return {
-        id: n.id, col: n.col, row: n.row, rank, max: n.max,
-        name: `${n.name} ${rank}/${n.max}`, desc: n.desc,
-        color: rank ? C.gold : C.ink,
-        edge: rank ? "#d5c49077" : "#938fb244",
-        btn: cost ? `灵石${cost.coins}／露${cost.tokens}` : rank === n.max ? "已贯通" : n.requires && (q.nodes[n.requires] || 0) < 2 ? "前脉需二重" : "脉点不足",
-        disabled: !cost, dot: up("meridians", n.id),
-        tap: () => g.advance("meridian", n.id),
-      };
-    }),
-    resetDisabled: !progressionCost(p, "resetMeridians"),
-    resetTap: () => ui.confirm("重修经脉", "消耗200灵石，退还所有已用络息露与脉点；随后可改换分支。", () => g.advance("resetMeridians")),
-  };
-}
-function trialsModel(g, ui) {
+// ------------------------------------------------------------- talents / 心性
+// 契约（p2 已交付）：growthApi.TALENTS [{id,path,name,desc,tier,requires}]，
+// 锋行/养息/守一三条道途各三阶；growth.talents.length = min(7, realm)，
+// 第 i 位对应第 i 次破境，只能选 tier<=i 且同道途前置已挑的心性；
+// growthApi.chooseTalent(p,index,id)/resetTalents(p) → {ok, reason?}，
+// 重修扣灵石（cost 随次数上浮）。内核无包装，这里直接跑契约接口再刷新。
+export function talentsModel(g, ui) {
   const p = g.profile;
-  ui.trialTab ||= "daily";
-  const start = (kind, id) => {
-    const launch = () => {
-      if (g.beginTrial(kind, id).ok) ui.close();
-      else g.uiPaused = true;
-    };
-    const mission = g.mission ?? p.checkpoint?.mission;
-    if (mission?.challenge && !mission.finished && g.mode !== "dead" &&
-      !(g.mode === "home" && p.checkpoint?.dead))
-      ui.confirm("重新入境", "将放弃当前波次，无本次材料奖励；失败与中途退出不扣领取次数。", launch);
-    else launch();
-  };
+  const list = growthApi.TALENTS || [];
+  const chosen = p?.growth?.talents || [];
+  const pickError = growthApi.talentPickError || null;
+  const pathName = (id) => list.find((t) => t.id === id);
   const m = {
-    tabs: [["daily", "日常秘境"], ["tower", "引阙塔"]].map(([id, name]) => ({
-      label: name, selected: ui.trialTab === id, tap: () => (ui.trialTab = id),
-    })),
-    foot: "采用宗门演武庭 · 非离线挂机 · 可存档续战",
+    title: "破境心性",
+    note: "每次破境开一位；三条道途各取一阶，须同道途逐阶来选",
+    slots: [],
+    noSlots: !chosen.length ? "破境之后开启心性位" : "",
+    resets: p?.growth?.talentResets ?? 0,
+    resetDisabled: !chosen.some(Boolean) || typeof growthApi.resetTalents !== "function",
+    resetTap: () => ui.confirm("重修心性", "清空全部已选心性，可重新逐位取舍；重修需付灵石。", () => {
+      const r = growthApi.resetTalents?.(p);
+      if (r?.ok === false && r.reason) g.notify(r.reason);
+      else if (r?.ok) { g.refreshStats?.(); g.saveNow?.(); g.notify?.("已重修心性"); }
+    }),
+    empty: !list.length,
+    emptyText: "心性之法尚未开放 · 内核更新后开启",
   };
-  if (ui.trialTab === "daily") {
-    m.daily = {
-      hint: "北京时间每日零时刷新 · 每境每日领取一次",
-      rows: Object.entries(DAILY_TRIALS).map(([id, s], i) => {
-        const error = trialError(p, "daily", id);
+  for (let i = 0; i < chosen.length; i++) {
+    const picked = chosen[i];
+    const pickedSpec = picked ? pathName(picked) : null;
+    m.slots.push({
+      index: i, picked,
+      pickedLabel: pickedSpec ? `${pickedSpec.path} · ${pickedSpec.name} · ${pickedSpec.desc}` : "尚未参悟",
+      selected: (ui.talentSlot ?? 0) === i,
+      tap: () => (ui.talentSlot = i),
+    });
+  }
+  const i = Math.min(chosen.length - 1, Math.max(0, ui.talentSlot ?? 0));
+  if (chosen.length && i >= 0) {
+    const picked = chosen[i];
+    m.picker = {
+      index: i,
+      hint: picked ? "已参悟，重修后可重选" : "挑一条道途的心性参悟",
+      choices: list.filter((t) => (t.tier ?? 0) <= i).map((t) => {
+        const error = pickError && p?.growth ? pickError(p.growth, i, t.id) : null;
         return {
-          i, y: 326 + i * 96, name: s.name, color: s.color,
-          desc: id === "flight" ? "疾行妖群，留意远射" : id === "forge" ? "厚甲妖群，末波双精英" : "远射妖群，避开地面灵印",
-          reward: rewardText(DAILY_TRIALS[id].rewards),
-          btn: error ? (error.includes("时钟") ? "校准日期" : "已领取") : "入境挑战",
+          id: t.id, path: t.path, name: t.name, desc: t.desc,
+          selected: picked === t.id,
           disabled: !!error,
-          tap: () => start("daily", id),
+          tap: () => {
+            if (picked === t.id) return;
+            const r = growthApi.chooseTalent?.(p, i, t.id);
+            if (r?.ok === false && r.reason) g.notify(r.reason);
+            else if (r?.ok) { g.refreshStats?.(); g.saveNow?.(); }
+          },
         };
       }),
-      note: "每境三波，完成另获玄铁20、修为150。击杀计入藏录，但无普通装备、灵石或灵核掉落；只结算限次材料。",
-    };
-  } else {
-    const best = p.progression.tower.best;
-    const tCap = towerFloorCap(p);
-    ui.towerFloor = Math.min(Math.max(1, ui.towerFloor || best + 1), Math.min(30, best + 1));
-    m.tower = {
-      head: `已登 ${best}/${tCap} 层（满30层）· 首次逐层领取材料`,
-      floors: Array.from({ length: 30 }, (_, i) => ({
-        f: i + 1, label: `${i + 1}${i + 1 <= best ? " ✓" : ""}`,
-        selected: ui.towerFloor === i + 1, disabled: i + 1 > Math.min(tCap, best + 1),
-        tap: () => (ui.towerFloor = i + 1),
-      })),
-      floor: `第${ui.towerFloor}层 · 三波${ui.towerFloor % 5 === 0 ? "含守境者与护阵" : "含精英"}`,
-      reward: ui.towerFloor <= best ? "已领取过此层奖励，重修只练招，不重复发放材料。" : rewardText(trialRewards({ kind: "tower", id: ui.towerFloor })),
-      btn: ui.towerFloor <= best ? "重修此层 · 无材料奖励" : "登塔挑战",
-      tap: () => start("tower", ui.towerFloor),
     };
   }
   return m;
 }
+
+
+// ------------------------------------------------------------- pets / 协战
+// 协战页只留灵宠一系（法宝、心法已移除）；对契约字段与新旧内核均容错。
+const GROWTH_NAMES = { coins: "灵石", cultivation: "修为", petFood: "灵饵", petSigils: "灵契碎片", eggs: "灵卵" };
+const gCost = (p, action, id) => {
+  const c = growthCost(p, action, id);
+  if (!c) return "灵石";
+  return Object.entries(c).map(([k, n]) => `${GROWTH_NAMES[k] || k}${n}`).join(" · ") || "免费";
+};
+export function petsModel(g, ui) {
+  const p = g.profile, s = p?.growth || {};
+  const up = (a, ...ids) => screenHasUpgrade(ui, a, ...ids);
+  const m = { title: "协战灵宠", sub: `历练${growthLevel(p)}级 · 通关赠宠 · 灵饵升级灵契升星` };
+  const list = PETS;
+  const unlocked = growthApi.growthUnlocked
+    ? !!growthApi.growthUnlocked(p, "pets")
+    : growthLevel(p) >= 4 || Object.keys(s.pets || {}).length > 0;
+  if (!Object.keys(list).length || !unlocked || !s.pets) {
+    m.locked = {
+      text: "灵宠协战 · 历练4级开放",
+      desc: "孵化灵宠后随主出战，擅长群攻、回护或控场；通关 1-3、2-8、4-8 赠灵卵。",
+      closeTap: () => ui.close(),
+    };
+    return m;
+  }
+  const first = Object.keys(list)[0] || "ember";
+  ui.petChoice ||= first;
+  if (!list[ui.petChoice]) ui.petChoice = first;
+  const id = ui.petChoice, spec = list[id], owned = s.pets[id];
+  const lvCap = typeof petLevelCap === "function" ? petLevelCap(p) : 20;
+  const stCap = typeof petStarCap === "function" ? petStarCap(p) : 5;
+  m.pets = {
+    choices: Object.entries(list).map(([pid, sp]) => ({
+      label: sp.name, selected: id === pid, dot: up("pets", pid), tap: () => (ui.petChoice = pid),
+    })),
+    res: `灵卵 ${s.eggs || 0} · 灵饵 ${s.petFood || 0} · 灵契碎片 ${s.petSigils || 0} · 上限${lvCap}级/${stCap}星`,
+    scene: 2, name: spec.name, color: spec.color, desc: spec.desc,
+    owned: owned ? `${owned.level}级 · ${owned.star}星 · ${s.pet === id ? "正在出战" : "待命"}` : "",
+    hatch: !owned ? { label: "选定孵化", dot: up("petHatch", id), cost: gCost(p, "hatch", id), tap: () => g.grow?.("hatch", id) } : null,
+    actions: owned ? [
+      { id: "summon", label: s.pet === id ? "收回灵宠" : "出战", kind: "secondary", dot: up("petSummon", id), tap: () => g.grow?.("summon", id) },
+      { id: "level", label: "喂养升级", kind: "primary", disabled: owned.level >= lvCap, dot: up("petLevel", id), tap: () => g.grow?.("petLevel", id) },
+      { id: "star", label: "灵契升星", kind: "primary", disabled: owned.star >= stCap, dot: up("petStar", id), tap: () => g.grow?.("petStar", id) },
+    ] : null,
+    costs: owned ? [`升级：${gCost(p, "petLevel", id)}`, `升星：${gCost(p, "petStar", id)}`] : [],
+    note: "只可出战一只。通关 1-3、2-8、4-8 赠灵卵；刷怪得灵饵，精英得碎片。",
+  };
+  return m;
+}
+
+// ---------------------------------------------------------------- deleted
+// progressionModel（进阶阁：飞剑/经脉/藏录/试炼分区）与 setsModel、
+// meridiansModel、trialsModel 均已移除——问剑塔并入历练页 towerSection，
+// 日常秘境与旧养成材料全数移除。
 
 // ------------------------------------------------------------- gearGuide / 装备说明
 export function gearGuideModel(g, ui) {
@@ -870,8 +710,8 @@ export function gearGuideModel(g, ui) {
       ["贰 · 升阶与境界约束", "三件同部位同品质闲置装备可合高一品；各境封顶随六境开荒解锁，终关首领必出该境最顶随机部位灵器。炼气穿凡良、筑基开灵、结丹开玄、元婴开地、化神开天。"],
       ["叁 · 「9级」是装备等级", "秘境越深，掉落等级越高；每级只加少量基础属性。所以绿色 10 级常常打不过青色 3 级，紫色 8 级又强过青色 9 级。"],
       ["肆 · 「+7」是锻造", `锻造必成功，随六境开荒逐境开放上限（+3至+12），+7时基础属性约×2。换装自动继承更高锻造并择优镶上灵晶。灵晶分部位：${GEM_SLOT_HINT}。`],
-      ["伍 · 词条看名字前缀", "锋锐攻击、厚土防御、养元气血、流光攻速、月影暴击是主词条；良品起多一条副词条，玄品起两条，都已算进属性。武器从良品起，前缀改为法宝特效：穿云贯穿、回斩补斩、追击放追魂刃，特效不计入武力。"],
-      ["陆 · 如何换装", "行囊只列未佩戴的装备，红点：基础属性高过已佩戴的同部位装备；已佩戴装备上的红点：可以锻造或镶嵌。点「一键择优」会把每个部位换成武力最高的一件；已穿的套装部位只换同套系装备。"],
+      ["伍 · 词条看名字前缀", "锋锐攻击、厚土防御、养元气血、流光攻速、月影暴击是主词条；良品起多一条副词条，玄品起两条，都已算进属性。武器从良品起，前缀改为兵刃特效：穿云贯穿、回斩补斩、追击放追魂刃，特效不计入武力。"],
+      ["陆 · 如何换装", "行囊只列未佩戴的装备，红点：基础属性高过已佩戴的同部位装备；已佩戴装备上的红点：可以锻造或镶嵌。点「一键择优」会把每个部位换成武力最高的一件。"],
     ],
     backTap: () => ui.open("bag"),
   };

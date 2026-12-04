@@ -89,8 +89,11 @@ class PortraitCard {
   }
 }
 
+// Objective card = run timer (top bar, phase marks) + goal progress.
 class ObjectiveCard {
   root: Node; title: UiLabel; lines: UiLabel[] = []; nav: UiButton;
+  time: UiLabel; phase: UiLabel; timerBar: UiBar; timerRoot: Node; marks: UiSprite[] = [];
+  goalBar: UiBar; goalRoot: Node;
   constructor(p: Node, skin: UiSkin, fonts: any, ui: any) {
     this.root = new Node('objective'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p;
@@ -99,25 +102,51 @@ class ObjectiveCard {
     // Subtle cinnabar-red bookmark ribbon along left edge
     const mark = new UiSprite(this.root, skin.rrSm.frame, { color: '#c9462e' });
     mark.place(20, 113, 3, 62);
-    this.title = new UiLabel(this.root, { size: 14, bold: true, sans: fonts.sans }); this.title.place(30, 127);
-    for (let i = 0; i < 4; i++) { const l = new UiLabel(this.root, { size: 12.5, sans: fonts.sans }); l.place(30, 154 + i * 17); l.node.active = false; this.lines.push(l); }
+    this.title = new UiLabel(this.root, { size: 14, bold: true, sans: fonts.sans }); this.title.place(30, 123);
+    this.phase = new UiLabel(this.root, { size: 10.5, bold: true, align: 'right', sans: fonts.sans }); this.phase.place(230, 124);
+    this.time = new UiLabel(this.root, { size: 17, bold: true, align: 'right', sans: fonts.sans }); this.time.place(276, 122);
+    this.timerRoot = new Node('runTimer'); this.timerRoot.layer = Layers.Enum.UI_2D;
+    this.timerRoot.addComponent(UITransform); this.timerRoot.parent = this.root; this.timerRoot.setPosition(30, -136);
+    this.timerBar = new UiBar(this.timerRoot, skin, 246, 6, '#7a5c3a33');
+    for (let i = 0; i < 2; i++) {
+      const s = new UiSprite(this.timerRoot, skin.rrSm.frame, { color: '#5a4533aa' });
+      s.place(0, -2, 1.5, 10); this.marks.push(s);
+    }
+    for (let i = 0; i < 1; i++) { const l = new UiLabel(this.root, { size: 12.5, sans: fonts.sans }); l.place(30, 156); l.node.active = false; this.lines.push(l); }
+    this.goalRoot = new Node('goalBar'); this.goalRoot.layer = Layers.Enum.UI_2D;
+    this.goalRoot.addComponent(UITransform); this.goalRoot.parent = this.root; this.goalRoot.setPosition(30, -170);
+    this.goalBar = new UiBar(this.goalRoot, skin, 246, 4, '#7a5c3a26');
     this.nav = new UiButton(this.root, skin, fonts, 'navigate', { x: 221, y: 109, w: 56, h: 34 });
-    new HitArea(this.root, ui, 'questinfo', { x: 14, y: 104, w: 270, h: 81 }, () => {});
-    this.questAction = () => {};
+    this.questHit = new HitArea(this.root, ui, 'questinfo', { x: 14, y: 104, w: 270, h: 81 }, () => {});
   }
-  questAction: () => void;
+  questHit: HitArea;
   update(m: any) {
     this.title.set(m.title, '#2e231c');
     this.lines.forEach((l, i) => {
       if (i < m.lines.length) { l.node.active = true; l.set(m.lines[i], '#4b3b2c'); }
       else l.node.active = false;
     });
+    const t = m.timer;
+    this.timerRoot.active = !!t;
+    this.time.node.active = !!t && !m.navAction;
+    this.phase.node.active = !!m.phase && !m.navAction;
+    if (t) {
+      this.time.set(t.text, t.warn ? '#c8381f' : '#2e231c');
+      this.timerBar.set(t.ratio, t.color, 246, 6);
+      this.marks.forEach((s, i) => {
+        const at = t.marks[i];
+        s.node.active = at !== undefined;
+        if (at !== undefined) s.place(246 * at - 0.75, -2, 1.5, 10);
+      });
+    }
+    if (m.phase) this.phase.set(m.phase.label, ['#5f7a4c', '#b0662a', '#b53b24'][m.phase.index] || '#6a523b');
+    this.goalBar.set(m.ratio, m.progressColor, 246, 4);
     this.nav.setActive(!!m.navAction);
     if (m.navAction) {
       this.nav.set({ label: m.navLabel, kind: 'selected' });
       (this.nav as any).handler = m.navAction;
     }
-    this.questAction = m.questAction;
+    this.questHit.action = m.questAction || (() => {});
   }
 }
 
@@ -146,119 +175,7 @@ class BossBar {
   }
 }
 
-class EscortBar {
-  root: Node; text: UiLabel; tag: UiLabel; bar: UiBar; segs: UiSprite[] = [];
-  constructor(p: Node, skin: UiSkin, fonts: any) {
-    this.root = new Node('escort'); this.root.layer = Layers.Enum.UI_2D;
-    this.root.addComponent(UITransform); this.root.parent = p;
-    plate(this.root, skin, 15, 192, 270, 34);
-    this.text = new UiLabel(this.root, { size: 10, sans: fonts.sans }); this.text.place(27, 204);
-    this.tag = new UiLabel(this.root, { size: 10, align: 'right', bold: true, sans: fonts.sans }); this.tag.place(273, 204);
-    const bg = new Node('eb'); bg.layer = Layers.Enum.UI_2D; bg.addComponent(UITransform); bg.parent = this.root; bg.setPosition(27, -216);
-    this.bar = new UiBar(bg, skin, 246, 5);
-    for (let i = 0; i < 6; i++) {
-      const s = new UiSprite(this.root, skin.px ? (skin as any).px.frame : skin.rrSm.frame, { color: '#fff8e7aa' });
-      s.node.active = false; this.segs.push(s);
-    }
-  }
-  update(m: any) {
-    this.root.active = !!m;
-    if (!m) return;
-    this.text.set(m.text, '#2e231c'); this.tag.set(m.tag, m.tone);
-    this.bar.set(m.ratio, m.tone, 246, 5);
-    this.segs.forEach((s, i) => {
-      const on = i + 1 < m.segments;
-      s.node.active = on;
-      if (on) s.place(27 + 246 * ((i + 1) / m.segments) - 0.75, 215, 1.5, 7);
-    });
-  }
-}
-
-class WaypointArrow {
-  root: Node; arrow: UiSprite; plateN: Node; label: UiLabel;
-  constructor(p: Node, skin: UiSkin, fonts: any) {
-    this.root = new Node('waypoint'); this.root.layer = Layers.Enum.UI_2D;
-    this.root.addComponent(UITransform); this.root.parent = p;
-    this.arrow = new UiSprite(this.root, skin.arrow.frame); this.arrow.place(-8, -5, 16, 10, 0.5, 0.5);
-    this.plateN = rectNode(this.root, skin, -30, 7, 60, 19, '#1b4f4ae6', '#e2b85fdd', true);
-    this.label = new UiLabel(this.root, { size: 9, align: 'center', bold: true, sans: fonts.sans, onDark: true }); this.label.place(0, 16);
-  }
-  update(m: any) {
-    this.root.active = !!m;
-    if (!m) return;
-    this.root.setPosition(m.x, -m.y, 0);
-    this.arrow.node.angle = -m.angle * 180 / Math.PI;
-    this.arrow.tint(m.color);
-    this.plateN.active = m.guard;
-    this.label.set(m.label, m.guard ? '#fff4d6' : m.color, 1, m.guard);
-    this.label.node.active = !!m.label;
-  }
-}
-
-class Drawer {
-  root: Node;
-  constructor(p: Node, name: string) {
-    this.root = new Node(name); this.root.layer = Layers.Enum.UI_2D;
-    this.root.addComponent(UITransform); this.root.parent = p; this.root.active = false;
-  }
-}
-
-class GearDrawer extends Drawer {
-  slotTiles: { bg: Node; icon: UiIcon; label: UiLabel; dot: UiSprite; hit: HitArea }[] = [];
-  recentTiles: { bg: Node; icon: UiIcon; label: UiLabel; dot: UiSprite; hit: HitArea }[] = [];
-  equipBest: UiButton; bag: UiButton; close: UiButton;
-  constructor(p: Node, skin: UiSkin, fonts: any, private ui: any, assets: any = null) {
-    super(p, 'gear');
-    this.assetsRef = assets; this.fontsRef = fonts; this.skinRef = skin;
-    this.plate = plate(this.root, skin, 13, 0, 406, 282);
-    new HitArea(this.root, ui, 'battleDockShield', { x: 13, y: 0, w: 406, h: 282 }, () => {});
-    const grip = new UiSprite(this.root, skin.rrSm.frame, { color: '#c7a05e88' }); grip.place(194, 8, 44, 3);
-    const title = new UiLabel(this.root, { size: 19, bold: true, serif: fonts.serif, serifFlag: true, sans: fonts.sans }); title.place(30, 35); title.set('随身灵器', '#2e231c');
-    const pause = new UiLabel(this.root, { size: 10, color: '#6a523b', sans: fonts.sans }); pause.place(182, 35); pause.set('战斗已暂停');
-    this.close = new UiButton(this.root, skin, fonts, 'battleGearClose', { x: 338, y: 14, w: 65, h: 40 });
-    const eq = new UiLabel(this.root, { size: 10, color: '#6a523b', sans: fonts.sans }); eq.place(31, 61); eq.set('已装备');
-    const recent = new UiLabel(this.root, { size: 10, color: '#6a523b', sans: fonts.sans }); recent.place(31, 148); recent.set('最近拾获');
-    for (let i = 0; i < 6; i++) this.slotTiles.push(this.tile(skin, i, 74, `battleGear${i}`));
-    for (let i = 0; i < 6; i++) this.recentTiles.push(this.tile(skin, i, 160, `battleLoot${i}`));
-    this.equipBest = new UiButton(this.root, skin, fonts, 'battleEquipBest', { x: 30, y: 238, w: 196, h: 33 });
-    this.bag = new UiButton(this.root, skin, fonts, 'battleBag', { x: 242, y: 238, w: 158, h: 33 });
-  }
-  plate: UiSprite;
-  private tile(skin: UiSkin, i: number, rowY: number, idBase: string) {
-    const g = rectNode(this.root, skin, 30 + i * 62, rowY, 56, 60, '#fbf5e8cc', '#c7a05e99', true);
-    const icon = new UiIcon(g, skin, (this as any).assetsRef, 35); icon.node.setPosition(28, -24);
-    const label = new UiLabel(g, { size: 9, align: 'center', sans: (this as any).fontsRef.sans }); label.place(28, 51);
-    const dot = new UiSprite(g, (skin.dot || skin.circle).frame); dot.place(2, 2, 10, 10); dot.node.active = false;
-    const hit = new HitArea(g, this.ui, idBase, { x: 0, y: 0, w: 56, h: 60 }, () => {});
-    return { bg: g, icon, label, dot, hit };
-  }
-  assetsRef: any; fontsRef: any;
-  update(m: any) {
-    this.root.setPosition(0, -m.y, 0);
-    const apply = (tile: any, t: any, slotName: string | null, idx: number) => {
-      const item = t.item;
-      (tile.bg.children[0] as any).getComponent(Sprite).color = col(item ? M.QUALITY[item.tier].color + '24' : '#fbf5e8cc');
-      (tile.bg.children[1] as any).getComponent(Sprite).color = col((item ? M.QUALITY[item.tier].color : '#c7a05e') + 'aa');
-      tile.icon.set(item?.slot || (slotName ? M.SLOTS[idx] : 'robe'), 35, item ? M.QUALITY[item.tier].color : '#92734f', item ? item.tier : null);
-      tile.label.set(item ? (slotName ? `${slotName}` : `${item.level}级 · 新`) : (slotName ? slotName : '待拾获'), '#2e231c');
-      tile.label.node.active = !!(item || slotName);
-      if (!slotName && !item) tile.label.set('待拾获', '#6a523b');
-      tile.dot.node.active = !!t.upgrade;
-      tile.hit.node.active = true;
-      tile.hit.action = t.tap;
-    };
-    m.slots.forEach((t: any, i: number) => apply(this.slotTiles[i], t, t.name, i));
-    m.recent.forEach((t: any, i: number) => apply(this.recentTiles[i], t, null, i));
-    this.close.set({ label: '收起 ▾', kind: 'secondary', skin: this.skinRef });
-    (this.close as any).handler = m.onClose;
-    this.equipBest.set({ label: '一键穿戴最优', kind: 'primary', upgrade: m.equipBestUpgrade, skin: this.skinRef });
-    (this.equipBest as any).handler = m.onEquipBest;
-    this.bag.set({ label: '行囊 ›', kind: 'secondary', upgrade: m.bagUpgrade, skin: this.skinRef });
-    (this.bag as any).handler = m.onBag;
-  }
-  skinRef: any;
-}
-
+// 老收纳层（装备/法诀/更多）已移除：战斗 HUD 只留法诀快捷钮 + 暂停。
 class SkillButtonW {
   root: Node; body: UiSprite; ring: UiSprite; icon: UiIcon; cd: UiSprite; cdPill: Node; cdText: UiLabel; label: UiLabel; small: UiLabel; hit: HitArea;
   constructor(p: Node, skin: UiSkin, fonts: any, ui: any, id: string, x: number, y: number, r: number, assets: any) {
@@ -287,99 +204,21 @@ class SkillButtonW {
   }
 }
 
-class SkillsDrawer extends Drawer {
-  auto: UiButton; manual: UiButton; close: UiButton; skills: SkillButtonW[] = [];
-  constructor(p: Node, skin: UiSkin, fonts: any, ui: any, assets: any) {
-    super(p, 'skills');
-    plate(this.root, skin, 13, 0, 406, 149);
-    new HitArea(this.root, ui, 'battleSkillsShield', { x: 13, y: 0, w: 406, h: 149 }, () => {});
-    const t = new UiLabel(this.root, { size: 17, bold: true, serif: fonts.serif, serifFlag: true, sans: fonts.sans }); t.place(29, 23); t.set('法诀', '#2e231c');
-    this.auto = new UiButton(this.root, skin, fonts, 'autoSkillsOn', { x: 125, y: 7, w: 73, h: 34 });
-    this.manual = new UiButton(this.root, skin, fonts, 'autoSkillsOff', { x: 202, y: 7, w: 73, h: 34 });
-    this.close = new UiButton(this.root, skin, fonts, 'battleSkillsClose', { x: 324, y: 7, w: 77, h: 34 });
-    for (let i = 0; i < 4; i++)
-      this.skills.push(new SkillButtonW(this.root, skin, fonts, ui, i < 3 ? `skill${i}` : 'artifact', 58 + i * 96 + (i === 3 ? 6 : 0), 85, 23, assets));
-    this.skills[3].root.setPosition(352, -85);
-  }
-  update(m: any, skin: UiSkin) {
-    this.root.setPosition(0, -m.y, 0);
-    this.auto.set({ label: '自动', kind: m.auto ? 'selected' : 'secondary', skin: skin }); (this.auto as any).handler = m.onAuto;
-    this.manual.set({ label: '手动', kind: !m.auto ? 'selected' : 'secondary', skin: skin }); (this.manual as any).handler = m.onManual;
-    this.close.set({ label: '收起 ▾', kind: 'secondary', skin: skin }); (this.close as any).handler = m.onClose;
-    m.skills.forEach((s: any, i: number) => this.skills[i].update(s));
-  }
-}
-
-class MoreDrawer extends Drawer {
-  res: UiLabel; close: UiButton; recall: UiButton; entries: { icon: UiIcon; label: UiLabel; dot: UiSprite; hit: HitArea }[] = [];
-  constructor(p: Node, skin: UiSkin, fonts: any, ui: any, assets: any) {
-    super(p, 'more');
-    plate(this.root, skin, 13, 0, 406, 352);
-    new HitArea(this.root, ui, 'battleMoreShield', { x: 13, y: 0, w: 406, h: 352 }, () => {});
-    const t = new UiLabel(this.root, { size: 20, bold: true, serif: fonts.serif, serifFlag: true, sans: fonts.sans }); t.place(30, 31); t.set('行旅仙籍', '#2e231c');
-    this.res = new UiLabel(this.root, { size: 11, color: '#9b5114', bold: true, sans: fonts.sans }); this.res.place(31, 60);
-    this.close = new UiButton(this.root, skin, fonts, 'battleMoreClose', { x: 324, y: 10, w: 77, h: 40 });
-    M.MORE_ENTRIES.forEach(([id, name, icon], i) => {
-      const x = 29 + i % 3 * 128, y = 81 + Math.floor(i / 3) * 64;
-      const bg = rectNode(this.root, skin, x, y, 118, 56, '#f6f5ebd8', '#b8945899');
-      const ic = new UiIcon(bg, skin, assets, 26); ic.node.setPosition(25, -27);
-      const lb = new UiLabel(bg, { size: 12, bold: true, sans: fonts.sans }); lb.place(47, 27); lb.set(name, '#2e231c');
-      const dot = new UiSprite(bg, (skin.dot || skin.circle).frame); dot.place(104, 2, 10, 10); dot.node.active = false;
-      const hit = new HitArea(bg, ui, `battleEntry${id}`, { x: 0, y: 0, w: 118, h: 56 }, () => {});
-      this.entries.push({ icon: ic, label: lb, dot, hit });
-    });
-    this.recall = new UiButton(this.root, skin, fonts, 'recall', { x: 30, y: 283, w: 369, h: 43 });
-  }
-  update(m: any, skin: UiSkin) {
-    this.root.setPosition(0, -m.y, 0);
-    this.res.set(`灵石 ${m.coins} · 玄铁 ${m.ore} · 修为 ${m.cultivation}`);
-    this.close.set({ label: '收起 ▾', kind: 'secondary', skin: skin }); (this.close as any).handler = m.onClose;
-    this.recall.set({ label: '保存并归宗', kind: 'primary', skin: skin }); (this.recall as any).handler = m.onRecall;
-    m.entries.forEach((e: any, i: number) => {
-      const en = this.entries[i];
-      en.icon.set(e.icon, 26, '#ffffff', null);
-      en.dot.node.active = e.upgrade;
-      en.hit.action = e.tap;
-    });
-  }
-}
-
+// 战斗底部只有三枚法诀圆钮（回春丹/法宝/技能面板/更多面板已全数移除）。
 class DockW {
-  root: Node; gearBg: UiSprite; skillsBg: UiSprite;
-  gearIcon: UiIcon; gearLabel: UiLabel; mindIcon: UiIcon; skillsLabel: UiLabel; autoLabel: UiLabel;
-  potion: UiButton; more: UiButton; gearHit: HitArea; skillsHit: HitArea;
-  gearDot: UiSprite; moreDot: UiSprite;
+  root: Node; autoLabel: UiLabel; skills: SkillButtonW[] = [];
   constructor(p: Node, skin: UiSkin, fonts: any, ui: any, assets: any) {
     this.root = new Node('dock'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p;
-    this.gearBg = new UiSprite(this.root, skin.jadeCard.frame, { sliced: true, color: '#fffffff0' });
-    this.gearBg.place(14, 5, 94, 42);
-    this.skillsBg = new UiSprite(this.root, skin.jadeCard.frame, { sliced: true, color: '#fffffff0' });
-    this.skillsBg.place(113, 5, 121, 42);
-    this.gearIcon = new UiIcon(this.root, skin, assets, 24); this.gearIcon.node.setPosition(38, -26);
-    this.gearLabel = new UiLabel(this.root, { size: 13, bold: true, color: '#fff4d6', sans: fonts.sans, onDark: true }); this.gearLabel.place(58, 26); this.gearLabel.set('装备');
-    this.mindIcon = new UiIcon(this.root, skin, assets, 24); this.mindIcon.node.setPosition(131, -26);
-    this.skillsLabel = new UiLabel(this.root, { size: 13, bold: true, color: '#fff4d6', sans: fonts.sans, onDark: true }); this.skillsLabel.place(150, 26); this.skillsLabel.set('法诀');
-    this.autoLabel = new UiLabel(this.root, { size: 10, bold: true, color: '#7ff0c6', sans: fonts.sans, onDark: true }); this.autoLabel.place(184, 26);
-    this.potion = new UiButton(this.root, skin, fonts, 'battlePotion', { x: 241, y: 4, w: 102, h: 43 });
-    this.more = new UiButton(this.root, skin, fonts, 'battleMoreToggle', { x: 358, y: 3, w: 46, h: 46 });
-    this.gearHit = new HitArea(this.root, ui, 'battleGearToggle', { x: 14, y: 0, w: 94, h: 51 }, () => {});
-    this.skillsHit = new HitArea(this.root, ui, 'battleSkillsToggle', { x: 110, y: 0, w: 126, h: 51 }, () => {});
-    this.gearDot = new UiSprite(this.root, (skin.dot || skin.circle).frame); this.gearDot.place(97, 2, 11, 11); this.gearDot.node.active = false;
-    this.moreDot = new UiSprite(this.root, (skin.dot || skin.circle).frame); this.moreDot.place(396, 1, 11, 11); this.moreDot.node.active = false;
+    for (let i = 0; i < 3; i++)
+      this.skills.push(new SkillButtonW(this.root, skin, fonts, ui, `dock${i}`, 96 + i * 120, 34, 24, assets));
+    this.autoLabel = new UiLabel(this.root, { size: 10, bold: true, color: '#7ff0c6', sans: fonts.sans, onDark: true });
+    this.autoLabel.place(216, 66);
   }
   update(m: any, skin: UiSkin) {
     this.root.setPosition(0, -m.y, 0);
-    this.gearIcon.set('robe', 24, '#ffffff', null); this.mindIcon.set('mind', 24, '#ffffff', null);
-    this.gearBg.tint(m.gearActive ? '#ffe49eff' : '#fffffff0');
-    this.skillsBg.tint(m.skillsActive ? '#ffe49eff' : '#fffffff0');
-    this.gearLabel.set('装备', m.gearActive ? '#ffe79e' : '#fff4d6', 1, true);
-    this.autoLabel.set(m.autoSkills ? '· 自动' : '· 手动', m.autoSkills ? '#7ff0c6' : '#c4d8d1', 1, true);
-    this.more.set({ label: '更多', kind: m.moreActive ? 'circleSelected' : 'circle', skin });
-    this.gearDot.node.active = m.gearUpgrade; this.moreDot.node.active = m.moreUpgrade;
-    this.potion.set({ label: `回春丹 ×${m.potions}`, kind: 'secondary', disabled: !m.potionEnabled, skin: skin });
-    (this.potion as any).handler = m.onPotion;
-    this.gearHit.action = m.onGear; this.skillsHit.action = m.onSkills; this.more.onTap(m.onMore);
+    m.skills.forEach((s: any, i: number) => this.skills[i].update({ r: 24, ...s }));
+    this.autoLabel.set(m.auto ? '法诀 · 自动' : '法诀 · 手动', m.auto ? '#7ff0c6' : '#c4d8d1', 1, true);
   }
 }
 
@@ -633,9 +472,8 @@ class BoonOverlay {
         this.pickBurstSheet = offer.choices?.[i]?.fusionReady ? 'vfxLevelUp' : 'vfxStarPop';
         this.cards[i].root.setSiblingIndex(this.content.children.length - 1);
         this.cards.forEach((card, k) => { if (k !== i) card.dismiss(); });
-        this.cards[i].select(() => {
-          if (this.ui.game.boonOffer === offer) this.ui.game.chooseBoon(i);
-        });
+        this.cards[i].select(() => {});
+        if (this.ui.game.boonOffer === offer) this.ui.game.chooseBoon(i);
       }));
     this.pickBurst = new UiSprite(this.content, skin.circle.frame, { color: '#ffe599' });
     this.pickBurst.place(216, M.BOON_CARD.centerY, 260, 260, 0.5, 0.5);
@@ -842,9 +680,15 @@ class PausedOverlay {
   }
 }
 
+// Settlement card. Victory: 1-3 stars with per-condition ticks, run loot and
+// stage rewards. Defeat (timeout / downed): kept-loot note, the single best
+// power step with a direct button, then the remaining gainful steps.
 class ResultScreen {
   root: Node; chipL: UiLabel; chipBg: Node; title: UiLabel; region: UiLabel; stats: UiLabel[] = [];
-  next: UiButton; loot: UiButton; camp: UiButton; recActions: { btn: UiButton; detail: UiLabel }[] = [];
+  stars: UiLabel[] = []; starConds: UiLabel[] = []; bestL: UiLabel;
+  lootIcons: { bg: Node; icon: UiIcon; name: UiLabel }[] = [];
+  next: UiButton; again: UiButton; camp: UiButton;
+  best: UiButton; bestDetail: UiLabel; alts: UiButton[] = [];
   retry: UiButton; bag: UiButton; deadCamp: UiButton;
   shade: UiShade;
   private sunburst: UiSprite;
@@ -861,17 +705,28 @@ class ResultScreen {
     modalPlaque(this.root, skin, 214, 282);
     this.title = new UiLabel(this.root, { size: 30, color: '#fff4d6', align: 'center', bold: true, serif: fonts.serif, serifFlag: true, sans: fonts.sans, onDark: true }); this.title.place(216, 240);
     this.region = new UiLabel(this.root, { size: 14, color: '#6a523b', align: 'center', sans: fonts.sans }); this.region.place(216, 283);
-    for (let i = 0; i < 6; i++) { const l = new UiLabel(this.root, { align: 'center', sans: fonts.sans }); l.node.active = false; this.stats.push(l); }
-    this.next = new UiButton(this.root, skin, fonts, 'nextStage', { x: 49, y: 471, w: 334, h: 45 });
-    this.loot = new UiButton(this.root, skin, fonts, 'keepLooting', { x: 49, y: 534, w: 161, h: 37 });
-    this.camp = new UiButton(this.root, skin, fonts, 'campAfterWin', { x: 224, y: 534, w: 159, h: 37 });
-    for (let i = 0; i < 4; i++) {
-      const x = 51 + (i % 2) * 170, y = 366 + Math.floor(i / 2) * 55;
-      const btn = new UiButton(this.root, skin, fonts, `recover${i}`, { x, y, w: 160, h: 33 });
-      const d = new UiLabel(this.root, { size: 10, color: '#6a523b', align: 'center', sans: fonts.sans }); d.place(x + 80, y + 43);
-      this.recActions.push({ btn, detail: d });
+    for (let i = 0; i < 3; i++) {
+      const st = new UiLabel(this.root, { size: 34, bold: true, align: 'center', sans: fonts.sans }); st.place(156 + i * 60, 318); st.node.active = false;
+      const c = new UiLabel(this.root, { size: 10, align: 'center', sans: fonts.sans }); c.place(156 + i * 60, 345); c.node.active = false;
+      this.stars.push(st); this.starConds.push(c);
     }
-    this.retry = new UiButton(this.root, skin, fonts, 'retryStage', { x: 51, y: 487, w: 330, h: 44 });
+    this.bestL = new UiLabel(this.root, { size: 10, bold: true, color: '#c8381f', align: 'center', sans: fonts.sans }); this.bestL.place(216, 298); this.bestL.node.active = false;
+    for (let i = 0; i < 4; i++) {
+      const x = 41 + i * 89;
+      const bg = rectNode(this.root, skin, x, 408, 83, 38, '#fbf5e8cc', '#c7a05e99', true);
+      const icon = new UiIcon(bg, skin, assets, 26); icon.node.setPosition(18, -19);
+      const name = new UiLabel(bg, { size: 9, sans: fonts.sans }); name.place(34, 19);
+      bg.active = false; this.lootIcons.push({ bg, icon, name });
+    }
+    for (let i = 0; i < 7; i++) { const l = new UiLabel(this.root, { align: 'center', sans: fonts.sans }); l.node.active = false; this.stats.push(l); }
+    this.next = new UiButton(this.root, skin, fonts, 'nextStage', { x: 49, y: 471, w: 334, h: 45 });
+    this.again = new UiButton(this.root, skin, fonts, 'stageAgain', { x: 49, y: 534, w: 161, h: 37 });
+    this.camp = new UiButton(this.root, skin, fonts, 'campAfterWin', { x: 224, y: 534, w: 159, h: 37 });
+    this.best = new UiButton(this.root, skin, fonts, 'bestStep', { x: 51, y: 374, w: 330, h: 42 });
+    this.bestDetail = new UiLabel(this.root, { size: 10, color: '#6a523b', align: 'center', sans: fonts.sans }); this.bestDetail.place(216, 428);
+    for (let i = 0; i < 3; i++)
+      this.alts.push(new UiButton(this.root, skin, fonts, `recoverAlt${i}`, { x: 51 + i * 112, y: 443, w: 106, h: 32 }));
+    this.retry = new UiButton(this.root, skin, fonts, 'retryStage', { x: 51, y: 490, w: 330, h: 44 });
     this.bag = new UiButton(this.root, skin, fonts, 'deadBag', { x: 51, y: 550, w: 157, h: 37 });
     this.deadCamp = new UiButton(this.root, skin, fonts, 'deadCamp', { x: 223, y: 550, w: 158, h: 37 });
   }
@@ -888,16 +743,43 @@ class ResultScreen {
       this.sunburst.node.active = true;
     } else this.sunburst.node.active = false;
     this.chipL.set(m.won ? '六 境 历 练' : '道 途 尚 长');
-    this.title.set(m.won ? '此境已清' : '暂歇再战', m.won ? '#ffe9a4' : '#fff4d6', 1, true);
+    this.title.set(m.won ? '此关已清' : m.title, m.won ? '#ffe9a4' : '#fff4d6', 1, true);
     this.region.set(m.region);
+    // Stars + condition ticks (victory only).
+    this.stars.forEach((st, i) => {
+      st.node.active = m.won; this.starConds[i].node.active = m.won;
+      if (!m.won) return;
+      const lit = i < m.stars;
+      st.set(lit ? '★' : '☆', lit ? '#e0a02a' : '#b9a68a');
+      const ok = !!m.starFlags?.[i];
+      this.starConds[i].set(`${ok ? '◆' : '◇'} ${m.starLabels[i]}`, ok ? '#456e46' : '#9a8670');
+    });
+    this.bestL.node.active = !!(m.won && m.newBest);
+    if (m.won && m.newBest) this.bestL.set('新纪录');
+    // Run loot items (both outcomes when the engine reports them).
+    const loot = m.lootSummary;
+    const items = loot?.items || [];
+    this.lootIcons.forEach((t, i) => {
+      const it = items[i];
+      t.bg.active = !!it && m.won;
+      if (!it || !m.won) return;
+      (t.bg.children[0] as any).getComponent(Sprite).color = col(it.color + '24');
+      (t.bg.children[1] as any).getComponent(Sprite).color = col(it.color + 'aa');
+      t.icon.set(it.slot, 26, it.color, it.tier);
+      t.name.set(it.name, '#2e231c');
+    });
     const lines: [string, number, number, string, number?][] = m.won ? [
-      [m.time, 216, 323, '#2e231c', 13], [m.reward, 216, 365, '#9b5114', 13],
-      [m.loot, 216, 397, '#2e231c', 15], [m.xp, 216, 428, '#6a523b', 12],
-      [m.bonus || '', 216, 452, '#9b5114', 11], ['领取奖励时一并收取地面遗留物品', 216, 607, '#6a523b', 10],
+      [m.time, 216, 366, '#2e231c', 12],
+      [loot ? loot.text : m.loot, 216, 390, '#2e231c', 14],
+      [items.length ? '' : m.xp, 216, 420, '#6a523b', 12],
+      [loot?.salvage || m.bonus || '', 216, 454, '#9b5114', 11],
+      [loot?.more ? `另有 ${loot.more} 件灵器已入行囊` : '', 216, 586, '#6a523b', 10],
+      [`${m.reward} · ${m.loot}`, 216, 607, '#6a523b', 10],
+      ['掉落已自动收入行囊', 216, 626, '#6a523b', 10],
     ] : [
-      ['装备、修为与材料保留 · 武力为预计提升', 216, 316, '#6a523b', 12],
-      [m.keepsCaches ? '重试保留已开启的古匣和地上掉落' : '', 216, 332, '#6a523b', 12],
-      [m.powerNote, 216, m.keepsCaches ? 350 : 342, m.under ? '#b53b24' : '#9b5114', 12],
+      [m.reasonText, 216, 314, '#2e231c', 13],
+      [m.keptText, 216, 336, '#6a523b', 12],
+      [m.powerNote, 216, 356, m.under ? '#b53b24' : '#9b5114', 12],
     ];
     this.stats.forEach((l, i) => {
       const t = lines[i];
@@ -905,18 +787,22 @@ class ResultScreen {
       if (t?.[0]) { l.setSize(t[4] || 13); l.place(t[1], t[2]); l.set(t[0], t[3]); }
     });
     const show = (b: UiButton, on: boolean) => { b.setActive(on); };
-    show(this.next, m.won); show(this.loot, m.won); show(this.camp, m.won);
-    this.recActions.forEach((r, i) => { r.btn.setActive(!m.won); r.detail.node.active = !m.won; });
+    show(this.next, m.won); show(this.again, m.won); show(this.camp, m.won);
+    show(this.best, !m.won); this.bestDetail.node.active = !m.won;
     show(this.retry, !m.won); show(this.bag, !m.won); show(this.deadCamp, !m.won);
+    this.alts.forEach((b, i) => b.setActive(!m.won && !!m.alternatives?.[i]));
     if (m.won) {
       this.next.set({ label: m.nextLabel, kind: 'primary', skin: skin }); (this.next as any).handler = m.onNext;
-      this.loot.set({ label: '留在此境拾取', kind: 'secondary', skin: skin }); (this.loot as any).handler = m.onLoot;
-      this.camp.set({ label: '领取并归宗', kind: 'secondary', skin: skin }); (this.camp as any).handler = m.onCamp;
+      this.again.set({ label: m.againLabel, kind: 'secondary', skin: skin }); (this.again as any).handler = m.onAgain;
+      this.camp.set({ label: '返回宗门', kind: 'secondary', skin: skin }); (this.camp as any).handler = m.onCamp;
     } else {
-      m.actions.forEach((a: any, i: number) => {
-        const r = this.recActions[i];
-        r.btn.set({ label: a.label, kind: 'secondary', disabled: a.disabled, upgrade: a.upgrade, skin: skin });
-        (r.btn as any).handler = a.tap; r.detail.set(a.detail);
+      const b = m.bestStep;
+      this.best.set({ label: b.label, kind: b.disabled ? 'secondary' : 'selected', disabled: b.disabled, upgrade: !b.disabled, skin: skin });
+      (this.best as any).handler = b.tap; this.bestDetail.set(b.detail);
+      (m.alternatives || []).forEach((a: any, i: number) => {
+        if (!this.alts[i]) return;
+        this.alts[i].set({ label: `${a.name} +${a.gain}`, kind: 'secondary', upgrade: true, skin: skin });
+        (this.alts[i] as any).handler = a.tap;
       });
       this.retry.set({ label: '整装重试', kind: 'primary', skin: skin }); (this.retry as any).handler = m.onRetry;
       this.bag.set({ label: '检查装备', kind: 'secondary', skin: skin }); (this.bag as any).handler = m.onBag;
@@ -973,15 +859,15 @@ export class BattleHud {
   readonly node: Node;
   enabled = true; // probe gate: false pins the HUD hidden
   private shade: UiSprite; portrait: PortraitCard; objective: ObjectiveCard;
-  private boss: BossBar; escort: EscortBar; waypoint: WaypointArrow;
+  private boss: BossBar;
   private mapBtn: UiSprite; mapHit: HitArea; mapLabel: UiLabel; pause: UiButton; pauseTagNode: Node; pauseLabel: UiLabel;
-  private gear: GearDrawer; skills: SkillsDrawer; more: MoreDrawer; dock: DockW;
+  private dock: DockW;
   private hint: Node; hintLabel: UiLabel;
-  private interact: UiButton; pickup: UiButton;
   private quick: { root: Node; iconBg: Node; icon: UiIcon; text: UiLabel; sub: UiLabel; btn: UiButton };
   private notices: NoticeStack; confirm: ConfirmDialog; paused: PausedOverlay;
   private boons: BoonOverlay; private unleash: UnleashButton;
   private result: ResultScreen; trial: TrialResult;
+  private intro: Node; private introName: UiLabel; private introSub: UiLabel;
   constructor(parent: Node, private assets: any, private fonts: { sans: Font | null; serif: Font | null },
     private ui: any, private textures: any, public skin?: UiSkin) {
     this.skin = skin || createUiSkin();
@@ -994,8 +880,6 @@ export class BattleHud {
     (this.portrait as any).framesMod = null;
     this.objective = new ObjectiveCard(p, this.skin, fonts, ui);
     this.boss = new BossBar(p, this.skin, fonts);
-    this.escort = new EscortBar(p, this.skin, fonts);
-    this.waypoint = new WaypointArrow(p, this.skin, fonts);
     // Map button: circular jade-gold medallion + painted map icon + frosted silk-gold tag.
     this.mapRoot = new Node('mapbtn'); this.mapRoot.layer = Layers.Enum.UI_2D;
     this.mapRoot.addComponent(UITransform); this.mapRoot.parent = p;
@@ -1004,24 +888,19 @@ export class BattleHud {
     this.mapIcon.set('map', 26, '#ffffff', null);
     const mapTag = new UiSprite(this.mapRoot, this.skin.resPill.frame, { sliced: true }); mapTag.place(302, 144, 38, 16);
     this.mapLabel = new UiLabel(this.mapRoot, { size: 9.5, color: '#2e231c', align: 'center', bold: true, sans: fonts.sans });
-    this.mapLabel.place(321, 152); this.mapLabel.set('地图');
-    this.mapHit = new HitArea(this.mapRoot, ui, 'minimap', { x: 295, y: 95, w: 52, h: 68 }, () => ui.open('map'));
+    this.mapLabel.place(321, 152); this.mapLabel.set('行记');
+    this.mapHit = new HitArea(this.mapRoot, ui, 'minimap', { x: 295, y: 95, w: 52, h: 68 }, () => ui.open('story'));
     this.pause = new UiButton(p, this.skin, fonts, 'pause', { x: 358, y: 98, w: 46, h: 46 });
     const pauseTag = new Node('pauseTag'); pauseTag.layer = Layers.Enum.UI_2D; pauseTag.addComponent(UITransform); pauseTag.parent = p;
     const pausePill = new UiSprite(pauseTag, this.skin.resPill.frame, { sliced: true }); pausePill.place(362, 144, 38, 16);
     this.pauseTagNode = pauseTag;
     this.pauseLabel = new UiLabel(pauseTag, { size: 9.5, color: '#2e231c', align: 'center', bold: true, sans: fonts.sans });
     this.pauseLabel.place(381, 152); this.pauseLabel.set('暂停');
-    this.gear = new GearDrawer(p, this.skin, fonts, ui, assets);
-    this.skills = new SkillsDrawer(p, this.skin, fonts, ui, assets);
-    this.more = new MoreDrawer(p, this.skin, fonts, ui, assets);
     this.dock = new DockW(p, this.skin, fonts, ui, assets);
     this.hint = rectNode(p, this.skin, 121, 0, 190, 36, null, null);
     const hp = new UiSprite(this.hint, this.skin.plate.frame, { sliced: true }); hp.place(0, 0, 190, 36);
     this.hintLabel = new UiLabel(this.hint, { size: 14, align: 'center', sans: fonts.sans }); this.hintLabel.place(95, 18); this.hintLabel.set('按住空地拖动行走');
     this.hint.active = false;
-    this.interact = new UiButton(p, this.skin, fonts, 'interact', { x: 143, y: 0, w: 146, h: 37 });
-    this.pickup = new UiButton(p, this.skin, fonts, 'pickup', { x: 162, y: 0, w: 108, h: 40 });
     const qr = new Node('quick'); qr.layer = Layers.Enum.UI_2D; qr.addComponent(UITransform); qr.parent = p;
     const qp = new UiSprite(qr, this.skin.plate.frame, { sliced: true }); qp.place(38, 0, 356, 52);
     const qib = rectNode(qr, this.skin, 46, 6, 40, 40, '#f4e7cb', '#7a5c3a', true);
@@ -1037,6 +916,11 @@ export class BattleHud {
     this.result = new ResultScreen(p, this.skin, fonts, assets);
     this.trial = new TrialResult(p, this.skin, fonts, assets);
     this.boons = new BoonOverlay(p, this.skin, fonts, ui, assets);
+    this.intro = new Node('bossIntro'); this.intro.layer = Layers.Enum.UI_2D;
+    this.intro.addComponent(UITransform); this.intro.parent = p; this.intro.active = false;
+    jadePlaque(this.intro, this.skin, 56, 262, 320, 74, '#fffffff2');
+    this.introSub = new UiLabel(this.intro, { size: 11, color: '#ffd9a8', align: 'center', bold: true, sans: fonts.sans, onDark: true }); this.introSub.place(216, 280);
+    this.introName = new UiLabel(this.intro, { size: 26, color: '#fff4d6', align: 'center', bold: true, serif: fonts.serif, serifFlag: true, sans: fonts.sans, onDark: true }); this.introName.place(216, 309);
     this.confirm = new ConfirmDialog(p, this.skin, fonts);
   }
   private mapIcon: UiIcon; private mapRoot: Node;
@@ -1054,27 +938,19 @@ export class BattleHud {
     this.mapRoot.active = hudOn;
     this.pause.setActive(hudOn);
     this.pauseTagNode.active = hudOn;
-    this.boss.root.active = false; this.escort.root.active = false; this.waypoint.root.active = false;
-    this.hint.active = false; this.interact.setActive(false); this.pickup.setActive(false);
+    this.boss.root.active = false;
+    this.hint.active = false;
     this.quick.root.active = false;
     if (hudOn) {
       this.portrait.update(M.hudModel(g));
       const om = M.objectiveModel(g, ui);
       this.objective.update(om);
       this.boss.update(om.boss || null);
-      this.escort.update(om.escort || null);
-      this.waypoint.update(om.waypoint || null);
       this.mapIcon.set('map', 28, '#ffffff', null);
       this.pause.set({ label: '❚❚', kind: 'circle', skin: this.skin }); (this.pause as any).handler = () => g.pause();
       const hint = M.movementHintModel(g, ui);
       this.hint.active = !!hint;
       if (hint) this.hint.setPosition(0, -(hint.y - 18), 0);
-      const im = M.interactModel(g, ui);
-      this.interact.setActive(!!im);
-      if (im) { this.interact.set({ label: im.label, kind: 'primary', upgrade: im.upgrade, skin: this.skin }); (this.interact as any).handler = im.tap; const r = this.interact.rect; this.interact.moveTo(r.x + r.w / 2, im.y + r.h / 2); }
-      const pm = M.pickupModel(g, ui);
-      this.pickup.setActive(!!pm);
-      if (pm) { this.pickup.set({ label: '拾取附近', kind: 'secondary', skin: this.skin }); (this.pickup as any).handler = pm.tap; const r = this.pickup.rect; this.pickup.moveTo(r.x + r.w / 2, pm.y + r.h / 2); }
       const qm = M.quickEquipModel(g, ui);
       this.quick.root.active = !!qm;
       if (qm) {
@@ -1089,14 +965,9 @@ export class BattleHud {
       }
     }
     this.unleash.update(hudOn ? M.unleashModel(g, ui) : null, g.visualTime);
-    // Drawers (only one at a time, and only while playing).
-    const drawerOn = hudOn && !g.boonOffer && !ui.dialog;
-    this.gear.root.active = drawerOn && ui.battleGearOpen;
-    if (this.gear.root.active) this.gear.update(M.gearDrawerModel(g, ui));
-    this.skills.root.active = drawerOn && ui.battleSkillsOpen;
-    if (this.skills.root.active) this.skills.update(M.skillsModel(g, ui), this.skin);
-    this.more.root.active = drawerOn && ui.battleMoreOpen;
-    if (this.more.root.active) this.more.update(M.moreModel(g, ui), this.skin);
+    const bi = hudOn && !g.boonOffer ? M.bossIntroModel(g) : null;
+    this.intro.active = !!bi;
+    if (bi) { this.introSub.set(bi.sub, '#ffd9a8', bi.alpha, true); this.introName.set(bi.name, '#fff4d6', bi.alpha, true); }
     this.dock.root.active = hudOn;
     this.dock.update(M.dockModel(g, ui), this.skin);
     // Overlays.

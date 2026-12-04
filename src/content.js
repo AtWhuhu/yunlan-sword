@@ -206,89 +206,64 @@ export const REGIONS = [
     bossTip: "潮涡会牵引脚步，离开中心后再蓄力施法。",
   },
 ];
-export const MISSION_TYPES = [
-  "hunt",
-  "altar",
-  "cache",
-  "elite",
-  "escort",
-  "rift",
-  "survive",
-  "boss",
-  "vanguard",
+export const MISSION_TYPES = ["clear", "hold", "boss"];
+// 每境地脉词缀 id（与战斗 hazard 系统对应）与提示。
+export const REGION_HAZARDS = [
+  { id: "quake", name: "石震", hint: "红圈震裂时移出圆圈" },
+  { id: "poison", name: "毒藤", hint: "别在绿雾中停留" },
+  { id: "frost", name: "寒潮", hint: "冰锥扇射时从扇隙穿过" },
+  { id: "fire", name: "熔火", hint: "避开地火炉口" },
+  { id: "feather", name: "风刃", hint: "贴近或拉远避开环形羽刃" },
+  { id: "vortex", name: "潮涡", hint: "离开潮涡中心再施法" },
 ];
 export const MAP_OPENERS = {
   1: {
     stageName: "幽林毒卫",
-    enemyName: "毒藤灵卫",
-    leaderName: "藤卫首领",
     ruleName: "毒藤",
     ruleHint: "避开毒雾",
     hazard: "poison",
     color: "#8ce09b",
-    story: "毒藤灵卫守在竹溪入口，会释出毒雾；先破三波前锋，清出过桥之路。",
+    story: "毒藤灵卫守在竹溪入口，毒雾随战而起；九十息内清出过桥之路。",
   },
   2: {
     stageName: "霜城冰卫",
-    enemyName: "霜刃灵卫",
-    leaderName: "霜卫首领",
     ruleName: "寒潮",
     ruleHint: "避开冰阵",
     hazard: "frost",
     color: "#9ee2f5",
-    story: "霜刃灵卫在断城回廊出击，冰阵连落；先破三波前锋，打开入城之路。",
+    story: "霜刃灵卫在断城回廊出击，冰阵连落；九十息内打开入城之路。",
   },
   3: {
     stageName: "矿环熔卫",
-    enemyName: "熔火甲卫",
-    leaderName: "熔卫首领",
-    ruleName: "地火",
+    ruleName: "熔火",
     ruleHint: "避开地火",
     hazard: "fire",
     color: "#ffb074",
-    story: "熔火甲卫镇守矿环入口，地火随战喷涌；先破三波前锋，压住炉口地火。",
+    story: "熔火甲卫镇守矿环入口，地火随战喷涌；九十息内压住炉口地火。",
   },
   4: {
     stageName: "云桥风卫",
-    enemyName: "风翎云卫",
-    leaderName: "风卫首领",
     ruleName: "风刃",
     ruleHint: "避开羽刃",
     hazard: "feather",
     color: "#f2e59f",
-    story: "风翎云卫在首座云桥伏击，羽刃横扫；先破三波前锋，夺回云阶通路。",
+    story: "风翎云卫在首座云桥伏击，羽刃横扫；九十息内夺回云阶通路。",
   },
   5: {
     stageName: "归墟潮卫",
-    enemyName: "渊潮灵卫",
-    leaderName: "潮卫首领",
     ruleName: "潮涡",
     ruleHint: "避开逆潮",
     hazard: "vortex",
     color: "#84d4ec",
-    story: "渊潮灵卫随逆潮现身环礁，潮涡牵引脚步；先破三波前锋，稳住潮眼外围。",
+    story: "渊潮灵卫随逆潮现身环礁，潮涡牵引脚步；九十息内稳住潮眼外围。",
   },
 };
-const MISSION_NAMES = [
-  "巡山除祟",
-  "重燃灵灯",
-  "妖巢夺宝",
-  "猎妖令",
-  "护送灵舟",
-  "封隙镇邪",
-  "百妖围境",
-  "灵脉决战",
-  "境门初战",
-];
-// 精简为纯刷怪、妖巢夺宝、猎杀领主、前锋激战与找 Boss 决战，移除所有灵台与护舟
-const ORDERS = [
-  [0, 3, 2, 6, 3, 0, 6, 7],
-  [8, 0, 3, 2, 6, 3, 0, 7],
-  [8, 3, 2, 0, 6, 2, 3, 7],
-  [8, 2, 0, 6, 3, 0, 2, 7],
-  [8, 6, 3, 0, 2, 6, 3, 7],
-  [8, 0, 6, 3, 2, 3, 6, 7],
-];
+// 每境固定布局：第 1、2、4、5、7 关清妖，第 3、6 关坚守，第 8 关首领。
+const LAYOUT = ["clear", "clear", "hold", "clear", "clear", "hold", "clear", "boss"];
+const STAGE_NAMES = ["巡山除祟", "斩妖清道", "百妖围境", "破阵扫荡", "扫清妖潮", "坚守灵脉", "扫荡前锋", "灵脉决战"];
+export const RUN_LIMIT = 90;
+export const HOLD_SECONDS = 75;
+export const clearTarget = (region) => 40 + region * 8;
 // 各境每关建议武力曲线表（与六境阶段封顶及拉满战力对齐）
 const STAGE_POWER_TABLE = [
   [300, 350, 550, 750, 780, 780, 950, 1450],
@@ -299,11 +274,12 @@ const STAGE_POWER_TABLE = [
   [26800, 27600, 28400, 29150, 29900, 30600, 31300, 32000],
 ];
 export const STAGES = REGIONS.flatMap((r, region) =>
-  ORDERS[region].map((template, index) => {
-    const type = MISSION_TYPES[template];
+  LAYOUT.map((type, index) => {
     const id = region * 8 + index;
-    const opener = type === "vanguard" ? MAP_OPENERS[region] || null : null;
-    const name = opener ? opener.stageName : MISSION_NAMES[template];
+    const opener = index === 0 ? MAP_OPENERS[region] || null : null;
+    const name = opener ? opener.stageName : STAGE_NAMES[index];
+    const hazard = REGION_HAZARDS[region];
+    const target = type === "clear" ? clearTarget(region) : type === "hold" ? HOLD_SECONDS : 1;
     return {
       id,
       region,
@@ -312,159 +288,46 @@ export const STAGES = REGIONS.flatMap((r, region) =>
       name,
       title: `${region + 1}-${index + 1} ${name}`,
       opener,
+      hazard: hazard.id,
+      hazardName: hazard.name,
       power: STAGE_POWER_TABLE[region][index],
-      target:
-        type === "hunt"
-          ? 48 + region * 12
-          : type === "survive"
-            ? 65 + region * 5
-            : type === "boss"
-              ? 1
-              : type === "altar"
-                ? 2
-                : 3,
+      target,
       coins: 110 + id * 18,
       ore: 5 + Math.floor(id / 4),
       xp: 75 + id * 11,
       story: opener
         ? opener.story
-        : index === 0 && type === "hunt"
-          ? r.story
-          : [
-              "",
-              "在灵灯附近驻守，净化积累到满即可。",
-              "找到三处妖巢，斩尽守卫直接夺宝。",
-              "循地图标记，击败三只领主妖灵。",
-              "靠近灵舟引路，护住它抵达终点。",
-              "击破裂隙守卫，再靠近封印裂隙。",
-              "抵住持续妖潮，别让体力和气血一同耗尽。",
-              `沿途扫荡妖群前往深处，击败${r.boss}夺回灵脉核心。`,
-              "击败新境前锋三波妖卫，立住立足之地。",
-            ][template],
+        : index === 0
+          ? `${r.story}九十息内斩妖${target}只。`
+          : type === "clear"
+            ? `九十息内斩妖${target}只，${hazard.hint}。`
+            : type === "hold"
+              ? `妖潮四面合围，坚守${target}息；${hazard.hint}。`
+              : `九十息内击败${r.boss}，夺回灵脉核心。${r.bossTip}`,
     };
   }),
 );
-export const ACHIEVEMENTS = [
-  {
-    id: "firstForge",
-    name: "青锋初磨",
-    desc: "完成一次锻造",
-    stat: "forges",
-    goal: 1,
-    coins: 90,
-    ore: 8,
-    gem: "ruby:1",
-  },
-  {
-    id: "firstLoot",
-    name: "拾得仙缘",
-    desc: "拾起十件装备",
-    stat: "loot",
-    goal: 10,
-    coins: 130,
-    ore: 6,
-  },
-  {
-    id: "firstMerge",
-    name: "三器归一",
-    desc: "合成一件高阶装备",
-    stat: "merges",
-    goal: 1,
-    coins: 140,
-    ore: 10,
-    gem: "jade:1",
-  },
-  {
-    id: "firstSocket",
-    name: "灵晶入器",
-    desc: "完成一次镶嵌",
-    stat: "sockets",
-    goal: 1,
-    coins: 100,
-    ore: 10,
-  },
-  {
-    id: "hundred",
-    name: "剑落百妖",
-    desc: "累计斩妖一百只",
-    stat: "kills",
-    goal: 100,
-    coins: 120,
-    ore: 8,
-  },
-  {
-    id: "thousand",
-    name: "千斩不回",
-    desc: "累计斩妖一千只",
-    stat: "kills",
-    goal: 1000,
-    coins: 650,
-    ore: 35,
-    gem: "ruby:2",
-  },
-  {
-    id: "firstBoss",
-    name: "古庭归宁",
-    desc: "斩落一位灵脉首领",
-    stat: "bossKills",
-    goal: 1,
-    coins: 250,
-    ore: 15,
-    gem: "amber:2",
-  },
-  {
-    id: "tenForge",
-    name: "炉火纯青",
-    desc: "累计锻造十次",
-    stat: "forges",
-    goal: 10,
-    coins: 450,
-    ore: 25,
-    gem: "jade:2",
-  },
-  {
-    id: "mergeMaster",
-    name: "百炼灵器",
-    desc: "累计合成八次",
-    stat: "merges",
-    goal: 8,
-    coins: 700,
-    ore: 35,
-    gem: "moon:2",
-  },
-  {
-    id: "treasure",
-    name: "满载而归",
-    desc: "拾起八十件装备",
-    stat: "loot",
-    goal: 80,
-    coins: 550,
-    ore: 30,
-  },
-  {
-    id: "halfway",
-    name: "三境问道",
-    desc: "完成二十四道历练",
-    stat: "clears",
-    goal: 24,
-    coins: 1000,
-    ore: 50,
-    gem: "ruby:3",
-  },
-  {
-    id: "sixRealms",
-    name: "一剑横山海",
-    desc: "完成全部四十八道历练",
-    stat: "clears",
-    goal: 48,
-    coins: 2400,
-    ore: 100,
-    gem: "moon:4",
-  },
-];
+// 成就体系已并入主线首通奖励（存档 v4 移除 ACHIEVEMENTS/claimed）。
+// 旧成就奖励分散到各关首次通关：键为 0 起 stageId，在通关结算时发放。
+export const FIRST_CLEAR_BONUS = Object.freeze({
+  // 首关：青锋初磨/拾得仙缘/三器归一/灵晶入器/剑落百妖
+  0: { coins: 590, ore: 42, gems: { "ruby:1": 1, "jade:1": 1 } },
+  // 1-8 首领：古庭归宁
+  7: { coins: 250, ore: 15, gems: { "amber:2": 1 } },
+  // 2-8 首领：炉火纯青
+  15: { coins: 450, ore: 25, gems: { "jade:2": 1 } },
+  // 3-8 首领：百炼灵器（并附千斩不回的半程份额）
+  23: { coins: 1025, ore: 55, gems: { "moon:2": 1, "ruby:2": 1 } },
+  // 4-8 首领：满载而归
+  31: { coins: 550, ore: 30 },
+  // 5-8 首领：三境问道
+  39: { coins: 1000, ore: 50, gems: { "ruby:3": 1 } },
+  // 6-8 首领：一剑横山海
+  47: { coins: 2400, ore: 100, gems: { "moon:4": 1 } },
+});
 export const TIPS = [
   "触摸空地前往，按住拖动持续走位",
-  "靠近掉落光柱，即可拾起装备",
+  "掉落光柱会在局末或无双时自动吸取",
   "武力来自装备、锻造、灵晶与修行",
   "修为不会自动升级，打开修行手动突破",
   "法诀默认自动释放，攒材料升阶才是修行之本",

@@ -5,17 +5,19 @@ import {
   FUSIONS,
   BOON_KILL_STEP,
   BOON_KILL_GROWTH,
-  BOON_ELITE_KILLS,
   BOON_MAX_OFFERS,
+  BOON_OFFER_COOLDOWN,
+  BOON_MIN_OFFERS,
   boonThreshold,
   newRunBoons,
   cleanRunBoons,
   boonPool,
   drawOffer,
   noteKill,
-  noteStage,
+  ensureBoonFloor,
   pickBoon,
   boonEffects,
+  boonOfferSize,
 } from "../src/boons.js";
 import { newProfile } from "../src/profile.js";
 import { seeded } from "../src/world.js";
@@ -29,7 +31,7 @@ const mulberry = (seed) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-test("boonPool gates by class, max rank, pet and artifact requirements", () => {
+test("boonPool gates by class, max rank and pet requirements", () => {
   const p = profile("sword");
   const run = newRunBoons();
   const pool = boonPool(run, p);
@@ -43,9 +45,7 @@ test("boonPool gates by class, max rank, pet and artifact requirements", () => {
   assert.equal(boonPool(run, p).some((b) => b.id === "cm_pet"), false);
   p.completed = [0, 1, 2, 3, 4];
   assert.ok(boonPool(run, p).some((b) => b.id === "cm_pet"));
-  p.growth.artifacts = { seal: { level: 1 } };
-  p.growth.artifact = "seal";
-  assert.ok(boonPool(run, p).some((b) => b.id === "cm_artifact"));
+  assert.ok(!BOONS.some((b) => b.id === "cm_artifact"), "cm_artifact removed in P2");
   p.growth.pet = null;
   assert.equal(boonPool(run, p).some((b) => b.id === "cm_pet"), false);
   // maxed boons leave the pool.
@@ -53,7 +53,7 @@ test("boonPool gates by class, max rank, pet and artifact requirements", () => {
   assert.ok(!boonPool(run, p).some((b) => b.id === "sw_split"));
 });
 
-test("drawOffer yields up to 3 unique cards, at least 2 class cards", () => {
+test("drawOffer yields up to 3 unique cards (4 at realm 5+), at least 2 class cards", () => {
   const p = profile("thunder");
   const run = newRunBoons();
   const rng = mulberry(42);
@@ -97,34 +97,45 @@ test("pickBoon fuses exactly once when both parts held", () => {
   assert.equal(pickBoon(run, "sw_split", "sword").fusion, null);
 });
 
-test("noteKill escalates kill thresholds, weights elites, triggers on boss, and caps offers", () => {
+test("short-run boon tuning: 18 kills, +8 per offer, four offers, 15s cooldown, floor of two", () => {
+  assert.equal(BOON_KILL_STEP, 18);
+  assert.equal(BOON_KILL_GROWTH, 8);
+  assert.equal(BOON_MAX_OFFERS, 4);
+  assert.equal(BOON_OFFER_COOLDOWN, 15);
+  assert.equal(BOON_MIN_OFFERS, 2);
+});
+
+test("noteKill escalates kill thresholds, triggers on every elite and boss, and caps offers", () => {
   const run = newRunBoons();
   assert.equal(boonThreshold(run), BOON_KILL_STEP);
   for (let i = 0; i < BOON_KILL_STEP - 1; i++)
     assert.equal(noteKill(run, {}), false);
   assert.equal(noteKill(run, {}), true);
   assert.equal(run.queue, 1);
-  // Second threshold is higher so drafts space out over a run.
   const secondNeed = boonThreshold(run);
   assert.equal(secondNeed, BOON_KILL_STEP + BOON_KILL_GROWTH);
-  // An elite counts as BOON_ELITE_KILLS toward the next threshold instead of interrupting immediately.
-  assert.equal(noteKill(run, { elite: true }), false);
-  assert.equal(run.kills, BOON_ELITE_KILLS);
+  const kills = run.kills;
+  assert.equal(noteKill(run, { elite: true }), true, "each elite opens an offer");
+  assert.equal(run.kills, kills);
   assert.equal(noteKill(run, { boss: true }), true);
-  assert.equal(run.queue, 2);
+  assert.equal(run.queue, 3);
   run.offers = BOON_MAX_OFFERS - run.queue;
   assert.equal(noteKill(run, { boss: true }), false);
-  assert.equal(noteStage(run), false);
+  assert.equal(noteKill(run, { elite: true }), false);
+  assert.equal(ensureBoonFloor(run, 2), false);
 });
-
-test("noteStage queues offers until the cap", () => {
+test("ensureBoonFloor tops a run up to the guaranteed count only", () => {
   const run = newRunBoons();
-  assert.ok(noteStage(run));
-  run.offers = BOON_MAX_OFFERS;
-  run.queue = 0;
-  assert.equal(noteStage(run), false);
+  assert.ok(ensureBoonFloor(run, 1));
+  assert.equal(ensureBoonFloor(run, 1), false);
+  assert.ok(ensureBoonFloor(run, 2));
+  assert.equal(ensureBoonFloor(run, 2), false);
+  assert.equal(run.queue, 2);
+  const busy = newRunBoons();
+  busy.offers = 2;
+  assert.equal(ensureBoonFloor(busy), false, "two offers already drawn");
+  assert.equal(ensureBoonFloor(null), false);
 });
-
 test("cleanRunBoons drops unknown ids, clamps ranks and fusion", () => {
   const raw = {
     ranks: { sw_split: 99, nope: 2, sw_orbit: 1 },
@@ -172,7 +183,6 @@ test("boonEffects is fully neutral at rank zero and scales with rank", () => {
   assert.equal(z.critMult, 1.75);
   assert.equal(z.petCdMult, 1);
   assert.equal(z.petDamage, 1);
-  assert.equal(z.artifactCdMult, 1);
   assert.equal(z.burstGain, 1);
   assert.equal(z.burstExtra, 0);
   assert.equal(z.fusion, null);
@@ -187,8 +197,27 @@ test("boonEffects is fully neutral at rank zero and scales with rank", () => {
   assert.equal(boonEffects(run).fusion, "wanjian");
 });
 
+test("boonOfferSize widens to 4 cards from realm 5 (insight_four)", () => {
+  const p = profile("sword");
+  p.realm = 0;
+  assert.equal(boonOfferSize(p), 3);
+  p.realm = 4;
+  assert.equal(boonOfferSize(p), 3);
+  p.realm = 5;
+  assert.equal(boonOfferSize(p), 4);
+  p.realm = 7;
+  assert.equal(boonOfferSize(p), 4);
+  const run = newRunBoons();
+  const rng = mulberry(11);
+  for (let k = 0; k < 40; k++) {
+    const offer = drawOffer(run, p, rng);
+    assert.ok(offer.length <= 4);
+    assert.equal(new Set(offer.map((c) => c.id)).size, offer.length);
+  }
+});
+
 test("cm_intent joins the shared pool for every class and boosts burst gain/duration", () => {
-  assert.equal(BOONS.length, 22);
+  assert.equal(BOONS.length, 21);
   for (const cls of ["sword", "thunder", "spear"]) {
     const p = profile(cls);
     assert.ok(boonPool(newRunBoons(), p).some((b) => b.id === "cm_intent"));

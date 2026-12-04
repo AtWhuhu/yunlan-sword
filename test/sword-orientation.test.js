@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { swordSpriteRotation, enemyActorIndex, castLift, mountedFlight } from "../src/visual-data.js";
+import { swordSpriteRotation, enemyActorIndex, castLift } from "../src/visual-data.js";
 
 function assertTipFollowsMotion(tip, dx, dy) {
   assert.ok(Math.cos(tip - Math.atan2(dy, dx)) > 0.999999);

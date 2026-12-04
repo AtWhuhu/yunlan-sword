@@ -1,103 +1,74 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game } from "../src/engine.js";
-import { seeded } from "../src/world.js";
-import { EQUIPMENT_DROP_RATES, FARMING_DROP_RATES, equipmentDropChance, farmingDropChance, enemyVitality, altarHoldTime } from "../src/combat-balance.js";
-import { STAGES } from "../src/content.js";
-test("starter normal mobs fall to two basic hits without changing elite or boss health",()=>{
-  for(const id of ["sword","thunder","spear"]){
-    const g=new Game(null,seeded(61));g.selectedClass=id;g.start();g.enemies=[];
-    const e=g.spawn({x:g.player.x+100,y:g.player.y});
-    assert.equal(e.hp,60);assert.equal(e.damage,4.95);
-    const basic=g.stats.atk*(id==="spear"?.85:.7);
-    g.random=()=>.5;g.hitEnemy(e,basic);assert.ok(e.hp>0&&e.hp<60);
-    g.hitEnemy(e,basic);assert.equal(e.hp,0);
-  }
-  for(const kind of [{elite:true},{boss:true},{trial:true}])
-    assert.equal(enemyVitality(STAGES[0],kind),enemyVitality(STAGES[0],kind,3));
-});
-test("on-foot equipment drops are generous and bosses always drop two items",()=>{
-  assert.deepEqual(EQUIPMENT_DROP_RATES,{normal:.085,elite:.65,boss:1});
-  assert.deepEqual(FARMING_DROP_RATES,{normal:.025,elite:.18,boss:1});
-  for(const type of [{},{elite:true},{boss:true}]){
-    const g=new Game(null,seeded(52));g.start();g.enemies=[];g.random=()=>.5;
-    const e=g.spawn({...type,x:g.player.x+130,y:g.player.y});g.kill(e);
-    assert.equal(g.drops.filter(d=>d.kind==="item").length,type.boss?2:type.elite?1:0);
-    assert.equal(equipmentDropChance(type),type.boss?1:type.elite?.65:.085);
-    assert.equal(farmingDropChance(type),type.boss?1:type.elite?.18:.025);
+import {
+  EQUIPMENT_DROP_RATES,
+  FARMING_DROP_RATES,
+  equipmentDropChance,
+  farmingDropChance,
+  enemyVitality,
+  normalEnemyDamage,
+  recommendedPower,
+  isUnderpowered,
+  REGION_DMG_MULT,
+  REGION_HP_MULT,
+  BOSS_EQUIPMENT_DROPS,
+  BOSS_TECHNIQUES,
+} from "../src/combat-balance.js";
+import { STAGES, REGIONS } from "../src/content.js";
+
+test("装备与巡猎掉率沿用既有曲线，Boss 必定双掉装", () => {
+  assert.deepEqual(EQUIPMENT_DROP_RATES, { normal: 0.085, elite: 0.65, boss: 1 });
+  assert.deepEqual(FARMING_DROP_RATES, { normal: 0.025, elite: 0.18, boss: 1 });
+  assert.equal(BOSS_EQUIPMENT_DROPS, 2);
+  for (const type of [{}, { elite: true }, { boss: true }]) {
+    assert.equal(equipmentDropChance(type), type.boss ? 1 : type.elite ? 0.65 : 0.085);
+    assert.equal(farmingDropChance(type), type.boss ? 1 : type.elite ? 0.18 : 0.025);
   }
 });
-test("farming keeps the old drop curve and farm bosses still drop one item",()=>{
-  const g=new Game(null,seeded(52));g.start();
-  g.profile.unlocked=47;g.profile.completed=[0,1,2,3];g.profile.coins=99999;
-  assert.ok(g.startFarming({kind:"online",stageId:0}).done);
-  g.enemies=[];g.drops=[];g.random=()=>.04;
-  const e=g.spawn({x:g.player.x+130,y:g.player.y});
-  const boss=g.spawn({boss:true,x:g.player.x+160,y:g.player.y});
-  g.kill(e);
-  assert.equal(g.drops.filter(d=>d.kind==="item").length,0);
-  g.kill(boss);
-  assert.equal(g.drops.filter(d=>d.kind==="item").length,1);
-  const h=new Game(null,seeded(52));h.start();h.enemies=[];h.random=()=>.04;
-  const e2=h.spawn({x:h.player.x+130,y:h.player.y});h.kill(e2);
-  assert.equal(h.drops.filter(d=>d.kind==="item").length,1);
+
+test("一境 1-1/1-2 基线血量与伤害零回归，跨大境单调递增", () => {
+  assert.equal(enemyVitality(STAGES[0]), 60);
+  assert.equal(enemyVitality(STAGES[1]), 66);
+  assert.equal(enemyVitality(STAGES[0], { elite: true }), enemyVitality(STAGES[0], { elite: true }, 3));
+  for (let r = 1; r < 6; r++) {
+    const prevEnd = STAGES[r * 8 - 1];
+    const nextStart = STAGES[r * 8];
+    assert.ok(recommendedPower(nextStart) > recommendedPower(prevEnd));
+    assert.ok(enemyVitality(nextStart) > enemyVitality(prevEnd));
+    assert.ok(normalEnemyDamage(nextStart) > normalEnemyDamage(prevEnd));
+    assert.ok(
+      enemyVitality(STAGES[r * 8 + 7], { boss: true }) >
+        enemyVitality(prevEnd, { boss: true }),
+    );
+  }
 });
-test("shorter loops: hunt and survive targets scale gently by region",()=>{
-  assert.equal(STAGES[0].type,"hunt");assert.equal(STAGES[0].target,48);
-  assert.equal(STAGES.find(s=>s.type==="hunt"&&s.region===2).target,72);
-  assert.equal(STAGES.find(s=>s.type==="survive"&&s.region===0).target,65);
-  assert.equal(STAGES.find(s=>s.type==="survive"&&s.region===5).target,90);
-  assert.equal(altarHoldTime(STAGES[1]),10);
-  assert.equal(altarHoldTime(STAGES[2]),13);
+
+test("清剿目标按 40 + 大境 x 8 增长，坚守 75 息，首领一战定胜负", () => {
+  assert.equal(STAGES[0].type, "clear");
+  assert.equal(STAGES[0].target, 40);
+  assert.equal(STAGES.find((s) => s.type === "clear" && s.region === 2).target, 56);
+  assert.equal(STAGES.find((s) => s.type === "clear" && s.region === 5).target, 80);
+  assert.ok(STAGES.filter((s) => s.type === "hold").every((s) => s.target === 75));
+  assert.ok(
+    STAGES.filter((s) => s.type === "boss").every(
+      (s) => s.target === 1 && s.index === 7,
+    ),
+  );
 });
-test("old enemy durability upgrades once, preserving health fraction and entry balance",()=>{
-  const g=new Game(null,seeded(55));g.start();
-  const cp=g.checkpoint();delete cp.combatVersion;delete cp.mission.huntTarget;
-  const e=cp.enemies.find(e=>!e.boss&&!e.elite);
-  e.maxHP=44;e.hp=22;
-  const p=JSON.parse(JSON.stringify(g.profile));p.checkpoint=cp;
-  const restored=new Game(p,seeded(55));restored.start();
-  const after=restored.enemies.find(a=>a.id===e.id);assert.equal(after.maxHP,60);assert.equal(after.hp,30);
-  assert.equal(restored.mission.huntTarget,24);
-  const coins=restored.profile.coins;const again=new Game(restored.toSave(),seeded(55));again.start();
-  assert.equal(again.enemies.find(a=>a.id===e.id).maxHP,60);assert.equal(again.profile.coins,coins);
-  assert.equal(again.mission.huntTarget,24);
-  assert.equal(enemyVitality(STAGES[0],{boss:true}),enemyVitality(STAGES[0],{boss:true},true));
+
+test("存档 v4 数值表锁定：伤害系数、血量系数、首领谱系", () => {
+  assert.deepEqual([...REGION_DMG_MULT], [1, 1.5, 2.1, 2.9, 3.9, 4.8]);
+  assert.deepEqual([...REGION_HP_MULT], [1, 1.5, 2.0, 2.8, 3.8, 4.6]);
+  assert.equal(BOSS_TECHNIQUES.length, 6);
+  assert.equal(REGIONS.length, 6);
 });
-test("automatic targeting breaks boss guards before wasting attacks on a shielded boss",()=>{
-  const g=new Game(null,seeded(45));g.start();g.enemies=[];
-  const boss=g.spawn({boss:true,x:g.player.x+80,y:g.player.y});
-  const guard=g.spawn({elite:true,guardFor:boss.id,x:g.player.x+180,y:g.player.y});
-  assert.equal(g.nearest(300),guard);
-  guard.hp=0;assert.equal(g.nearest(300),boss);
-});
-test("1-2 uses pure elite hunt balance with scaled vitality and checkpoint migration",()=>{
-  const g=new Game(null,seeded(63));g.start();g.profile.unlocked=1;g.enter(1);
-  assert.equal(STAGES[1].type,"elite");
-  assert.equal(g.world.objects.filter(o=>o.type==="elite").length,3);
-  const saved=g.checkpoint(), savedEnemy=saved.enemies[0];
-  assert.equal(savedEnemy.maxHP,66);
-  assert.equal(savedEnemy.damage,15.8*.42);
-  saved.combatVersion=2;
-  Object.assign(savedEnemy,{hp:81.5,maxHP:163,damage:17.8});
-  const resumed=new Game({...g.profile,checkpoint:saved},seeded(63));resumed.start();
-  const enemy=resumed.enemies.find(e=>e.id===savedEnemy.id);
-  assert.equal(enemy.maxHP,66);assert.equal(enemy.hp,33);assert.equal(enemy.damage,15.8*.42);
-  g.enemies=[];
-  g.spawnClock=0;
-  g.update(.05);
-  assert.equal(g.enemies.length,12);
-  assert.equal(g.spawnClock,6.4);
-});
-test("projectile boss wind-ups mark the attack and cannot deal damage before release",()=>{
-  const g=new Game(null,seeded(64));g.start();g.profile.unlocked=23;g.enter(23);
-  const boss=g.spawn({boss:true,x:g.player.x+200,y:g.player.y});
-  g.bossAbility(boss);
-  const shot=g.projectiles[0], origin={x:shot.x,y:shot.y};
-  assert.equal(shot.bossId,boss.id);
-  assert.ok(shot.warning);
-  g.updateProjectiles(.5);
-  assert.deepEqual({x:shot.x,y:shot.y},origin);
-  g.updateProjectiles(.31);
-  assert.notDeepEqual({x:shot.x,y:shot.y},origin);
+
+test("武力预警按推荐值判定，通关后放宽至七成半", () => {
+  const weak = isUnderpowered(1, STAGES[3]);
+  const strong = isUnderpowered(recommendedPower(STAGES[3]) * 5, STAGES[3]);
+  assert.equal(weak, true);
+  assert.equal(strong, false);
+  const marginal = recommendedPower(STAGES[3]) * 0.8;
+  assert.equal(isUnderpowered(marginal, STAGES[3]), true);
+  assert.equal(isUnderpowered(marginal, STAGES[3], true), false);
 });

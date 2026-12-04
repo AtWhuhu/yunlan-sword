@@ -6,8 +6,8 @@ import * as M from './model/menus.js';
 import { wrapTokens, dialogModel, noticesModel } from './model/hud.js';
 import * as M2 from './model/menus2.js';
 import {
-  MapScreen, StoryScreen, FarmingScreen, ForgeScreen, CultivationScreen,
-  GrowthScreen, ProgressionScreen, GearGuideScreen,
+  AdventureScreen, StoryScreen, ForgeScreen, CultivationScreen,
+  PetsScreen, GearGuideScreen,
 } from './MenuScreens2';
 import type { Textures } from '../Textures';
 
@@ -275,8 +275,8 @@ class NavBar {
     this.footer = new UiSprite(spr, skin.solid.frame, { color: '#143c38' });
     this.dock = new UiSprite(spr, skin.jadeDock.frame, { sliced: true });
     this.dock.place(0, 0, W, 65);
-    const tabW = W / 5;
-    for (let i = 0; i < 5; i++) {
+    const tabW = W / 4;
+    for (let i = 0; i < 4; i++) {
       const cx = i * tabW + tabW / 2;
       if (i > 0) {
         const div = new UiSprite(spr, skin.solid.frame, { color: '#e2b85f2e' });
@@ -378,18 +378,11 @@ export class PanelShell {
 // ------------------------------------------------------------------ home
 class HomeScreen {
   readonly g: Grp;
-  private profileG: Grp; private classG: Grp; private actions: Grp;
-  private coinL: UiLabel; private clsRealm: UiLabel; private powerL: UiLabel; private growth: UiLabel;
   private hero: UiSprite | null = null; private heroAssets: any; private clsTitle: UiLabel;
   private pedestal: UiSprite; private aura: UiSprite; private classPlaque: Node;
-  private storyIcon: UiIcon; private storyTitle: UiLabel; private storySub: UiLabel; private storyHit: HitArea;
-  private storyBoard: ReturnType<typeof inkBoard>;
-  private sys: { icon: UiIcon; l1: UiLabel; l2: UiLabel; hit: HitArea; dot: UiSprite; board: ReturnType<typeof inkBoard> }[] = [];
   private classes: { selected: Node; name: UiLabel; desc: UiLabel; hit: HitArea }[] = [];
   private start: ReturnType<typeof inkBoard>; private startHit: HitArea; private startLabel: UiLabel;
   private helpHit: HitArea; private retry: HitArea; private retryLabel: UiLabel; private retryBoard: Node;
-  private settingsBoard: ReturnType<typeof inkBoard>;
-  private setHit: HitArea; private setDot: UiSprite;
   private note: UiLabel; private helpL: UiLabel;
   constructor(parent: Node, skin: UiSkin, fonts: any, ui: any, assets: any) {
     this.heroAssets = assets;
@@ -400,30 +393,8 @@ class HomeScreen {
     text(lab, fonts, 25, IVORY, 98, 55, '云岚剑记', 'center', true, true);
     inkBoard(spr, 67, 79, 62, 26, GOLD);
     text(lab, fonts, 12.5, '#3a220c', 98, 91, '归 山', 'center', true);
-    this.profileG = grp(this.g.root, 'profile');
-    this.classG = grp(this.g.root, 'classes');
-    // Sculpted currency pill
-    const coinPill = new UiSprite(this.profileG.spr, skin.resPill.frame, { sliced: true });
-    coinPill.place(254, 24, 118, 30);
-    const coinIcon = new UiIcon(this.profileG.ico, skin, assets, 22); coinIcon.node.setPosition(270, -39); coinIcon.set('coins', 22, '#ffffff', null);
-    this.coinL = label(this.profileG.lab, fonts, 13, '#8c4714', 'right', true); this.coinL.place(360, 39);
-    // Power & realm silk scroll card with deep-jade header ribbon
-    inkBoard(this.profileG.spr, 18, 182, 148, 126, PAPER, false, true);
-    inkBoard(this.profileG.spr, 28, 196, 128, 26, JADE);
-    this.clsRealm = label(this.profileG.lab, fonts, 12.5, IVORY, 'center', true, true); this.clsRealm.place(92, 208);
-    text(this.profileG.lab, fonts, 11, '#755a3f', 34, 237, '武力', 'left', true);
-    this.powerL = label(this.profileG.lab, fonts, 28, '#9b5114', 'left', true); this.powerL.place(32, 261);
-    this.growth = label(this.profileG.lab, fonts, 11, '#276558'); this.growth.place(34, 286);
-    this.settingsBoard = inkBoard(this.profileG.spr, 380, 22, 36, 36, JADE, true);
-    const dots = this.settingsBoard.face.getComponent(Graphics)!;
-    for (const x of [12, 18, 24]) {
-      dots.circle(x, -16, 1.7);
-      dots.fillColor = col(IVORY); dots.fill();
-    }
-    this.setDot = new UiSprite(this.profileG.spr, (skin.dot || skin.circle).frame); this.setDot.place(406, 22, 11, 11); this.setDot.node.active = false;
-    this.setHit = new HitArea(this.profileG.hit, ui, 'homeSettings', { x: 380, y: 22, w: 36, h: 36 }, () => {});
-    text(this.classG.lab, fonts, 11, '#5a4431', 373, 43, '择 道 入 山', 'right');
-    text(this.classG.lab, fonts, 12, '#5a4431', 24, 125, '原创六境 · 自由修行');
+    text(lab, fonts, 11, '#5a4431', 373, 43, '择 道 入 山', 'right');
+    text(lab, fonts, 12, '#5a4431', 24, 125, '原创六境 · 自由修行');
     inkBoard(spr, 23, 474, 74, 26, JADE);
     text(lab, fonts, 12, IVORY, 60, 486, '听云台', 'center', true, true);
     this.pedestal = ellipse(spr, skin, 278, 507, 42, 8, '#1e423d42');
@@ -434,34 +405,15 @@ class HomeScreen {
       this.hero = new UiSprite(ico, frameFor(assets.cloudwakeHeroes, 0, 0, 512, 1024));
     this.classPlaque = inkBoard(spr, 224, 506, 108, 28, JADE).node;
     this.clsTitle = label(lab, fonts, 12, IVORY, 'center', true, true); this.clsTitle.place(278, 519);
-    this.actions = grp(this.profileG.root, 'home-actions');
-    // Story scroll plate
-    this.storyBoard = inkBoard(this.actions.spr, 20, 548, 392, 60, PAPER, true);
-    this.storyIcon = new UiIcon(this.actions.ico, skin, assets, 42); this.storyIcon.node.setPosition(51, -577);
-    this.storyIcon.set('story', 42, '#ffffff', null);
-    this.storyTitle = label(this.actions.lab, fonts, 15, INK, 'left', true); this.storyTitle.place(81, 567);
-    this.storySub = label(this.actions.lab, fonts, 11, '#6f553c'); this.storySub.place(81, 588);
-    text(this.storyBoard.face, fonts, 24, '#9b6a2c', 369, 26, '›', 'center', true);
-    this.storyHit = new HitArea(this.actions.hit, ui, 'homeStory', { x: 20, y: 548, w: 392, h: 60 }, () => {});
-    // Harmonized silk & celadon system plates
-    for (let i = 0; i < 3; i++) {
-      const board = inkBoard(this.actions.spr, 20 + i * 133, 621, 126, 53, [MINT, PAPER, CORAL][i], true);
-      const ic = new UiIcon(this.actions.ico, skin, assets, 39); ic.node.setPosition(44 + i * 133, -647);
-      const l1 = label(this.actions.lab, fonts, 13, INK, 'left', true); l1.place(67 + i * 133, 638);
-      const l2 = label(this.actions.lab, fonts, 10, '#6f553c'); l2.place(67 + i * 133, 654);
-      const hit = new HitArea(this.actions.hit, ui, `homeSys${i}`, { x: 20 + i * 133, y: 621, w: 126, h: 53 }, () => {});
-      const dot = new UiSprite(this.actions.spr, (skin.dot || skin.circle).frame); dot.place(135 + i * 133, 621, 11, 11); dot.node.active = false;
-      this.sys.push({ icon: ic, l1, l2, hit, dot, board });
-    }
     // Class cards (no profile)
-    text(this.classG.lab, fonts, 17, INK, 216, 551, '三道同归，各有锋芒', 'center', true);
+    text(lab, fonts, 17, INK, 216, 551, '三道同归，各有锋芒', 'center', true);
     for (let i = 0; i < 3; i++) {
-      inkBoard(this.classG.spr, 20 + i * 133, 579, 126, 90, PAPER, true);
-      const selected = inkBoard(this.classG.spr, 20 + i * 133, 579, 126, 90, JADE, true).node;
-      const name = label(this.classG.lab, fonts, 22, INK, 'center', true); name.place(83 + i * 133, 605);
-      const desc = label(this.classG.lab, fonts, 10, '#6f553c', 'center'); desc.place(83 + i * 133, 637);
-      const hit = new HitArea(this.classG.hit, ui, `class${i}`, { x: 20 + i * 133, y: 579, w: 126, h: 90 }, () => {});
-      this.classes.push({ selected, name, desc, hit });
+      inkBoard(spr, 20 + i * 133, 579, 126, 90, PAPER, true);
+      const selected = inkBoard(spr, 20 + i * 133, 579, 126, 90, JADE, true).node;
+      const name = label(lab, fonts, 22, INK, 'center', true); name.place(83 + i * 133, 605);
+      const desc = label(lab, fonts, 10, '#6f553c', 'center'); desc.place(83 + i * 133, 637);
+      const ha = new HitArea(hit, ui, `class${i}`, { x: 20 + i * 133, y: 579, w: 126, h: 90 }, () => {});
+      this.classes.push({ selected, name, desc, hit: ha });
     }
     this.start = inkBoard(this.g.btn, 20, 685, 392, 51, GOLD, true, true);
     this.startLabel = text(this.start.face, fonts, 20, '#3a220c', 196, 23, '', 'center', true);
@@ -477,32 +429,13 @@ class HomeScreen {
   }
   private retryTap: () => void = () => {};
   update(m: any, ui: any, platform: { x: number; y: number }, visualTime = 0) {
-    this.profileG.root.active = m.hasProfile; this.classG.root.active = !m.hasProfile;
-    this.note.node.active = this.helpL.node.active = !m.hasProfile;
-    const actionOffset = m.hasProfile ? Math.max(0, M.navTop(ui) - 743) : 0;
-    this.actions.root.setPosition(0, -actionOffset);
-    this.start.node.setPosition(20, -(685 + actionOffset));
-    this.startHit.node.setPosition(216, -(710.5 + actionOffset));
-    if (m.hasProfile) {
-      this.coinL.set(m.coins); this.clsRealm.set(m.clsRealm, IVORY, 1, true); this.powerL.set(m.power); this.growth.set(m.growth);
-      this.setHit.action = () => inkPress(this.settingsBoard, m.settingsTap);
-      this.storyHit.action = () => inkPress(this.storyBoard, m.storyTap, [this.storyIcon.node, this.storyTitle.node, this.storySub.node]);
-      this.storyTitle.set(m.story.title); this.storySub.set(m.story.sub);
-      m.systems.forEach((s: any, i: number) => {
-        const w = this.sys[i];
-        w.icon.set(s.icon, 39, '#ffffff', null);
-        w.l1.set(s.label); w.l2.set(s.sub); w.hit.action = () => inkPress(w.board, s.tap, [w.icon.node, w.l1.node, w.l2.node]);
-        w.dot.node.active = !!s.upgrade;
-      });
-    } else {
-      m.classes.forEach((c: any, i: number) => {
-        const w = this.classes[i];
-        w.selected.active = c.selected;
-        w.name.set(c.name, c.selected ? IVORY : INK, 1, c.selected);
-        w.desc.set(c.desc, c.selected ? '#cde5dc' : '#6f553c', 1, c.selected); w.hit.action = c.tap;
-      });
-      this.helpHit.action = m.helpTap;
-    }
+    m.classes.forEach((c: any, i: number) => {
+      const w = this.classes[i];
+      w.selected.active = c.selected;
+      w.name.set(c.name, c.selected ? IVORY : INK, 1, c.selected);
+      w.desc.set(c.desc, c.selected ? '#cde5dc' : '#6f553c', 1, c.selected); w.hit.action = c.tap;
+    });
+    this.helpHit.action = m.helpTap;
     if (this.hero) {
       const f = heroFrame(this.heroAssets, m.heroIndex);
       if (f && this.hero.s.spriteFrame !== f) this.hero.s.spriteFrame = f;
@@ -529,144 +462,7 @@ class HomeScreen {
   }
 }
 
-// ------------------------------------------------------------------ camp
-// Static hand-painted Xianxia sect map with sculpted jade-gold top header,
-// frosted silk resource pills, circular jade-gold action medallions, slender
-// vertical hanging jade-gold building plaques, and burnished imperial-gold CTA.
-class CampScreen {
-  readonly g: Grp;
-  private bg: UiSprite | null = null;
-  private bgAsset: any = null;
-  private realmL: UiLabel; private coinL: UiLabel; private oreL: UiLabel;
-  private homeBtn: UiSprite; private homeIcon: UiIcon; private homeHit: HitArea;
-  private setBtn: UiSprite; private setIcon: UiIcon; private setHit: HitArea;
-  private enterBoard: ReturnType<typeof inkBoard>; private enterL: UiLabel; private enterSub: UiLabel; private enterHit: HitArea;
-  private spots: {
-    plaque: UiSprite;
-    icon: UiIcon;
-    title: UiLabel;
-    dot: UiSprite;
-    hit: HitArea;
-    nx: number;
-    ny: number;
-  }[] = [];
-  private layoutKey = '';
-  constructor(parent: Node, skin: UiSkin, fonts: any, ui: any, assets: any) {
-    this.g = grp(parent, 'camp');
-    const { spr, ico, lab, btn, hit } = this.g;
-    this.bgAsset = assets?.sectMap || assets?.sunriseCamp || null;
-    if (this.bgAsset?.width) {
-      this.bg = new UiSprite(spr, frameFor(this.bgAsset, 0, 0, this.bgAsset.width, this.bgAsset.height));
-    }
-    // Top-left deep celadon-jade sect crest plaque
-    jadePlaque(spr, skin, 10, 10, 174, 58);
-    text(lab, fonts, 20, IVORY, 97, 29, '云岚宗', 'center', true, true);
-    this.realmL = label(lab, fonts, 10, '#cde5dc', 'center', false, true); this.realmL.place(97, 51);
-
-    // Top-middle stacked frosted silk-gold resource capsules
-    const coinPill = new UiSprite(spr, skin.resPill.frame, { sliced: true });
-    coinPill.place(190, 12, 118, 25);
-    const coinIc = new UiIcon(ico, skin, assets, 18); coinIc.node.setPosition(205, -24.5); coinIc.set('coins', 18, '#ffffff', null);
-    this.coinL = label(lab, fonts, 12, '#8c4714', 'right', true); this.coinL.place(298, 24.5);
-
-    const orePill = new UiSprite(spr, skin.resPill.frame, { sliced: true });
-    orePill.place(190, 41, 118, 25);
-    const oreIc = new UiIcon(ico, skin, assets, 18); oreIc.node.setPosition(205, -53.5); oreIc.set('crystal', 18, '#ffffff', null);
-    this.oreL = label(lab, fonts, 12, '#4b3b2c', 'right', true); this.oreL.place(298, 53.5);
-
-    // Top-right circular jade-gold action medallions (home and settings)
-    this.homeBtn = new UiSprite(spr, skin.circleBtn.frame); this.homeBtn.place(317, 10, 44, 44);
-    this.homeIcon = new UiIcon(ico, skin, assets, 23); this.homeIcon.node.setPosition(339, -32); this.homeIcon.set('home', 23, '#ffffff', null);
-    const homeTag = new UiSprite(spr, skin.resPill.frame, { sliced: true }); homeTag.place(319, 53, 40, 15);
-    text(lab, fonts, 9.5, INK, 339, 60.5, '归山', 'center', true);
-    this.homeHit = new HitArea(hit, ui, 'campHome', { x: 314, y: 8, w: 50, h: 62 }, () => {});
-
-    this.setBtn = new UiSprite(spr, skin.circleBtn.frame); this.setBtn.place(372, 10, 44, 44);
-    this.setIcon = new UiIcon(ico, skin, assets, 23); this.setIcon.node.setPosition(394, -32); this.setIcon.set('charm', 23, '#ffffff', null);
-    const setTag = new UiSprite(spr, skin.resPill.frame, { sliced: true }); setTag.place(374, 53, 40, 15);
-    text(lab, fonts, 9.5, INK, 394, 60.5, '设置', 'center', true);
-    this.setHit = new HitArea(hit, ui, 'campSettings', { x: 369, y: 8, w: 50, h: 62 }, () => {});
-
-    // Slender vertical jade-gold hanging building plaques — preserves clear view of painted pavilions
-    for (const b of M.CAMP_BUILDINGS) {
-      const plaque = new UiSprite(spr, skin.jadePlaque.frame, { sliced: true });
-      plaque.place(0, 0, 34, 98);
-      const icon = new UiIcon(ico, skin, assets, 18);
-      const title = label(lab, fonts, 12, IVORY, 'center', true, true, 15);
-      const dot = new UiSprite(spr, (skin.dot || skin.circle).frame);
-      dot.node.active = false;
-      const area = new HitArea(hit, ui, `camp_${b.id}`, { x: 0, y: 0, w: 96, h: 108 }, () => {});
-      this.spots.push({ plaque, icon, title, dot, hit: area, nx: b.nx, ny: b.ny });
-    }
-
-    // Bottom imperial-gold banner CTA
-    this.enterBoard = inkBoard(btn, 36, 718, 360, 54, GOLD, true, true);
-    this.enterL = text(this.enterBoard.face, fonts, 19, '#3a220c', 180, 19, '前往历练', 'center', true);
-    this.enterSub = label(this.enterBoard.face, fonts, 10.5, '#6e4214', 'center', true);
-    this.enterSub.place(180, 39);
-    this.enterHit = new HitArea(hit, ui, 'campEnter', { x: 36, y: 718, w: 360, h: 54 }, () => {});
-  }
-  private pulseNode(node: Node, action: () => void) {
-    Tween.stopAllByTarget(node);
-    node.setScale(0.93, 0.93, 1);
-    tween(node).to(0.11, { scale: node.scale.clone().set(1, 1, 1) }, { easing: 'quadOut' }).call(action).start();
-  }
-  update(m: any, vh: number, off: number, bottomPad = 0) {
-    this.realmL.set(`${m.clsRealm} · 武力 ${m.power}`, '#cde5dc', 1, true);
-    this.coinL.set(m.coins);
-    this.oreL.set(m.ore);
-    this.enterSub.set(m.stageLabel);
-    this.homeHit.action = () => this.pulseNode(this.homeBtn.node, m.homeTap);
-    this.setHit.action = () => this.pulseNode(this.setBtn.node, m.settingsTap);
-    this.enterHit.action = () => inkPress(this.enterBoard, m.enterTap);
-
-    const key = `${vh}:${off}:${bottomPad}`;
-    const needLayout = this.layoutKey !== key;
-    if (needLayout) {
-      this.layoutKey = key;
-      const mw = this.bgAsset?.width || 864, mh = this.bgAsset?.height || 1548;
-      const scale = Math.max(W / mw, vh / mh);
-      const w = mw * scale, h = mh * scale;
-      const imgLeft = (W - w) / 2;
-      const imgTop = -off + (vh - h) / 2;
-      if (this.bg) this.bg.place(imgLeft, imgTop, w, h);
-
-      const bottomBarY = vh - off - bottomPad - 64;
-      this.enterBoard.node.setPosition(36, -bottomBarY);
-      this.enterHit.entry.y = bottomBarY;
-      this.enterHit.node.setPosition(216, -(bottomBarY + 27));
-
-      const pw = 34, ph = 98;
-      this.spots.forEach((sp, i) => {
-        const b = m.buildings[i];
-        const rawX = imgLeft + b.nx * w;
-        const rawY = imgTop + b.ny * h;
-        // Offset slender vertical plaque slightly to the edge of the building so rooftops stay open
-        const sideOffset = b.nx < 0.35 ? -26 : b.nx > 0.65 ? 26 : 34;
-        const cx = Math.max(24, Math.min(W - 24, rawX + sideOffset));
-        const cy = Math.max(126, Math.min(bottomBarY - 60, rawY));
-        const bx = cx - pw / 2, by = cy - ph / 2;
-        sp.plaque.place(bx, by, pw, ph);
-        sp.title.place(cx, by + 39);
-        sp.icon.node.setPosition(cx, -(by + 82));
-        sp.dot.place(bx + pw - 7, by - 2, 11, 11);
-        // Generous hit zone covering both the pavilion and its hanging plaque
-        const hitCx = Math.max(48, Math.min(W - 48, rawX + sideOffset * 0.35));
-        const rx = hitCx - 48, ry = cy - 54;
-        sp.hit.entry.x = rx; sp.hit.entry.y = ry;
-        sp.hit.node.setPosition(rx + 48, -(ry + 54));
-      });
-    }
-
-    m.buildings.forEach((b: any, i: number) => {
-      const sp = this.spots[i];
-      sp.icon.set(b.icon, 18, '#ffffff', null);
-      sp.title.set(b.title.split('').join('\n'), IVORY, 1, true);
-      sp.dot.node.active = !!b.upgrade;
-      sp.hit.action = () => this.pulseNode(sp.plaque.node, b.tap);
-    });
-  }
-}
+// CampScreen 已移除：居所并入历练页（无独立面板）。
 
 // ---------------------------------------------------------------- panels
 class BagScreen {
@@ -918,59 +714,66 @@ class SalvageScreen {
   }
 }
 
+// 设置 = 顶部弹层（不是整页面板）：暗幕 + 居中卡片 + 统一关闭钮。
 class SettingsScreen {
-  readonly g: Grp; private shell: PanelShell;
+  readonly g: Grp;
+  private shade: UiShade; private card: UiSprite;
+  private title: UiLabel; private sub: UiLabel;
   private rows: { l: UiLabel; btn: UiButton }[] = [];
-  private potions: UiLabel; private buy: UiButton;
   private ex: UiButton; private im: UiButton; private help: UiButton; private home: UiButton;
+  private close: UiButton;
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
     this.g = grp(parent, 'settings');
-    this.shell = new PanelShell(this.g.root, skin, fonts, assets);
-    const { spr, ico, lab, btn, hit } = this.g;
-    for (let i = 0; i < 4; i++) {
-      const r1 = new UiSprite(spr, skin.rrSm.frame, { sliced: true, color: '#faf0db' }); r1.place(25, 202 + i * 53, 382, 44);
-      const r2 = new UiSprite(spr, skin.rrSmLine.frame, { sliced: true, color: '#dfb74944' }); r2.place(25, 202 + i * 53, 382, 44);
-      const l = label(lab, fonts, 14, '#423224'); l.place(42, 202 + i * 53 + 22);
-      const b = new UiButton(btn, skin, fonts, `toggle${i}`, { x: 309, y: 202 + i * 53 + 7, w: 84, h: 29 }, { labelParent: lab, hitParent: hit });
+    const { spr, lab, hit } = this.g;
+    this.shade = new UiShade(spr, skin, '#1c120ccc');
+    this.shade.node.active = true;
+    this.card = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#fdf6e4' });
+    this.card.place(26, 168, 380, 456);
+    const edge = new UiSprite(spr, skin.rrLine.frame, { sliced: true, color: '#c8b78277' });
+    edge.place(26, 168, 380, 456);
+    jadePlaque(spr, skin, 96, 182, 240, 46);
+    this.title = label(lab, fonts, 20, IVORY, 'center', true, true); this.title.place(216, 205);
+    this.sub = label(lab, fonts, 10, '#72563d', 'center'); this.sub.place(216, 248);
+    for (let i = 0; i < 5; i++) {
+      const r1 = new UiSprite(spr, skin.rrSm.frame, { sliced: true, color: '#faf0db' }); r1.place(44, 262 + i * 46, 344, 38);
+      const r2 = new UiSprite(spr, skin.rrSmLine.frame, { sliced: true, color: '#dfb74944' }); r2.place(44, 262 + i * 46, 344, 38);
+      const l = label(lab, fonts, 13, '#423224'); l.place(58, 262 + i * 46 + 19);
+      const b = new UiButton(spr, skin, fonts, `toggle${i}`, { x: 286, y: 262 + i * 46 + 5, w: 90, h: 28 }, { labelParent: lab, hitParent: hit });
       this.rows.push({ l, btn: b });
     }
-    const c1 = new UiSprite(spr, skin.rr.frame, { sliced: true, color: '#faf0db' }); c1.place(25, 429, 382, 90);
-    const c2 = new UiSprite(spr, skin.rrLine.frame, { sliced: true, color: '#c8b78255' }); c2.place(25, 429, 382, 90);
-    const ic = new UiIcon(ico, skin, assets, 39); ic.node.setPosition(61, -473); ic.set('potion', 39, '#ffffff', null);
-    text(lab, fonts, 15, '#97501e', 96, 453, '回春丹');
-    this.potions = label(lab, fonts, 15, '#97501e', 'left', true); this.potions.place(150, 453);
-    text(lab, fonts, 10, '#72563d', 96, 478, '恢复48%气血与25体力，五息冷却');
-    this.buy = new UiButton(btn, skin, fonts, 'buyPotion', { x: 264, y: 485, w: 130, h: 27 }, { labelParent: lab, hitParent: hit });
-    this.ex = new UiButton(btn, skin, fonts, 'exportSave', { x: 25, y: 544, w: 183, h: 37 }, { labelParent: lab, hitParent: hit });
-    this.im = new UiButton(btn, skin, fonts, 'importSave', { x: 223, y: 544, w: 184, h: 37 }, { labelParent: lab, hitParent: hit });
-    this.help = new UiButton(btn, skin, fonts, 'gameHelp', { x: 25, y: 603, w: 382, h: 36 }, { labelParent: lab, hitParent: hit });
-    this.home = new UiButton(btn, skin, fonts, 'toHome', { x: 25, y: 660, w: 382, h: 38 }, { labelParent: lab, hitParent: hit });
+    this.ex = new UiButton(spr, skin, fonts, 'exportSave', { x: 44, y: 504, w: 166, h: 34 }, { labelParent: lab, hitParent: hit });
+    this.im = new UiButton(spr, skin, fonts, 'importSave', { x: 222, y: 504, w: 166, h: 34 }, { labelParent: lab, hitParent: hit });
+    this.help = new UiButton(spr, skin, fonts, 'gameHelp', { x: 44, y: 546, w: 344, h: 34 }, { labelParent: lab, hitParent: hit });
+    this.home = new UiButton(spr, skin, fonts, 'toHome', { x: 44, y: 588, w: 344, h: 34 }, { labelParent: lab, hitParent: hit });
+    this.close = new UiButton(spr, skin, fonts, 'closeSettings', { x: 48, y: 184, w: 44, h: 44 }, { labelParent: lab, hitParent: hit });
   }
   update(m: any, ui: any) {
-    this.shell.update(m.shell, ui.contentOffset());
+    this.shade.fit(ui.viewportHeight || 800, ui.topPad || 0);
+    this.title.set(m.title || '剑阁设置');
+    this.sub.set(m.sub || '');
     m.toggles.forEach((t: any, i: number) => {
       const r = this.rows[i];
       r.l.set(t.label);
       r.btn.set({ label: t.on ? '已开启' : '已关闭', kind: t.on ? 'selected' : 'secondary', skin: this.skin });
       (r.btn as any).handler = t.tap;
     });
-    this.potions.set(`· 当前 ${m.potions} 枚`);
-    this.buy.set({ label: '80灵石 / 3枚', kind: 'secondary', skin: this.skin }); (this.buy as any).handler = m.buyTap;
     this.ex.set({ label: '导出存档', kind: 'secondary', skin: this.skin }); (this.ex as any).handler = m.exportTap;
     this.im.set({ label: '导入存档', kind: 'secondary', skin: this.skin }); (this.im as any).handler = m.importTap;
     this.help.set({ label: '操作与成长说明', kind: 'secondary', skin: this.skin }); (this.help as any).handler = m.helpTap;
     this.home.set({ label: '保存并返回标题', kind: 'secondary', skin: this.skin }); (this.home as any).handler = m.homeTap;
+    this.close.set({ label: '‹', kind: 'circle', skin: this.skin }); (this.close as any).handler = m.closeTap;
   }
 }
 
 class HelpScreen {
-  readonly g: Grp; private shell: PanelShell;
+  readonly g: Grp; private shell: PanelShell; private close: UiButton;
   private titles: UiLabel[] = []; private bodies: UiLabel[][] = [];
   private hint1: UiLabel; private hint2: UiLabel;
   constructor(parent: Node, private skin: UiSkin, private fonts: any, ui: any, assets: any) {
     this.g = grp(parent, 'help');
     this.shell = new PanelShell(this.g.root, skin, fonts, assets);
-    const { lab } = this.g;
+    const { spr, lab, hit } = this.g;
+    this.close = new UiButton(spr, skin, fonts, 'closeHelp', { x: 364, y: 30, w: 44, h: 44 }, { labelParent: lab, hitParent: hit });
     for (let i = 0; i < 6; i++) {
       const t = label(lab, fonts, 14, '#97501e', 'left', true); t.place(27, 204);
       const body = [label(lab, fonts, 11, '#72563d'), label(lab, fonts, 11, '#72563d'), label(lab, fonts, 11, '#72563d')];
@@ -993,6 +796,8 @@ class HelpScreen {
       y += 25 + lines.length * 18 + 19;
     });
     this.hint1.set(m.hint1); this.hint2.set(m.hint2);
+    this.close.set({ label: '‹', kind: 'circle', skin: this.skin });
+    (this.close as any).handler = m.shell?.closeTap || m.closeTap;
   }
 }
 
@@ -1168,14 +973,14 @@ export class MenuLayer {
   readonly node: Node;
   enabled = true; // probe toggle: false pins the layer hidden for legacy captures
   private ui: any; private skin: UiSkin; private fonts: any; private assets: any;
-  private backdrop: Backdrop; private home: HomeScreen; private camp: CampScreen; private nav: NavBar;
+  private backdrop: Backdrop; private home: HomeScreen; private adventure: AdventureScreen; private nav: NavBar;
   private paper: UiSprite; private previousPage: string | null = null;
   private bag: BagScreen; private vault: VaultScreen; private lootFilter: LootFilterScreen;
   private salvage: SalvageScreen; private settings: SettingsScreen; private help: HelpScreen;
   private farmResult: FarmResultScreen; private detail: DetailScreen;
-  private map: MapScreen; private story: StoryScreen; private farming: FarmingScreen;
+  private story: StoryScreen;
   private forge: ForgeScreen; private cultivation: CultivationScreen;
-  private growth: GrowthScreen; private progression: ProgressionScreen;
+  private pets: PetsScreen;
   private gearGuide: GearGuideScreen;
   private confirm: ConfirmDialog; private notices: NoticeStack;
   constructor(parent: Node, assets: any, fonts: { sans: Font | null; serif: Font | null },
@@ -1187,7 +992,7 @@ export class MenuLayer {
     this.paper = new UiSprite(this.node, skin.solid.frame, { color: '#f5ebd6' });
     this.backdrop = new Backdrop(this.node, skin, assets, textures);
     this.home = new HomeScreen(this.node, skin, fonts, ui, assets);
-    this.camp = new CampScreen(this.node, skin, fonts, ui, assets);
+    this.adventure = new AdventureScreen(this.node, skin, fonts, ui, assets);
     this.bag = new BagScreen(this.node, skin, fonts, ui, assets);
     this.vault = new VaultScreen(this.node, skin, fonts, ui, assets);
     this.lootFilter = new LootFilterScreen(this.node, skin, fonts, ui, assets);
@@ -1195,13 +1000,10 @@ export class MenuLayer {
     this.settings = new SettingsScreen(this.node, skin, fonts, ui, assets);
     this.help = new HelpScreen(this.node, skin, fonts, ui, assets);
     this.farmResult = new FarmResultScreen(this.node, skin, fonts, ui, assets);
-    this.map = new MapScreen(this.node, skin, fonts, ui, assets);
     this.story = new StoryScreen(this.node, skin, fonts, ui, assets);
-    this.farming = new FarmingScreen(this.node, skin, fonts, ui, assets);
     this.forge = new ForgeScreen(this.node, skin, fonts, ui, assets);
     this.cultivation = new CultivationScreen(this.node, skin, fonts, ui, assets);
-    this.growth = new GrowthScreen(this.node, skin, fonts, ui, assets);
-    this.progression = new ProgressionScreen(this.node, skin, fonts, ui, assets);
+    this.pets = new PetsScreen(this.node, skin, fonts, ui, assets);
     this.gearGuide = new GearGuideScreen(this.node, skin, fonts, ui, assets);
     this.notices = new NoticeStack(this.node, skin, fonts);
     this.nav = new NavBar(this.node, skin, fonts, ui, assets);
@@ -1212,21 +1014,20 @@ export class MenuLayer {
     if (!this.enabled) { this.node.active = false; return; }
     const g = this.ui.game, ui = this.ui;
     const panel = ui.panel;
-    const homeMode = g.mode === 'home' && !panel;
-    const campMode = g.mode === 'playing' && !!g.inCamp && !panel;
-    this.node.active = homeMode || campMode || !!panel || !!ui.itemId;
+    const homeMode = (g.mode === 'home' || (g.mode === 'playing' && !!g.inCamp)) && !panel;
+    const landingMode = g.mode === 'home' && !panel && !g.profile;
+    this.node.active = homeMode || !!panel || !!ui.itemId;
     if (!this.node.active) { this.previousPage = null; return; }
     const off = ui.topPad || 0, vh = ui.viewportHeight || 800;
     this.node.setPosition(0, -off, 0);
-    this.paper.node.active = homeMode || campMode || !!panel;
+    this.paper.node.active = homeMode || !!panel;
     this.paper.place(0, -off - 24, W, vh + 48);
     const t = g.visualTime || 0;
     this.backdrop.update(vh, off, t, this.assets.sunriseCamp);
-    this.backdrop.node.active = homeMode;
-    this.home.g.root.active = homeMode;
-    if (homeMode) this.home.update(M.homeModel(g, ui), ui, this.backdrop.platform, t);
-    this.camp.g.root.active = campMode;
-    if (campMode) this.camp.update(M.campModel(g, ui), vh, off, ui.bottomPad || 0);
+    this.backdrop.node.active = landingMode;
+    this.home.g.root.active = landingMode;
+    if (landingMode) this.home.update(M.homeModel(g, ui), ui, this.backdrop.platform, t);
+    this.adventure.g.root.active = homeMode && !landingMode;
     this.bag.g.root.active = panel === 'bag';
     this.vault.g.root.active = panel === 'vault';
     this.lootFilter.g.root.active = panel === 'lootFilter';
@@ -1242,23 +1043,18 @@ export class MenuLayer {
     if (this.help.g.root.active) this.help.update(M.helpModel(g, ui), ui);
     if (panel === 'farmingResult') this.farmResult.update(M.farmingResultModel(g, ui), ui);
     const shell = (m: any) => { if (m) m.shell = M.shellModel(g, ui, m.title, m.sub); return m; };
-    this.map.g.root.active = panel === 'map';
+    if (this.adventure.g.root.active) this.adventure.update(shell(M2.adventureModel(g, ui)), ui);
     this.story.g.root.active = panel === 'story';
-    this.farming.g.root.active = panel === 'farming';
     this.forge.g.root.active = panel === 'forge';
     this.cultivation.g.root.active = panel === 'cultivation';
-    this.growth.g.root.active = panel === 'growth';
-    this.progression.g.root.active = panel === 'progression';
+    this.pets.g.root.active = panel === 'pets';
     this.gearGuide.g.root.active = panel === 'gearGuide';
-    if (this.map.g.root.active) this.map.update(shell(M2.mapModel(g, ui)), ui);
     if (this.story.g.root.active) this.story.update(shell(M2.storyModel(g, ui)), ui);
-    if (this.farming.g.root.active) this.farming.update(shell(M2.farmingModel(g, ui)), ui);
     if (this.forge.g.root.active) this.forge.update(shell(M2.forgeModel(g, ui)), ui);
     if (this.cultivation.g.root.active) this.cultivation.update(shell(M2.cultivationModel(g, ui)), ui);
-    if (this.growth.g.root.active) this.growth.update(shell(M2.growthModel(g, ui)), ui);
-    if (this.progression.g.root.active) this.progression.update(shell(M2.progressionModel(g, ui)), ui);
+    if (this.pets.g.root.active) this.pets.update(shell(M2.petsModel(g, ui)), ui);
     if (this.gearGuide.g.root.active) this.gearGuide.update(shell(M2.gearGuideModel(g, ui)), ui);
-    const page = homeMode ? 'home' : campMode ? 'camp' : panel;
+    const page = landingMode ? 'home' : homeMode ? 'adventure' : panel;
     if (page && page !== this.previousPage) {
       const root = this.node.children.find(n => n.active && n.name === page);
       if (root) {
@@ -1291,6 +1087,5 @@ export class MenuLayer {
 // the legacy View (TEMP, removed in F).
 export const NATIVE_PANELS = new Set([
   'bag', 'vault', 'salvage', 'lootFilter', 'settings', 'help', 'farmingResult',
-  'map', 'story', 'farming', 'forge', 'cultivation', 'growth', 'progression',
-  'gearGuide',
+  'story', 'forge', 'cultivation', 'pets', 'gearGuide',
 ]);

@@ -1,28 +1,27 @@
 // Battle HUD view-models: pure data + actions, ported from battle-view.js,
 // render.js (result/paused/dialog/notices) and trials-view.js. No painter /
 // canvas vocabulary — widgets consume these plain objects.
-import { REALMS, W } from "../../../../../../src/content.js";
+import { REALMS } from "../../../../../../src/content.js";
 import { SLOTS, SLOT_NAMES, QUALITY } from "../../../../../../src/equipment.js";
-import { range, clamp } from "../../../../../../src/world.js";
+import { clamp } from "../../../../../../src/world.js";
+import { stageStars, starFlags as computeStarFlags, STAR_FAST_SECONDS } from "../../../../../../src/stars.js";
 import { storyReady } from "../../../../../../src/story.js";
 import { recoveryOptions } from "../../../../../../src/recovery.js";
 import { isUnderpowered, recommendedPower } from "../../../../../../src/combat-balance.js";
-import { trialError, trialRewards, challengeName } from "../../../../../../src/trials.js";
+import { challengeName } from "../../../../../../src/trials.js";
+import * as progApi from "../../../../../../src/progression.js";
 import { upgradeActive } from "../../../../../../src/upgrade-effects.js";
 import { STAGES } from "../../../../../../src/content.js";
-import { project } from "../../../../../../src/space.js";
 import { boonInfo } from "../../../../../../src/boons.js";
 import { BURST_MAX, BURST_DURATION } from "../../../../../../src/burst.js";
 import { battleDockY as dockY } from "./layout.js";
+import { UI_COLORS } from "./palette.js";
 
 export const C = {
-  ink: "#423224", muted: "#72563d", jade: "#69507b", gold: "#97501e",
-  panel: "#faf0dbf2", line: "#b58b553b", red: "#c84b27",
+  ink: UI_COLORS.ink, muted: UI_COLORS.muted, plum: UI_COLORS.plum, gold: UI_COLORS.gold,
+  panel: UI_COLORS.panel, line: UI_COLORS.line, red: UI_COLORS.red,
 };
 export { dockY };
-export const gearY = (v) => dockY(v) - 292;
-export const moreY = (v) => dockY(v) - 362;
-export const skillsY = (v) => dockY(v) - 159;
 export const bossCastY = 236, bossCastHeight = 33;
 export const guardNameplateMinY = bossCastY + bossCastHeight + 7;
 export const guardNameplateHeight = 21;
@@ -57,17 +56,58 @@ export function hudModel(g) {
     heroCell: Math.floor(g.cls.hero / 4),
   };
 }
+// Short-run timeline (contract: g.mission.phase / g.objective().phase).
+export const RUN_LIMIT = 90;
+export const PHASES = [
+  { id: "vanguard", label: "前锋", start: 0 },
+  { id: "elite", label: "精英", start: 25 },
+  { id: "finale", label: "收尾", start: 60 },
+];
+export const timerWarnSeconds = 15;
+export const clockText = (sec) => {
+  const s = Math.max(0, Math.ceil(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+const finite = (v) => typeof v === "number" && Number.isFinite(v);
+// Timer + goal progress + phase. Tolerates an engine that has not yet
+// shipped clock/limit/phase: the timer is simply omitted.
 export function objectiveModel(g, ui) {
-  const o = g.objective();
-  const m = {
-    title: o.title,
-    lines: wrapTokens(o.detail.match(objectiveToken) || [], 238, 13),
-    navLabel: g.mission.finished ? "捷报" : null,
-    navAction: g.mission.finished ? () => guideBattle(g, ui) : null,
-    questAction: () => ui.open(g.inCamp ? "map" : "story"),
-  };
+  const o = g.objective() || {};
+  const mission = g.mission || {};
+  const finished = !!mission.finished;
+  const limit = finite(mission.limit) ? mission.limit : RUN_LIMIT;
+  const elapsed = finite(mission.clock) ? mission.clock : null;
+  const timeLeft = finite(o.timeLeft) ? o.timeLeft : elapsed !== null ? Math.max(0, limit - elapsed) : null;
+  const hold = g.stage?.type === "hold";
   const boss = g.enemies.find((e) => e.boss && e.hp > 0);
-  const escort = o.escort && !g.mission.finished ? o.escort : null;
+  const m = {
+    title: o.title || "",
+    lines: wrapTokens(String(o.detail || "").match(objectiveToken) || [], 238, 13).slice(0, 1),
+    ratio: clamp(finite(o.ratio) ? o.ratio : 0, 0, 1),
+    progressColor: hold ? "#4f8f6a" : boss ? "#c8573c" : "#c48a2c",
+    navLabel: finished ? "捷报" : null,
+    navAction: finished ? () => guideBattle(g, ui) : null,
+    questAction: () => ui.open("story"),
+    timer: null,
+    phase: null,
+  };
+  const farm = mission.farm || g.farmRun || mission.challenge || g.inCamp;
+  if (timeLeft !== null && !farm) {
+    const used = clamp(limit - timeLeft, 0, limit);
+    const phaseId = o.phase || mission.phase || [...PHASES].reverse().find((p) => used >= p.start).id;
+    const index = Math.max(0, PHASES.findIndex((p) => p.id === phaseId));
+    const warn = !finished && !hold && timeLeft <= timerWarnSeconds;
+    m.timer = {
+      text: clockText(timeLeft), left: timeLeft, limit,
+      ratio: clamp(timeLeft / limit, 0, 1),
+      warn, color: warn ? "#d4472b" : hold ? "#4f8f6a" : "#b07a2a",
+      marks: PHASES.slice(1).map((p) => 1 - p.start / limit),
+    };
+    m.phase = {
+      id: PHASES[index].id, index,
+      label: boss || g.stage?.type === "boss" ? (index === 2 ? "首领" : PHASES[index].label) : PHASES[index].label,
+    };
+  }
   if (boss) {
     const guarding = o.guards?.length || g.enemies.filter((e) => e.hp > 0 && e.guardFor === boss.id).length;
     const cast = [...g.hazards, ...g.projectiles].reduce((next, a) =>
@@ -76,133 +116,44 @@ export function objectiveModel(g, ui) {
       guarding, text: guarding ? `护阵未破 · 先斩护阵使 ${guarding} 名` : g.region.boss,
       ratio: boss.hp / boss.maxHP,
       barColor: guarding ? "#ffe3a0" : "#e5a29a",
-      cast: cast && !ui.battleMoreOpen && !ui.battleGearOpen
+      cast: cast
         ? { warning: `首领蓄势 · ${cast.warning}`, ratio: 1 - cast.delay / cast.originalDelay } : null,
-    };
-  } else if (escort) {
-    const es = escort;
-    const tone = es.stopped ? "#ffad8a" : es.attackers.length ? "#ff8e80" : "#9cecca";
-    m.escort = {
-      text: `全程 ${es.pct}% · 余${es.remainingSteps}步`,
-      tag: es.stopped ? "离舟停航" : es.attackers.length ? `受攻×${es.attackers.length}` : "护航前行",
-      tone, ratio: es.ratio,
-      segments: Math.max(1, (g.world.layout.route || []).length),
-    };
-  }
-  // Waypoint arrow + step/guard labels.
-  const waypoint = o.waypoint || o.target;
-  const guard = waypoint?.guardFor && waypoint.guardFor === boss?.id;
-  const h = ui.viewportHeight || 800;
-  if (waypoint && range(waypoint, g.player) > 120 && (!boss || guard)) {
-    const target = project(waypoint.x, waypoint.y, 0, g.camera);
-    const hero = project(g.player.x, g.player.y, 0, g.camera);
-    const a = Math.atan2(target.y - hero.y, target.x - hero.x);
-    const x = clamp(target.x, guard ? 34 : 28, guard ? 398 : 404);
-    const y = clamp(target.y, guard ? guardNameplateMinY + guardNameplateHeight + 12 : 210, h - 205);
-    const warn = o.escort && (o.escort.stopped || o.escort.attackers.length);
-    const steps = Math.ceil(range(waypoint, g.player) / 40);
-    const boatOnScreen = o.escort && target.x >= -8 && target.x <= W + 8 && target.y >= 0 && target.y <= h;
-    m.waypoint = {
-      x, y, angle: a, guard,
-      color: o.escort?.stopped ? "#ffad8a" : o.escort?.attackers.length ? "#ff8e80" : C.gold,
-      label: boatOnScreen ? "" : warn ? `${o.escort.stopped ? "灵舟停" : "灵舟受攻"} · ${steps}步` : `${guard ? "护阵使 · " : ""}${steps}步`,
     };
   }
   return m;
 }
+// Enemies spawn at the arena edge and come to the hero; there is no target
+// to walk to. Only the finished-run banner routes anywhere.
 export function guideBattle(g, ui) {
   if (g.mission.finished) { g.mode = "victory"; return; }
-  if (g.inCamp) { ui.open(storyReady(g.profile) ? "story" : "map"); return; }
-  const o = g.objective(), target = o.waypoint || o.target;
-  if (target) { g.moveTo(target.x, target.y); return; }
+  if (g.inCamp) { ui.close(); return; }
   if (g.mission.farm && !g.farmRun) { ui.open("bag"); return; }
   g.notify(g.mission.challenge ? "守住此处，等待下一波来敌"
-    : g.stage.type === "survive" ? "守住此处，直到历练计时结束" : "暂未发现目标，留意下一批来敌");
+    : g.stage.type === "hold" ? "守住此处，直到历练计时结束" : "妖灵正从四方涌来，迎敌即可");
 }
+// 战斗底部只有三枚法诀按钮 + 无双（独立挂件）+ 暂停（独立按钮）。
+// 法宝主动技与回春丹已随 P2 移除；autoSkills 开关并入设置弹层。
 export function dockModel(g, ui) {
   const p = g.profile;
   return {
-    y: dockY(ui), gearActive: ui.battleGearOpen, skillsActive: ui.battleSkillsOpen, moreActive: ui.battleMoreOpen,
-    autoSkills: p.settings.autoSkills,
-    potions: p.potions, potionEnabled: !(!g.active || g.potionCooldown > 0),
-    gearUpgrade: ui.hasUpgrade("bag"), moreUpgrade: ui.hasUpgrade("more"),
-    onGear: () => ui.toggleDrawer("gear"),
-    onSkills: () => ui.toggleDrawer("skills"),
-    onMore: () => ui.toggleDrawer("more"),
-    onPotion: () => g.usePotion(),
-  };
-}
-export function gearDrawerModel(g, ui) {
-  const p = g.profile, y = gearY(ui);
-  const recent = p.inventory.filter((a) => !Object.values(p.equipped).includes(a.uid)).slice(-6).reverse();
-  return {
-    y,
-    slots: SLOTS.map((slot, i) => {
-      const item = p.inventory.find((a) => a.uid === p.equipped[slot]);
-      return { slot, name: SLOT_NAMES[slot], item,
-        x: 30 + i * 62, y: y + 74,
-        upgrade: item && ui.hasUpgrade("gearItem", item.uid),
-        tap: () => { ui.open("bag"); if (item) ui.itemId = item.uid; } };
-    }),
-    recent: recent.map((item, i) => ({
-      item, x: 30 + i * 62, y: y + 160,
-      upgrade: item && ui.hasUpgrade("bagItem", item.uid),
-      tap: () => { ui.open("bag"); if (item) ui.itemId = item.uid; },
-    })).concat(Array.from({ length: Math.max(0, 6 - recent.length) },
-      (_, i) => ({ item: null, x: 30 + (recent.length + i) * 62, y: y + 160, tap: () => {} }))),
-    equipBestUpgrade: ui.hasUpgrade("equipBest"), bagUpgrade: ui.hasUpgrade("bag"),
-    onEquipBest: () => g.equipBest(), onBag: () => ui.open("bag"),
-    onClose: () => ui.closeBattleDrawer(),
-  };
-}
-export function skillsModel(g, ui) {
-  const p = g.profile, y = skillsY(ui);
-  return {
-    y, auto: p.settings.autoSkills,
-    onAuto: () => { p.settings.autoSkills = true; g.saveNow(); },
-    onManual: () => { p.settings.autoSkills = false; g.saveNow(); },
-    onClose: () => { ui.battleSkillsOpen = false; },
+    y: dockY(ui),
+    auto: !!p.settings.autoSkills,
     skills: g.cls.skills.slice(0, 3).map((sk, i) => {
-      const lv = p.skillLevels[g.profile.classId][i];
+      const lv = p.skillLevels[p.classId][i];
       const cd = g.cooldowns[i];
-      return { id: `skill${i}`, name: sk.name, icon: sk.icon,
-        x: 58 + i * 96, y: y + 85, r: 23,
+      return {
+        id: `dock${i}`, name: sk.name, icon: sk.icon,
         cooldown: cd, frac: cd > 0 ? Math.min(1, cd / sk.cd) : 0,
         cdText: cd > 0 ? cd.toFixed(cd < 10 ? 1 : 0) : "",
         locked: !lv, small: lv ? "" : "未领悟",
         tier: lv ? Math.min(5, lv) : -1, color: g.cls.color,
-        tap: () => g.cast(i) };
-    }).concat([{
-      id: "artifact", name: "法宝", icon: "charm",
-      x: 352, y: y + 85, r: 23,
-      cooldown: g.artifactCooldown, frac: g.artifactCooldown > 0 ? Math.min(1, g.artifactCooldown / 24) : 0,
-      cdText: g.artifactCooldown > 0 ? g.artifactCooldown.toFixed(g.artifactCooldown < 10 ? 1 : 0) : "",
-      locked: !p.growth.artifact, small: p.growth.artifact ? "" : "未装备",
-      tier: 2, color: g.cls.color, tap: () => g.castArtifact(),
-    }]),
-  };
-}
-export const MORE_ENTRIES = [
-  ["bag", "行囊", "robe"], ["cultivation", "修行", "mind"], ["forge", "工坊", "forge"],
-  ["growth", "养成阁", "pet"], ["progression", "进阶阁", "flight"], ["story", "主线", "story"],
-  ["farming", "挂机", "coins"], ["map", "秘境", "map"], ["settings", "设置", "charm"],
-];
-export function moreModel(g, ui) {
-  const p = g.profile, y = moreY(ui);
-  return {
-    y, coins: p.coins, ore: p.ore, cultivation: p.cultivation,
-    entries: MORE_ENTRIES.map(([id, name, icon], i) => ({
-      id, name, icon, x: 29 + i % 3 * 128, y: y + 81 + Math.floor(i / 3) * 64,
-      upgrade: ui.hasUpgrade(id === "forge" ? "workshop" : id),
-      tap: () => ui.open(id),
-    })),
-    onClose: () => ui.closeBattleDrawer(),
-    onRecall: () => ui.confirm("返回宗门", "已拾取物品保留，当前历练需要重试。",
-      () => { if (!g.returnCamp()) ui.open("bag"); else ui.close(); }),
+        tap: () => g.cast(i),
+      };
+    }),
   };
 }
 export function quickEquipModel(g, ui) {
-  if (!g.active || g.inCamp || ui.battleGearOpen || ui.battleMoreOpen || ui.battleSkillsOpen) return null;
+  if (!g.active || g.inCamp) return null;
   const offer = g.quickEquipOffer();
   if (!offer) return null;
   const { item, gain } = offer;
@@ -215,16 +166,8 @@ export function quickEquipModel(g, ui) {
     label: `装备 +${gain}`, tap: () => g.quickEquip(item.uid),
   };
 }
-export function interactModel() {
-  return null;
-}
-export function pickupModel(g, ui) {
-  if (g.profile.settings.pickup || ui.battleGearOpen || ui.battleMoreOpen) return null;
-  if (!g.drops.some((d) => range(d, g.player) < 100)) return null;
-  return { y: (ui.viewportHeight || 800) - 180, tap: () => g.collectNearby() };
-}
 export function movementHintModel(g, ui) {
-  return !g.inCamp && g.active && !g.profile.movementHintSeen && !ui.battleGearOpen && !ui.battleMoreOpen && !ui.battleSkillsOpen
+  return !g.inCamp && g.active && !g.profile.movementHintSeen
     ? { y: (ui.viewportHeight || 800) - 202 } : null;
 }
 export function noticesModel(g, ui) {
@@ -248,12 +191,12 @@ export function dialogModel(g, ui) {
     title: d.title, lines,
     onYes: () => {
       ui.dialog = null;
-      g.uiPaused = !!(ui.panel || ui.itemId || ui.battleMoreOpen || ui.battleGearOpen);
+      g.uiPaused = !!(ui.panel || ui.itemId);
       d.action();
     },
     onNo: () => {
       ui.dialog = null;
-      g.uiPaused = !!(ui.panel || ui.itemId || ui.battleMoreOpen || ui.battleGearOpen);
+      g.uiPaused = !!(ui.panel || ui.itemId);
     },
   };
 }
@@ -264,47 +207,129 @@ export function pausedModel(g, ui) {
     onHome: () => g.home(),
   };
 }
+// Star rows shown on the victory card, in starFlags order.
+export function starConditions(stage) {
+  return ["通关", stage?.type === "hold" ? "气血过半" : `${STAR_FAST_SECONDS}秒内`, "未倒下"];
+}
+function runStars(g) {
+  const m = g.mission || {};
+  let flags = Array.isArray(m.starFlags) && m.starFlags.length === 3 ? m.starFlags.map(Boolean) : null;
+  if (!flags) flags = computeStarFlags({
+    type: g.stage?.type, clock: m.clock ?? m.time ?? 0,
+    hpRatio: g.stats?.hp ? g.player.hp / g.stats.hp : 1, downed: !!m.downed, won: true,
+  });
+  const stars = Number.isFinite(m.stars) && m.stars > 0 ? Math.min(3, m.stars) : flags.filter(Boolean).length;
+  return { flags, stars };
+}
+const short = (name, n = 7) => (name.length > n ? name.slice(0, n - 1) + "…" : name);
+// Run loot summary (contract g.mission.loot). Missing -> null and the card
+// falls back to the stage's fixed reward lines.
+export function lootModel(loot) {
+  if (!loot || typeof loot !== "object") return null;
+  const items = Array.isArray(loot.items) ? loot.items : [];
+  const parts = [];
+  if (loot.coins) parts.push(`灵石 +${loot.coins}`);
+  if (loot.ore) parts.push(`玄铁 +${loot.ore}`);
+  if (loot.cultivation) parts.push(`修为 +${loot.cultivation}`);
+  const salvage = loot.salvaged && (loot.salvaged.coins || loot.salvaged.ore)
+    ? `行囊已满 · 自动分解得灵石 ${loot.salvaged.coins || 0} · 玄铁 ${loot.salvaged.ore || 0}` : "";
+  return {
+    text: parts.join("   ") || "本局未获材料",
+    items: items.slice(0, 4).map((i) => ({
+      name: short(String(i.name || "灵器")), tier: i.tier ?? 0, slot: i.slot || "weapon",
+      color: QUALITY[i.tier]?.color || "#6a523b",
+    })),
+    more: Math.max(0, items.length - 4),
+    count: items.length,
+    salvage,
+    kept: loot.kept ?? 1,
+  };
+}
+// "Best single step": the recovery option with the largest power gain.
+const RECOVERY = [
+  ["forge", "淬火", "需材料或可淬火装备", ({ cost }) => `灵石 ${cost.coins} · 玄铁 ${cost.ore}`],
+  ["merge", "合成", "需材料或可升阶配方", ({ cost }) => `灵石 ${cost} · 成品自动穿戴`],
+  ["breakthrough", "突破", "需修为、灵石与核心",
+    ({ cost }) => `灵石 ${cost.coins} · 修为 ${cost.cultivation}${cost.essence ? ` · 核心 ${cost.essence}` : ""}`],
+  ["equip", "穿戴", "暂无更优装备", () => "无消耗 · 保留套系"],
+];
+export function bestStepModel(options, actions) {
+  let best = null;
+  for (const a of actions) if (!a.disabled && (!best || a.gain > best.gain)) best = a;
+  if (!best) return { id: "bestStep", label: "暂无可立即提升的一步", detail: "多刷几局攒材料，或回修行提升法诀",
+    disabled: true, tap: () => {} };
+  return { id: "bestStep", action: best.action, gain: best.gain,
+    label: `收益最高的一步 · ${best.name} · 武力 +${best.gain}`, detail: best.detail,
+    disabled: false, tap: best.tap };
+}
 export function resultModel(g, ui) {
   if (g.mission?.challenge) return { trial: trialResultModel(g, ui) };
-  const p = g.profile, won = g.mode === "victory";
+  const p = g.profile, won = g.mode === "victory" && !g.mission?.failed;
+  const mission = g.mission || {};
   const m = { won, region: `${g.region.name} · ${g.stage.name}` };
+  const used = mission.clock ?? mission.time ?? 0;
+  const loot = lootModel(mission.loot);
+  m.lootSummary = loot;
   if (won) {
-    const first = g.mission.firstClear ?? !p.completed.includes(g.stageId);
+    const first = mission.firstClear ?? !p.completed.includes(g.stageId);
+    const { flags, stars } = runStars(g);
+    const best = stageStars(p, g.stageId);
     Object.assign(m, {
-      time: `历时 ${Math.floor(g.mission.time / 60)}分${Math.floor(g.mission.time % 60)}息 · 斩妖 ${g.mission.kills}`,
-      reward: `${first ? "首次通关奖励" : "重游奖励"}${g.mission.claimed ? "（已领取）" : ""}`,
+      stars, starFlags: flags, starLabels: starConditions(g.stage),
+      bestStars: Math.max(best, stars), newBest: stars > best,
+      time: `用时 ${Math.floor(used)}秒 · 斩妖 ${mission.kills}`,
+      reward: `${first ? "首次通关奖励" : "重游奖励"}${mission.claimed ? "已入行囊" : ""}`,
       loot: `灵石 +${Math.round(g.stage.coins * (first ? 1 : 0.45))}   玄铁 +${Math.round(g.stage.ore * (first ? 1 : 0.5))}`,
       xp: `修为 +${Math.round(g.stage.xp * (first ? 1 : 0.5))}${first ? " · 保底品质灵器" : ""}`,
       bonus: first && (g.stage.type === "boss" || g.stageId === 0)
         ? (g.stageId === 0 ? "首通核心 ×1 · 破境不必等到首领" : "另获灵脉核心 ×2 · 赤霞晶 ×1") : "",
-      nextLabel: g.stageId === 47 ? "领取奖励 · 重游归墟" : "领取奖励 · 前往下一境",
+      nextLabel: g.stageId === 47 ? "重游归墟" : "前往下一关",
       onNext: () => {
         const target = STAGES[Math.min(47, g.stageId + 1)];
         ui.confirmEntry(target, () => { if (g.nextStage()) ui.close(); }, target.id === g.stageId);
       },
-      onLoot: () => { g.claimVictory(); g.mode = "playing"; ui.close(); },
+      againLabel: stars < 3 ? "再战冲三星" : "再战此关",
+      // completeMission already claims; claimVictory() is a no-op guard for older engines.
+      onAgain: () => { if (!mission.claimed) g.claimVictory(); if (g.enter(g.stageId)) ui.close(); },
       onCamp: () => { g.returnCamp(); ui.close(); },
     });
   } else {
-    const keepsCaches = g.keepsCacheProgress(g.stageId);
+    const reason = mission.failReason || (g.player.hp <= 0 ? "downed" : mission.failed ? "timeout" : "downed");
     const options = ui.recovery ??= recoveryOptions(p, g.stats.power);
+    const actions = RECOVERY.map(([action, name, unavailable, detail], i) => {
+      const o = options[action] || { gain: 0 };
+      const gain = o.gain || 0;
+      const blocked = action === "breakthrough" && p.realm >= REALMS.length - 1;
+      return {
+        id: `recover${action}`, action, name, gain,
+        label: gain > 0 ? `${name} · 武力 +${gain}` : name,
+        detail: gain > 0 && !blocked ? detail(o) : blocked ? "已至渡劫" : unavailable,
+        disabled: gain <= 0 || blocked, upgrade: gain > 0 && !blocked,
+        tap: () => {
+          if (action === "forge") g.transact("forge", options.forge.uid);
+          else if (action === "merge") g.transact("mergeAndEquip", options.merge.uids);
+          else if (action === "breakthrough") g.transact("breakthrough");
+          else g.equipBest();
+          ui.recovery = null;
+        },
+      };
+    });
+    const bestStep = bestStepModel(options, actions);
     Object.assign(m, {
-      keepsCaches,
-      powerNote: `当前武力 ${g.stats.power} · 此境建议 ${recommendedPower(g.stage)}`,
+      failReason: reason,
+      title: reason === "timeout" ? "时限已到" : "气血耗尽",
+      reasonText: reason === "timeout"
+        ? `${Math.round(mission.limit ?? RUN_LIMIT)}秒内未完成目标 · 斩妖 ${mission.kills ?? 0}`
+        : `坚持 ${Math.floor(used)}秒后倒下 · 斩妖 ${mission.kills ?? 0}`,
+      keptText: loot
+        ? `已获掉落保留${(loot.kept ?? 0.5) < 1 ? "一半" : "全部"} · ${loot.text}`
+        : "已获掉落保留一半 · 不扣任何材料",
+      powerNote: `当前武力 ${g.stats.power} · 此关建议 ${recommendedPower(g.stage)}`,
       under: isUnderpowered(g.stats.power, g.stage, p.completed.includes(g.stageId)),
-      actions: [
-        ["forge", "淬火", "需材料或可淬火装备", ({ cost }) => `灵石 ${cost.coins} · 玄铁 ${cost.ore}`, () => g.transact("forge", options.forge.uid)],
-        ["merge", "合成", "需材料或可升阶配方", ({ cost }) => `灵石 ${cost} · 成品自动穿戴`, () => g.transact("mergeAndEquip", options.merge.uids)],
-        ["breakthrough", "突破", p.realm >= REALMS.length - 1 ? "已至渡劫" : "需修为、灵石与核心",
-          ({ cost }) => `灵石 ${cost.coins} · 修为 ${cost.cultivation} · 核心 ${cost.essence}`, () => g.transact("breakthrough")],
-        ["equip", "穿戴", "暂无更优装备", () => "无消耗 · 保留套系", () => g.equipBest()],
-      ].map(([action, label, unavailable, detail, apply], i) => ({
-        id: `recover${action}`, x: 51 + (i % 2) * 170, y: 366 + Math.floor(i / 2) * 55,
-        label: options[action].gain > 0 ? `${label} · 武力 +${options[action].gain}` : label,
-        detail: options[action].gain > 0 ? detail(options[action]) : unavailable,
-        disabled: options[action].gain <= 0, upgrade: options[action].gain > 0,
-        tap: () => { apply(); ui.recovery = null; },
-      })),
+      bestStep,
+      actions,
+      // The other gainful options, shown as a compact row under the best step.
+      alternatives: actions.filter((a) => !a.disabled && a.action !== bestStep.action).slice(0, 3),
       onRetry: () => {
         const enter = () => { if (g.enter(g.stageId)) ui.close(); };
         if (p.completed.includes(g.stageId)) ui.confirmRetry(g.stage, enter); else enter();
@@ -315,21 +340,25 @@ export function resultModel(g, ui) {
   }
   return m;
 }
-const TRIAL_LABELS = { feathers: "岚羽", ink: "识篆墨", setDust: "纹铸石", washSand: "洗炼砂", tokens: "络息露", cultivation: "修为", ore: "玄铁" };
+const TRIAL_LABELS = { cultivation: "修为", ore: "玄铁", coins: "灵石", gems: "灵晶", petFood: "灵饵", petSigils: "灵契碎片", eggs: "灵卵", gear: "装备" };
+const towerFloorRewards = progApi.towerFloorRewards || null;
 export function trialResultModel(g, ui) {
   const c = g.mission.challenge, won = g.mode === "victory";
   const id = won && c.kind === "tower" && c.id < 30 ? Math.min(30, c.id + 1) : c.id;
+  const rw = c.kind === "tower" && towerFloorRewards ? towerFloorRewards(c.id, g.profile) : null;
+  const rewardText = (raw) => raw
+    ? Object.entries(raw).map(([k, n]) => (k === "gems" ? `灵晶 ×${Object.values(n || {}).reduce((a, b) => a + b, 0)}` : `${TRIAL_LABELS[k] || k}${typeof n === "number" ? ` +${n}` : n ? " 一件" : ""}`)).join(" · ")
+    : "";
   return {
     won, name: challengeName(c),
     stat: `三波试炼 · ${Math.floor(g.mission.time)}息 · 斩妖${g.mission.kills}`,
     note: wrapTokens((won
-      ? c.rewarded ? `材料已领取：${Object.entries(trialRewards(c)).map(([k, n]) => `${TRIAL_LABELS[k]}${n}`).join(" · ")}`
-        : g.mission.claimed ? "重修不重复发材料，已过层数与先前奖励保留。" : "日期变更，本次材料未领取，可归宗后重新挑战。"
-      : "本次未完成，不扣日常领取次数。已用回春丹不退，整装后可重试。").split(""), 336, 13),
+      ? c.rewarded ? `材料已领取：${rewardText(rw) || "见塔层清单"}`
+        : g.mission.claimed ? "重修不重复发材料，已过层数与先前奖励保留。" : "材料未领取，可归宗后重新挑战。"
+      : "本次未完成，整装后可重试。").split(""), 336, 13),
     againLabel: won && c.kind === "tower" && c.id < 30 ? "前往下一层" : "再战此层",
-    againDisabled: won && c.kind === "daily",
     onAgain: () => { if (g.beginTrial(c.kind, id).ok) ui.close(); },
-    onBook: () => { ui.lateTab = "trials"; ui.trialTab = c.kind === "tower" ? "tower" : "daily"; ui.open("progression"); },
+    onBook: () => { ui.adventureTab = "tower"; ui.close(); },
     onCamp: () => { if (g.returnCamp()) ui.close(); else ui.open("bag"); },
   };
 }
@@ -394,6 +423,16 @@ export function boonModel(g, ui) {
     }),
   };
 }
+// Boss name banner: 2 s before the boss arrives (contract mission.bossIntro).
+export const BOSS_INTRO_SECONDS = 2;
+export function bossIntroModel(g) {
+  const b = g.mission?.bossIntro, clock = g.mission?.clock;
+  if (!b || g.mode !== "playing" || typeof clock !== "number") return null;
+  const age = clock - (b.at ?? clock);
+  if (age < 0 || age > BOSS_INTRO_SECONDS + 0.4) return null;
+  return { name: b.name || g.region?.boss || "", sub: "首领将至",
+    alpha: Math.max(0, Math.min(1, age / 0.25, (BOSS_INTRO_SECONDS + 0.4 - age) / 0.4)) };
+}
 export function fusionBannerModel(g) {
   const b = g.fusionBanner;
   if (!b || b.life <= 0) return null;
@@ -408,10 +447,7 @@ export function unleashModel(g, ui) {
     g.inCamp ||
     g.farmRun ||
     g.mission?.farm ||
-    ui.panel ||
-    ui.battleGearOpen ||
-    ui.battleMoreOpen ||
-    ui.battleSkillsOpen
+    ui.panel
   )
     return null;
   return {
