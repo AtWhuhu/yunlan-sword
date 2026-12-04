@@ -2,8 +2,10 @@
 
 Usage: python3 scripts/build_scene_art.py
 - cloudsea / ground: forced seamless (half-offset cross-fade), 512x512
-- stagemap / tower : central 512x1024 portrait column
-- farm             : centre 16:9 band, 768x432
+- stagemap         : the path band (source y 416..1100 of 768x1376) used by the
+                     adventure path map; STAGE_NODES in MenuScreens2.ts sit on its platforms
+- tower            : full portrait, 512 wide
+- farm             : 16:9, 768x432
 Writes assets/wechat/cloudwake-*.jpg; scripts/sync-cocos.mjs copies them.
 """
 from pathlib import Path
@@ -37,13 +39,12 @@ def main():
     save(seamless(cloud), "cloudwake-cloudsea.jpg")
     ground = Image.open(raw / "scene-ground.jpg").convert("RGB").resize((512, 512), Image.LANCZOS)
     save(seamless(ground), "cloudwake-sunrise-stone.jpg")
-    for n, name in [("stagemap", "cloudwake-stagemap.jpg"), ("tower", "cloudwake-tower.jpg")]:
-        im = Image.open(raw / f"scene-{n}.jpg").convert("RGB").crop((256, 0, 768, 1024))
-        save(im, name, 84)
+    smap = Image.open(raw / "scene-stagemap.jpg").convert("RGB").resize((768, 1376), Image.LANCZOS)
+    save(smap.crop((0, 416, 768, 1100)), "cloudwake-stagemap.jpg", 84)
+    tower = Image.open(raw / "scene-tower.jpg").convert("RGB")
+    save(tower.resize((512, round(512 * tower.height / tower.width)), Image.LANCZOS), "cloudwake-tower.jpg", 84)
     farm = Image.open(raw / "scene-farm.jpg").convert("RGB")
-    w, h = farm.size
-    bh = w * 9 // 16
-    save(farm.crop((0, (h - bh) // 2, w, (h - bh) // 2 + bh)).resize((768, 432), Image.LANCZOS), "cloudwake-farm.jpg", 84)
+    save(farm.resize((768, 432), Image.LANCZOS), "cloudwake-farm.jpg", 84)
 
 
 if __name__ == "__main__":

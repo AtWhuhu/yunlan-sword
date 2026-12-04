@@ -8,9 +8,12 @@ image-e26b7fd9（巡猎）、image-c09fd7b5（问剑塔）、image-a84b48f6（�
 
 - 模型：google / gemini-3.1-flash-image，用 `edit_image` 多参考图输入（已验证支持，
   参考图顺序即提示词中的 image 1 / image 2 …）。
-- 参考图固定两类：
-  1. **版式参考**：现有同名图集（决定格子数、顺序、每格内容）。
-  2. **风格锚点**：`art/anchors/style-anchor.png`（首张通过验收的新图集，之后所有图集都附它）。
+- 参考图固定两类，**每次调用都必须附带，不允许用 generate_images 无参考生图**：
+  1. **风格参考（定稿）**：`art/concepts/` 里对应屏的设计稿，至少一张，放在 image 1。
+     设计稿是唯一的风格标准；图标图集等中间产物不能当锚点。
+  2. **版式参考**：要替换的现有图集（决定格子数、顺序、每格内容），放在 image 2。
+- 2026-12-04 修正：第一版场景图（云海、地面、关卡底图、问剑塔、巡猎）未附参考图，
+  且旧 STYLE 写了 soft watercolor / rice-paper / low contrast，画成了淡水墨插画，已作废重做。
 - 该模型不能直接输出透明 PNG：一律在纯品红 #FF00FF 底上生成，再用
   `scripts/art_cutout.py` 抠图、按格子切分/对齐、缩放到原图集尺寸。
 - 描边图集（`*Outlines.png`）不生图，由脚本从新图集的透明通道生成。
@@ -21,11 +24,13 @@ image-e26b7fd9（巡猎）、image-c09fd7b5（问剑塔）、image-a84b48f6（�
 
 STYLE：
 ```
-Hand-painted Chinese xianxia mobile game art, Q-version chibi proportions, soft watercolor
-shading on rice-paper texture with clean dark ink outlines. Palette: celadon jade green
-(#5fa58f, #2f6f62), gilded gold (#e0b65a, #b8862f), warm ivory (#f3ead6), ink black accents,
-cinnabar red accents (#c8553d). Soft light from top-left, gentle warm rim glow, rich detail,
-polished game asset quality, consistent with the style of the reference anchor image.
+Polished Chinese xianxia mobile game art in EXACTLY the style of reference image 1 (the approved
+design screen): Q-version chibi proportions, bold clean dark ink outlines, rich saturated cel
+shading with soft gradients and crisp highlights, high contrast and vivid color, glossy gilded
+gold trim with bright specular highlights, deep celadon jade green (#1f6b5e, #2f8a74) and
+bright jade (#5fc4a2), warm ivory (#f6ecd2), cinnabar red accents (#d0452f). Bright, colorful,
+premium game UI quality like a top-grossing mobile RPG. NOT pale, NOT washed-out, NOT a
+muted ink-wash or watercolor painting.
 ```
 
 RULES（图集类）：

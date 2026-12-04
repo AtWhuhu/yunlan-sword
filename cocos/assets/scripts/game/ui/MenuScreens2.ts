@@ -231,8 +231,10 @@ class GrowthPic {
 // 首页（历练页）：关卡 / 巡猎 / 问剑塔 三分区共用一个外壳；存档未建立时
 // 只渲染分区钮与顶部设置/主线按钮。
 // Stage nodes on the painted map path (design px, centre), bottom → top; #8 is the boss.
+// Matches the stone platforms painted in assets/wechat/cloudwake-stagemap.jpg
+// (drawn at 24,280 size 384x342); #8 sits at the summit gate.
 const STAGE_NODES: [number, number][] = [
-  [92, 576], [206, 590], [330, 562], [300, 494], [176, 474], [72, 430], [150, 382], [304, 404],
+  [175, 604], [282, 578], [182, 523], [281, 491], [148, 450], [248, 417], [166, 375], [284, 312],
 ];
 export class AdventureScreen {
   readonly g: Grp; private shell: PanelShell; private close: UiButton;
@@ -282,8 +284,8 @@ export class AdventureScreen {
       // Painted mountain map inside a scroll frame; stages are nodes on its path.
       const frame = new UiSprite(s, skin.plate.frame, { sliced: true }); frame.place(18, 274, 396, 348);
       if (assets?.stageMap?.width) {
-        const a = assets.stageMap, crop = Math.round(a.width * 336 / 384);
-        new UiSprite(s, frameFor(a, 0, a.height - crop - 40, a.width, crop)).place(24, 280, 384, 336);
+        const a = assets.stageMap;
+        new UiSprite(s, frameFor(a, 0, 0, a.width, a.height)).place(24, 280, 384, 342);
       }
       const veil = new UiSprite(s, skin.gradient('v', [[0, '#f6ecd7e6'], [1, '#f6ecd700']])); veil.place(24, 280, 384, 70);
       if (assets?.bosses?.width) this.boss = new UiSprite(i2, frameFor(assets.bosses, 0, 0, 320, 320));
@@ -428,7 +430,8 @@ export class AdventureScreen {
       (this.regions[i] as any).handler = r.tap;
     });
     const ri = m.region.index, bf = this.boss && frameFor(this.bossAssets.bosses, (ri % 3) * 320, Math.floor(ri / 3) * 320, 320, 320);
-    if (this.boss && bf) { if (this.boss.s.spriteFrame !== bf) this.boss.s.spriteFrame = bf; this.boss.place(304, 256, 110, 110); }
+    // The region boss appears on the summit node (#8), not as a separate portrait.
+    if (this.boss) this.boss.node.active = false;
     this.rname.set(m.region.name, m.region.color); this.rsub.set(m.region.subtitle);
     this.rstars.set(`本境 ★ ${m.regionStars}/${m.regionStarMax} · 首领关需 ${m.bossGate} 星`, m.regionStars >= m.bossGate ? CJ : CG);
     m.stages.forEach((st: any, i: number) => {
