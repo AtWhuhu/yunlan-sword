@@ -64,6 +64,7 @@ class PortraitCard {
     const ring = new UiSprite(p, skin.circle.frame, { color: '#173b37' }); ring.place(23, 34, 48, 48);
     const rl = new UiSprite(p, skin.circleLine.frame, { color: '#e6be66' }); rl.place(22, 33, 50, 50);
     this.avatar = new UiSprite(p, skin.circle.frame); this.avatar.place(25, 36, 44, 44);
+    if (skin.hudAvatar) { ring.node.active = rl.node.active = false; new UiSprite(p, skin.hudAvatar.frame).place(16, 27, 62, 62); }
     // Keep the 44px avatar box: TRIMMED mode would re-apply the 340px bust
     // frame's native size when update() swaps spriteFrames.
     this.avatar.s.sizeMode = Sprite.SizeMode.CUSTOM;
@@ -72,6 +73,8 @@ class PortraitCard {
     this.power = new UiLabel(p, { size: 12, bold: true, color: '#ffd97a', sans: fonts.sans, onDark: true }); this.power.place(82, 61);
     this.hpText = new UiLabel(p, { size: 11, color: '#e2f0ea', align: 'right', sans: fonts.sans, onDark: true }); this.hpText.place(252, 61);
     const hb = new Node('bars'); hb.layer = Layers.Enum.UI_2D; hb.addComponent(UITransform); hb.parent = p; hb.setPosition(82, -74);
+    // Painted gold capsule sits behind the bar as its frame (its inside is opaque ivory).
+    if (skin.hudBar) new UiSprite(hb, skin.hudBar.frame, { sliced: true }).place(-4, -4, 178, 14);
     this.hpBar = new UiBar(hb, skin, 170, 6, '#0d2623cc');
     const sb = new Node('bars2'); sb.layer = Layers.Enum.UI_2D; sb.addComponent(UITransform); sb.parent = p; sb.setPosition(82, -83);
     this.stBar = new UiBar(sb, skin, 170, 3.5, '#0d2623cc');
@@ -97,7 +100,9 @@ class ObjectiveCard {
   constructor(p: Node, skin: UiSkin, fonts: any, ui: any) {
     this.root = new Node('objective'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p;
-    const bg = plate(this.root, skin, 14, 104, 270, 81);
+    const bg = skin.hudScroll
+      ? (() => { const s = new UiSprite(this.root, skin.hudScroll.frame, { sliced: true }); s.place(8, 100, 282, 89); return s; })()
+      : plate(this.root, skin, 14, 104, 270, 81);
     bg.tint('#ffffffeb');
     this.title = new UiLabel(this.root, { size: 14, bold: true, sans: fonts.sans }); this.title.place(30, 123);
     this.phase = new UiLabel(this.root, { size: 11, bold: true, align: 'right', sans: fonts.sans }); this.phase.place(230, 124);
@@ -215,8 +220,8 @@ class DockW {
   constructor(p: Node, skin: UiSkin, fonts: any, ui: any, assets: any) {
     this.root = new Node('dock'); this.root.layer = Layers.Enum.UI_2D;
     this.root.addComponent(UITransform); this.root.parent = p;
-    const base = new UiSprite(this.root, skin.jadeDock.frame, { sliced: true, color: '#ffffffe6' });
-    base.place(6, DOCK_CY - 6, 420, 40);
+    const base = new UiSprite(this.root, (skin.hudPedestal || skin.jadeDock).frame, { sliced: true });
+    if (skin.hudPedestal) base.place(4, 6, 424, 66); else base.place(6, DOCK_CY - 6, 420, 40);
     for (let i = 0; i < 3; i++)
       this.skills.push(new SkillButtonW(this.root, skin, fonts, ui, `dock${i}`, DOCK_XS[i], DOCK_CY, DOCK_R, assets));
     this.autoChip = new UiSprite(this.root, skin.resPill.frame, { sliced: true });
@@ -536,7 +541,7 @@ class BoonOverlay {
 // 「无双」 ornate Xianxia ultimate medallion button: rotating sunburst halo +
 // animated aura ring + dark jade/gold medallion + radial charge ring + pulse wave.
 class UnleashButton {
-  root: Node; sunburst: UiSprite; aura: UiSprite; parry: UiSprite;
+  root: Node; sunburst: UiSprite; aura: UiSprite; parry: UiSprite; flame: UiSprite | null;
   fill: Sprite; core: UiSprite; rim: UiSprite;
   label: UiLabel; shadow: UiLabel; sub: UiLabel; hit: HitArea;
   constructor(p: Node, skin: UiSkin, fonts: any, ui: any, private assets: any, x: number, y: number) {
@@ -549,6 +554,8 @@ class UnleashButton {
     // Animated spirit aura flame behind the medallion
     this.aura = new UiSprite(this.root, skin.circle.frame, { color: '#ffcb52' });
     this.aura.place(0, 0, 102, 102, 0.5, 0.5); this.aura.node.active = false;
+    this.flame = skin.hudFlame ? new UiSprite(this.root, skin.hudFlame.frame) : null;
+    if (this.flame) { this.flame.place(0, 6, 104, 118, 0.5, 0.5); this.flame.node.active = false; }
     // Dark ornate outer backing ring
     const outer = new UiSprite(this.root, skin.circle.frame, { color: '#261a14ee' });
     outer.place(0, 0, 78, 78, 0.5, 0.5);
@@ -656,6 +663,11 @@ class UnleashButton {
         this.aura.tint('#e5b44c', (m.ratio - 0.65) * 1.4);
         this.aura.node.active = true;
       } else this.aura.node.active = false;
+    }
+    if (this.flame) {
+      const on = m.activeRemain > 0 || m.ready;
+      this.flame.node.active = on;
+      if (on) this.flame.tint('#ffffff', 0.85 + 0.15 * Math.sin(t * 8));
     }
     this.root.setScale(s, s, 1);
     this.shadow.set('无双');

@@ -43,8 +43,22 @@ PIECES = {
     "cardViolet":     ("panels", 6, 84, 114, 20, 22, 20, 22),
     "jadeDock":       ("panels", 7, 216, 44, 44, 20, 44, 20),
     "ribbon":         ("panels", 8, 200, 48, 34, 22, 34, 22),
+    # HUD sheet (art/raw/ui-hud.jpg, generated from the battle + stage concepts)
+    "hudAvatar":      ("hud", 0, 64, 64, 0, 0, 0, 0),
+    "hudScroll":      ("hud", 1, 142, 90, 22, 14, 22, 14),
+    "hudPedestal":    ("hud", 2, 148, 66, 34, 0, 34, 0),
+    "hudFlame":       ("hud", 3, 112, 128, 0, 0, 0, 0),
+    "hudMedal":       ("hud", 4, 64, 64, 0, 0, 0, 0),
+    "hudMedalOn":     ("hud", 5, 72, 72, 0, 0, 0, 0),
+    "hudLock":        ("hud", 6, 28, 30, 0, 0, 0, 0),
+    "hudBadge":       ("hud", 7, 96, 68, 0, 0, 0, 0),
+    "hudPlaque":      ("hud", 8, 92, 46, 28, 0, 28, 0),
+    "hudSlot":        ("hud", 9, 64, 64, 16, 16, 16, 16),
+    "hudSeal":        ("hud", 10, 40, 40, 0, 0, 0, 0),
+    "hudBar":         ("hud", 11, 120, 14, 8, 0, 8, 0),
 }
-SHEETS = {"buttons": root / "art/raw/ui-buttons.jpg", "panels": root / "art/raw/ui-panels.jpg"}
+SHEETS = {"buttons": root / "art/raw/ui-buttons.jpg", "panels": root / "art/raw/ui-panels.jpg",
+          "hud": root / "art/raw/ui-hud.jpg"}
 ATLAS_W, PAD = 512, 2
 
 
@@ -63,7 +77,8 @@ def slice_safe(img, l, t, r, b):
     out = img.copy()
     o = out.load()
     x0, x1, y0, y1 = l, w - r, t, h - b
-    if x1 - x0 > 0:
+    # Only flatten along an axis that actually has insets (is 9-sliced).
+    if (l or r) and x1 - x0 > 0:
         for y in range(h):
             acc = [0, 0, 0, 0]
             for x in range(x0, x1):
@@ -75,7 +90,7 @@ def slice_safe(img, l, t, r, b):
                 round(acc[0] / acc[3]), round(acc[1] / acc[3]), round(acc[2] / acc[3]), round(acc[3] / n))
             for x in range(x0, x1):
                 o[x, y] = col
-    if y1 - y0 > 0:
+    if (t or b) and y1 - y0 > 0:
         src = out.copy().load()
         for x in list(range(0, x0)) + list(range(x1, w)):
             acc = [0, 0, 0, 0]
@@ -95,7 +110,7 @@ def main():
     pieces = {}
     for name, path in SHEETS.items():
         sheet, _ = A.key_out(Image.open(path))
-        pieces[name] = A.find_objects(sheet, min_frac=0.005)
+        pieces[name] = A.find_objects(sheet, min_frac=0.02 if name == "hud" else 0.005)
     items = []
     for key, (sheet, idx, w, h, *ins) in PIECES.items():
         src = pieces[sheet][idx]

@@ -245,13 +245,14 @@ export class AdventureScreen {
   private regions: UiButton[] = [];
   private boss: UiSprite | null = null; private bossAssets: any;
   private rname: UiLabel; private rsub: UiLabel;
-  private stages: { glow: UiSprite; ring: UiSprite; face: UiSprite | null; code: UiLabel; stars: UiLabel; hit: HitArea }[] = [];
+  private stages: { glow: UiSprite; ring: UiSprite; face: UiSprite | null; code: UiLabel; stars: UiLabel; hit: HitArea; lock: UiSprite | null }[] = [];
   private pathDots: UiSprite[] = [];
   private rstars: UiLabel;
   private fTitle: UiLabel; private fSub: UiLabel; private fStars: UiLabel; private fGo: UiButton;
   private fGateRoot: Node; private fGate: UiBar;
   // farm
   private farmG: Grp; private setupG: Grp; private runG: Grp;
+  private freeBadge: UiSprite | null = null; private freeL!: UiLabel;
   private frTabs: Tabs;
   private fname: UiLabel; private fhint: UiLabel;
   private cfgB: UiButton[] = []; private cost: UiLabel; private res: UiLabel;
@@ -301,14 +302,16 @@ export class AdventureScreen {
       for (let i = 0; i < 8; i++) {
         const [x, y] = STAGE_NODES[i], r = i === 7 ? 34 : 25;
         const glow = new UiSprite(s, skin.circle.frame, { color: '#ffe39a88' }); glow.place(x - r - 9, y - r - 9, r * 2 + 18, r * 2 + 18);
-        const ring = new UiSprite(s, skin.circleBtn.frame); ring.place(x - r, y - r, r * 2, r * 2);
+        const ring = new UiSprite(s, (skin.hudMedal || skin.circleBtn).frame); ring.place(x - r - 3, y - r - 3, r * 2 + 6, r * 2 + 6);
+        const lock = skin.hudLock ? new UiSprite(s, skin.hudLock.frame) : null;
+        if (lock) { lock.place(x + r - 16, y - r - 6, 20, 22); lock.node.active = false; }
         const face = i === 7 && assets?.bosses?.width ? new UiSprite(i2, frameFor(assets.bosses, 0, 0, 320, 320)) : null;
         if (face) face.place(x - r + 7, y - r + 5, r * 2 - 14, r * 2 - 14);
         const code = label(l, fonts, i === 7 ? 12 : 14, '#fff4d6', 'center', true, true);
         code.place(x, i === 7 ? y + r - 8 : y);
         const stars = label(l, fonts, 12, '#ffd56a', 'center', true, true); stars.place(x, y + r - 1);
         const ha = new HitArea(h, ui, `stage${i}`, { x: x - r - 6, y: y - r - 6, w: r * 2 + 12, h: r * 2 + 22 }, () => {});
-        this.stages.push({ glow, ring, face, code, stars, hit: ha });
+        this.stages.push({ glow, ring, face, code, stars, hit: ha, lock });
       }
       // Focus card: the selected node's title, requirement, stars and one action.
       new UiSprite(s, skin.plate.frame, { sliced: true }).place(18, 630, 396, 96);
@@ -330,6 +333,9 @@ export class AdventureScreen {
         const a = assets.farmScene, ch = Math.round(a.width * 158 / 384);
         new UiSprite(S.spr, frameFor(a, 0, Math.round((a.height - ch) / 2), a.width, ch)).place(24, 242, 384, 158);
       }
+      this.freeBadge = skin.hudBadge ? new UiSprite(S.spr, skin.hudBadge.frame) : null;
+      if (this.freeBadge) this.freeBadge.place(316, 246, 88, 62);
+      this.freeL = label(S.lab, fonts, 13, '#fff4d6', 'center', true, true); this.freeL.place(360, 278);
       new UiSprite(S.spr, skin.resPill.frame, { sliced: true }).place(30, 362, 214, 32);
       this.fname = label(S.lab, fonts, 16, '#fff4d6', 'left', true, true); this.fname.place(44, 378);
       this.frTabs = new Tabs(S, skin, fonts, ui, 6, 416);
@@ -373,12 +379,13 @@ export class AdventureScreen {
       this.twHead.place(216, 261);
       for (let k = 0; k < TOWER_SPAN; k++) {
         const y = 288 + k * 64;
-        const plate = new UiSprite(s, skin.ribbon ? skin.ribbon.frame : skin.plate.frame, { sliced: true }); plate.place(112, y, 208, 46);
-        const lb = label(l, fonts, 15, CI, 'center', true); lb.place(216, y + 23);
+        const plate = new UiSprite(s, (skin.hudPlaque || skin.ribbon || skin.plate).frame, { sliced: true }); plate.place(104, y, 224, 46);
+        const lb = label(l, fonts, 15, '#fff4d6', 'center', true, true); lb.place(216, y + 23);
         const mark = label(l, fonts, 11, CJ, 'left', true); mark.place(258, y + 23);
         // Cleared floors: filled cinnabar seal with a tick, stamped on the plaque's left end.
-        const seal = new UiSprite(s, skin.circle.frame, { color: '#c8402c' }); seal.place(120, y + 9, 28, 28);
-        const sealL = label(l, fonts, 15, '#fff4d6', 'center', true, true); sealL.place(134, y + 23); sealL.set('✓');
+        const seal = skin.hudSeal ? new UiSprite(s, skin.hudSeal.frame) : new UiSprite(s, skin.circle.frame, { color: '#c8402c' });
+        seal.place(74, y + 4, 38, 38);
+        const sealL = label(l, fonts, 16, skin.hudSeal ? '#c8402c' : '#fff4d6', 'center', true, !skin.hudSeal); sealL.place(93, y + 23); sealL.set('✓');
         // Every fifth floor: the painted treasure chest from the props atlas (cell 5).
         const chest = assets?.props?.width ? new UiSprite(i3, frameFor(assets.props, 256, 320, 256, 320)) : null;
         if (chest) chest.place(318, y - 8, 48, 60);
@@ -425,7 +432,10 @@ export class AdventureScreen {
       } else {
         const s = f.setup;
         this.frTabs.set(s.regions);
-        this.fname.set(s.name); this.fhint.set(s.hint);
+        this.fname.set(s.name, '#fff4d6', 1, true); this.fhint.set(s.hint);
+        const free = s.budget === '免费巡猎';
+        if (this.freeBadge) this.freeBadge.node.active = free;
+        this.freeL.node.active = free && !!this.freeBadge; if (free) this.freeL.set('免费巡猎', '#fff4d6', 1, true);
         [s.budget, s.seconds, s.quality].forEach((t: string, i: number) => {
           this.cfgB[i].set({ label: t, kind: 'secondary', skin: this.skin });
         });
@@ -449,11 +459,11 @@ export class AdventureScreen {
       if (locked) this.twLock.set(t.lockText || '');
       (t.window || []).forEach((f: any, k: number) => {
         const w = this.twFloors[k];
-        const tint = f.state === 'locked' ? '#9aa39e' : f.selected ? '#ffe7a3' : '#ffffff';
+        const tint = f.state === 'locked' ? '#8f9a95' : f.selected ? '#fff1c4' : '#ffffff';
         w.plate.tint(tint);
-        w.label.set(f.label, f.state === 'locked' ? CD : f.selected ? '#7a3c0c' : CI);
+        w.label.set(f.label, f.state === 'locked' ? '#b9c4be' : f.selected ? '#ffe39a' : '#fff4d6', 1, true);
         w.seal.node.active = w.sealL.node.active = f.state === 'cleared';
-        w.mark.node.active = f.selected; if (f.selected) w.mark.set('当前', CJ);
+        w.mark.node.active = false;
         if (w.chest) { w.chest.node.active = !!f.treasure; if (f.treasure) w.chest.tint(f.state === 'locked' ? '#a4aca8' : '#ffffff'); }
         w.hit.action = f.tap;
       });
@@ -480,7 +490,8 @@ export class AdventureScreen {
     m.stages.forEach((st: any, i: number) => {
       const w = this.stages[i];
       w.glow.node.active = !!st.current;
-      w.ring.s.spriteFrame = (st.current ? this.skin.circleSelected : this.skin.circleBtn).frame;
+      w.ring.s.spriteFrame = (st.current ? (this.skin.hudMedalOn || this.skin.circleSelected) : (this.skin.hudMedal || this.skin.circleBtn)).frame;
+      if (w.lock) w.lock.node.active = !!st.locked;
       w.ring.tint(st.locked ? '#8f9a94' : '#ffffff');
       if (w.face) { if (bf && w.face.s.spriteFrame !== bf) w.face.s.spriteFrame = bf; w.face.tint(st.locked ? '#7d8783' : '#ffffff'); }
       w.code.set(st.code, st.locked ? '#c9d3cd' : st.current ? '#3a220c' : '#fff4d6', 1, !st.current);
