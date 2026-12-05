@@ -87,3 +87,25 @@ no text, no letters, no numbers, no watermark.
 `cocos/assets/scripts/game/ui/UiKitLayout.ts`（每块的矩形与九宫格边距）。
 UiSkin 加载到 uiKit 贴图后，用手绘切图替换同名的代码绘制皮肤；贴图缺失时自动退回代码绘制。
 九宫格规则：装饰只放四角，四边是可拉伸的均匀边带，中心平涂。
+
+## 第 7 批（2026-12-06）新界面设计稿配套资源
+
+10 张新设计稿（art/concepts/bag、bag-detail、forge-merge/forge/socket/gems、
+cultivation-realm/skills/mind、story）元素的图集原稿：
+
+| 原稿 | 内容 | 产出 |
+|---|---|---|
+| art/raw/ui-bag.jpg | 行囊底座、三色装备勋章环、武力横幅、四维胶囊、翻页键、卡框、金锁、锦囊 | ui-kit.png（新增键 bagPedestal/equipMedal1-3/bannerRed/chip*/bagCard 等） |
+| art/raw/ui-detail.jpg | 展示窗框、品质垂旗、+N 翼徽、等级徽、镶孔满/空、上升箭头、关闭键、卷轴轴头、金箭、金菱、朱印 | showcaseFrame/qualityTag/socketFull/socketEmpty/arrowUp/waxSeal 等 |
+| art/raw/ui-stats.jpg | 攻/血/防/暴小图标、玄铁矿石、灵石堆、灵晶六边格、加号键 | iconSword/iconHeart/iconShield/iconSpark/iconOre/hexCell/iconCoins/plusBtn |
+| art/raw/ui-realm.jpg | 打坐主角、莲台、灵气、光环（去品红晕后合成） | assets/wechat/realm-hero.png（合成图，光环在后→灵气→莲台→主角） |
+| art/raw/ui-mind.jpg | 三道印（锋行/养息/守一）、六天赋节点、锁定节点、心法位明/暗 | pathRed/pathJade/pathGold/node*/nodeLocked/pipOn/pipOff |
+| art/raw/ui-story.jpg | 三章圆形小景（山门/竹林/古殿）、朱印、奖励格、水墨曲径 | vignette*/sealDone/rewardCell/inkPath |
+| art/raw/ui-scenes2.jpg | 工坊四景不透明插画（熔炉/锻砧/八卦阵/灵晶玉盘），直接裁切 | assets/wechat/scene-forge-cauldron/anvil/bagua/disc.jpg |
+
+- 修行·法诀三张卡面的大徽章直接复用 cloudwakeSkills 图标放大；
+  道途转修三张卡用 cloudwakeHeroes 已有立绘裁切，叠加 bagCard/卡框。
+- 新键已并入 ui-kit.png（build_ui_kit.py PIECES2），场景图与打坐立绘进了 sync 清单
+  （资源计数 41 → 46）。
+- 已知取舍：光环/灵气的品红晕经 depink 后仍有淡紫残边（视作灵气质感保留）；
+  行囊横幅为合并格裁切，九宫格拉伸区已设宽边距。

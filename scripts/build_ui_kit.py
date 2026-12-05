@@ -57,8 +57,76 @@ PIECES = {
     "hudSeal":        ("hud", 10, 40, 40, 0, 0, 0, 0),
     "hudBar":         ("hud", 11, 120, 14, 8, 0, 8, 0),
 }
+
+# New batch (2026-12-06): inventory/workshop/cultivation/story screens.
+PIECES2 = {
+    # bag sheet
+    "bagPedestal":  ("bag", 0, 148, 66, 0, 0, 0, 0),
+    "equipMedal1":  ("bag", 1, 72, 72, 0, 0, 0, 0),
+    "equipMedal2":  ("bag", 2, 72, 72, 0, 0, 0, 0),
+    "equipMedal3":  ("bag", 3, 72, 72, 0, 0, 0, 0),
+    "goldRingFrame":("bag", 4, 96, 96, 0, 0, 0, 0),
+    "bannerRed":    ("bag", 5, 200, 48, 30, 20, 30, 20),
+    "chipSword":    ("bag", 6, 84, 28, 12, 10, 12, 10),
+    "chipHeart":    ("bag", 7, 84, 28, 12, 10, 12, 10),
+    "chipShield":   ("bag", 8, 84, 28, 12, 10, 12, 10),
+    "chipSpark":    ("bag", 9, 84, 28, 12, 10, 12, 10),
+    "pageArrow":    ("bag", 10, 48, 48, 0, 0, 0, 0),
+    "goldCoin":     ("bag", 11, 56, 56, 0, 0, 0, 0),
+    "bagCard":      ("bag", 12, 84, 110, 14, 14, 14, 14),
+    "lockGold":     ("bag", 13, 40, 44, 0, 0, 0, 0),
+    "plaqueWide":   ("bag", 14, 120, 56, 20, 16, 20, 16),
+    "lootBag":      ("bag", 15, 72, 76, 0, 0, 0, 0),
+    # detail popup sheet
+    "showcaseFrame":("detail", 0, 160, 100, 16, 16, 16, 16),
+    "qualityTag":   ("detail", 1, 30, 64, 0, 0, 0, 0),
+    "plusBadge":    ("detail", 2, 48, 44, 0, 0, 0, 0),
+    "levelBadge":   ("detail", 3, 48, 48, 0, 0, 0, 0),
+    "socketFull":   ("detail", 4, 56, 56, 0, 0, 0, 0),
+    "socketEmpty":  ("detail", 5, 56, 56, 0, 0, 0, 0),
+    "arrowUp":      ("detail", 6, 32, 38, 0, 0, 0, 0),
+    "closeBtn":     ("detail", 7, 48, 48, 0, 0, 0, 0),
+    "rollerCap":    ("detail", 8, 128, 44, 20, 16, 20, 16),
+    "arrowGold":    ("detail", 9, 40, 36, 0, 0, 0, 0),
+    "diamondGold":  ("detail", 10, 28, 32, 0, 0, 0, 0),
+    "waxSeal":      ("detail", 11, 52, 52, 0, 0, 0, 0),
+    # stat icons sheet
+    "iconSword":    ("stats", 0, 36, 36, 0, 0, 0, 0),
+    "iconHeart":    ("stats", 1, 36, 36, 0, 0, 0, 0),
+    "iconShield":   ("stats", 2, 36, 36, 0, 0, 0, 0),
+    "iconSpark":    ("stats", 3, 36, 36, 0, 0, 0, 0),
+    "iconOre":      ("stats", 4, 36, 36, 0, 0, 0, 0),
+    "hexCell":      ("stats", 5, 56, 56, 0, 0, 0, 0),
+    "iconCoins":    ("stats", 6, 36, 36, 0, 0, 0, 0),
+    "plusBtn":      ("stats", 7, 44, 44, 0, 0, 0, 0),
+    # mind talent sheet
+    "pathRed":      ("mind", 0, 64, 64, 0, 0, 0, 0),
+    "pathJade":     ("mind", 1, 64, 64, 0, 0, 0, 0),
+    "pathGold":     ("mind", 2, 64, 64, 0, 0, 0, 0),
+    "nodeSword":    ("mind", 3, 56, 56, 0, 0, 0, 0),
+    "nodeLotus":    ("mind", 4, 56, 56, 0, 0, 0, 0),
+    "nodeBloom":    ("mind", 5, 56, 56, 0, 0, 0, 0),
+    "nodeBrush":    ("mind", 6, 56, 56, 0, 0, 0, 0),
+    "nodeHeart":    ("mind", 7, 56, 56, 0, 0, 0, 0),
+    "nodeYinyang":  ("mind", 8, 56, 56, 0, 0, 0, 0),
+    "nodeLocked":   ("mind", 9, 56, 56, 0, 0, 0, 0),
+    "pipOn":        ("mind", 10, 28, 28, 0, 0, 0, 0),
+    "pipOff":       ("mind", 11, 28, 28, 0, 0, 0, 0),
+    # story sheet
+    "vignetteGate":   ("story", 0, 96, 96, 0, 0, 0, 0),
+    "vignetteForest": ("story", 1, 96, 96, 0, 0, 0, 0),
+    "vignetteHall":   ("story", 2, 96, 96, 0, 0, 0, 0),
+    "sealDone":       ("story", 3, 64, 64, 0, 0, 0, 0),
+    "rewardCell":     ("story", 4, 52, 52, 8, 8, 8, 8),
+    "inkPath":        ("story", 5, 110, 130, 0, 0, 0, 0),
+}
+
 SHEETS = {"buttons": root / "art/raw/ui-buttons.jpg", "panels": root / "art/raw/ui-panels.jpg",
-          "hud": root / "art/raw/ui-hud.jpg"}
+          "hud": root / "art/raw/ui-hud.jpg",
+          "bag": root / "art/raw/ui-bag.jpg", "detail": root / "art/raw/ui-detail.jpg",
+          "stats": root / "art/raw/ui-stats.jpg", "mind": root / "art/raw/ui-mind.jpg",
+          "story": root / "art/raw/ui-story.jpg"}
+PIECES.update(PIECES2)
 ATLAS_W, PAD = 512, 2
 
 

@@ -41,7 +41,7 @@ async function artAssets() {
   return assets;
 }
 test('Creator staging retains every source byte and all rules/layout inputs',async()=>{
-  const m=await manifest();assert.equal(Object.keys(m.resources).length,41);
+  const m=await manifest();assert.equal(Object.keys(m.resources).length,46);
   assert.deepEqual(m.resources.uiKit,{bundle:'world',path:'uiKit'},'手绘界面切图随 world 分包加载');
   for(const name of ['cloudSea','stageMap','towerArt','farmScene'])assert.deepEqual(m.resources[name],{bundle:'world',path:name});
   assert.ok(!('sectMap' in m.resources),'cloudwake-sect-map.jpg 不再入包');
